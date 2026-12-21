@@ -1,0 +1,590 @@
+defmodule VimScenic.Runtime.Workspace do
+  @moduledoc """
+  The one process that owns the editor session.
+
+  Every key, click and scroll comes here, in the order the window delivered
+  it, and is handled to completion before the next: the key goes through the
+  Vim interpreter, the commands that come out are run against the focused
+  document or the session, and the results are published. Because focus,
+  mode, layout and pane bindings all live in this one process, a click on
+  pane B followed at once by a key can never type into pane A.
+
+  The workspace publishes four small retained sources (see
+  `VimScenic.Runtime.Sources`): the layout, the input state, the picker and
+  the menu bar.
+  Document text never passes through it; each document publishes its own
+  panes' frames.
+  """
+
+  use GenServer
+
+  alias VimScenic.Core.{Ex, Keys, Layout, Menu, Vim}
+  alias VimScenic.Runtime.{Commands, Document, MenuBar, Picker, Session, Sources}
+
+  # ── client ──────────────────────────────────────────────────────────────
+
+  def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+
+  # Where the size and directory are kept for a successor: the application
+  # environment, which outlives this process and is cleared when the
+  # application starts.
+  @kept :workspace_kept
+
+  @doc "Deliver a Scenic input event. Events that are not key presses are ignored."
+  def input(event), do: GenServer.cast(__MODULE__, {:input, event})
+
+  @doc "Feed keys in Vim notation and wait until they have been handled."
+  def keys(string), do: GenServer.call(__MODULE__, {:keys, string}, 60_000)
+
+  def resize(cols, rows), do: GenServer.cast(__MODULE__, {:resize, cols, rows})
+
+  @doc """
+  A click at a cell. Columns count from the left of the window and rows from
+  the top of the pane area, so a negative row is on the menu bar. Fractions
+  of a cell are allowed: a menu's dividers are half a row tall.
+  """
+  def click(x, y), do: GenServer.cast(__MODULE__, {:click, x, y})
+  def scroll(x, y, lines), do: GenServer.cast(__MODULE__, {:scroll, x, y, lines})
+
+  @doc "The pointer moved to a cell (as for `click/2`), or left the window (`nil`)."
+  def pointer(point), do: GenServer.cast(__MODULE__, {:pointer, point})
+
+  @doc "Run a named command."
+  def command(name, args \\ %{}), do: GenServer.call(__MODULE__, {:command, name, args}, 60_000)
+
+  @doc "Run a `:` command line."
+  def ex(text), do: GenServer.call(__MODULE__, {:ex, text}, 60_000)
+
+  @doc "What the workspace publishes, read directly: `%{layout:, input:, picker:, menu:}`."
+  def snapshot, do: GenServer.call(__MODULE__, :snapshot)
+
+  @doc "Run a function over the session and return its second element; the first replaces the session."
+  def update(fun), do: GenServer.call(__MODULE__, {:update, fun}, 60_000)
+
+  @doc "Read from the session."
+  def read(fun), do: GenServer.call(__MODULE__, {:read, fun}, 60_000)
+
+  @doc "Close everything and start a fresh session. `opts[:root]` is the project directory."
+  def reset(opts \\ []), do: GenServer.call(__MODULE__, {:reset, opts}, 60_000)
+
+  @doc "Ask to quit, as the window's close button does."
+  def request_quit, do: GenServer.cast(__MODULE__, :request_quit)
+
+  # ── server ──────────────────────────────────────────────────────────────
+
+  @impl true
+  def init(opts) do
+    # A workspace replacing one that died starts where that one was: at the
+    # window's size, which the window will not say again until it is next
+    # resized, and in the directory `:cd` last named. (Scenic.PubSub drops a
+    # source's value when its writer dies, so the last layout published is
+    # no place to look for them.)
+    opts = Keyword.merge(opts, Application.get_env(:vim_scenic, @kept, []))
+
+    for source <- [Sources.layout(), Sources.input(), Sources.picker(), Sources.menu()] do
+      :ok = Sources.register(source)
+    end
+
+    # Documents are supervised apart from the workspace, so they outlive it.
+    # A workspace that starts and finds documents is a replacement for one
+    # that died. It takes them over before it does anything else: each one
+    # lets go of the slot it was drawing on, and the fresh session's first
+    # pane needs the first slot at once.
+    orphans = orphans()
+    {:ok, opts |> fresh() |> adopt(orphans) |> publish()}
+  end
+
+  defp orphans do
+    for {_, pid, _, _} <- DynamicSupervisor.which_children(VimScenic.Documents),
+        is_pid(pid),
+        info = take_over(pid),
+        do: {pid, info}
+  end
+
+  # What a surviving document holds, or nil when that is nothing worth
+  # keeping: a list can be asked for again, and an unnamed buffer nobody
+  # typed in is empty.
+  defp take_over(pid) do
+    info = Document.adopt(pid, self())
+
+    if info.kind == :list or (info.path == nil and not info.dirty and info.name == "[No Name]") do
+      Document.stop(pid)
+      nil
+    else
+      info
+    end
+  catch
+    # it died on the way
+    :exit, _ -> nil
+  end
+
+  # The documents taken over become buffers of the new session, unsaved
+  # changes and all, and the editor says what happened.
+  defp adopt(s, []), do: s
+
+  defp adopt(s, orphans) do
+    s = Enum.reduce(orphans, s, fn {pid, info}, s -> Session.adopt_doc(s, pid, info) end)
+    unsaved = Enum.count(orphans, fn {_, info} -> info.dirty end)
+    note = if unsaved > 0, do: ", #{unsaved} with unsaved changes", else: ""
+
+    kept =
+      case orphans do
+        [_] -> "1 buffer was kept"
+        _ -> "#{length(orphans)} buffers were kept"
+      end
+
+    Session.error(s, "The editor restarted after an error. #{kept}#{note}: see :ls")
+  end
+
+  defp fresh(opts) do
+    opts
+    |> Session.new()
+    |> Commands.install()
+    |> VimScenic.Runtime.Config.load(opts)
+  end
+
+  # Every handler runs through `change/2`, `answer/2` or `look/2`. A document
+  # can die at any moment, and a call to a dead one would take the workspace
+  # with it; these catch that, forget the document, and carry on. What was
+  # being done at that instant is dropped, never applied twice.
+
+  @impl true
+  def handle_cast({:input, event}, s) do
+    case Keys.from_input(event) do
+      nil -> {:noreply, s}
+      key -> change(s, &key(&1, key))
+    end
+  end
+
+  def handle_cast({:resize, cols, rows}, s) do
+    change(s, &Session.sync_geometry(%{&1 | size: {max(cols, 10), max(rows, 3)}}))
+  end
+
+  def handle_cast({:click, x, y}, s), do: change(s, &click_at(&1, x, y))
+
+  def handle_cast({:scroll, x, y, lines}, s) do
+    case MenuBar.scroll(s, {x, y}, lines) do
+      {:menu, s} ->
+        change(s, & &1)
+
+      {:pass, s} ->
+        case Layout.pane_at(Session.rects(s), {floor(x), floor(y)}) do
+          nil -> {:noreply, s}
+          pane -> change(s, &elem(Session.buf(&1, {:scroll, :lines, lines}, pane: pane), 1))
+        end
+    end
+  end
+
+  # The pointer moves far more often than it matters: only a move that
+  # changes what the bar shows is a change.
+  def handle_cast({:pointer, point}, s) do
+    case MenuBar.pointer(s, point) do
+      menu when menu == s.menu -> {:noreply, s}
+      menu -> change(s, &%{&1 | menu: menu})
+    end
+  end
+
+  def handle_cast(:request_quit, s), do: change(s, &elem(command(&1, "editor.quit", %{}), 1))
+
+  @impl true
+  def handle_call({:keys, string}, _from, s) do
+    answer(s, fn s -> {:ok, string |> Keys.parse() |> Enum.reduce(s, &key(&2, &1))} end)
+  end
+
+  def handle_call({:command, name, args}, _from, s) do
+    answer(s, fn s ->
+      {status, s} = command(%{s | message: nil}, name, args)
+      {reply(status, s), s}
+    end)
+  end
+
+  def handle_call({:ex, text}, _from, s) do
+    answer(s, fn s ->
+      {status, s} = ex(%{s | message: nil}, text)
+      {reply(status, s), s}
+    end)
+  end
+
+  def handle_call(:snapshot, _from, s) do
+    snapshot = %{
+      layout: layout_snapshot(s),
+      input: input_snapshot(s),
+      picker: Picker.snapshot(s),
+      menu: MenuBar.snapshot(s)
+    }
+
+    {:reply, snapshot, s}
+  end
+
+  def handle_call({:update, fun}, _from, s) do
+    answer(s, fn s ->
+      {s, result} = fun.(s)
+      {result, s}
+    end)
+  end
+
+  def handle_call({:read, fun}, _from, s), do: look(s, fun)
+
+  def handle_call({:reset, opts}, _from, s) do
+    for {_, doc} <- s.docs do
+      Process.demonitor(doc.ref, [:flush])
+      if Process.alive?(doc.pid), do: Document.stop(doc.pid)
+    end
+
+    opts = Keyword.put_new(opts, :size, s.size)
+    {:reply, :ok, opts |> fresh() |> publish()}
+  end
+
+  defp reply(:ok, _s), do: :ok
+  defp reply(:error, s), do: {:error, s.message && s.message.text}
+
+  @impl true
+  def handle_info({:doc_event, id, event}, s) when is_map_key(s.docs, id) do
+    change(s, &doc_event(&1, id, event))
+  end
+
+  def handle_info({:DOWN, ref, :process, _pid, reason}, s) do
+    case Enum.find(s.docs, fn {_, doc} -> doc.ref == ref end) do
+      {id, _doc} -> change(s, &doc_down(&1, id, reason))
+      nil -> {:noreply, s}
+    end
+  end
+
+  def handle_info({:workspace, fun}, s) when is_function(fun, 1), do: change(s, fun)
+  def handle_info(_message, s), do: {:noreply, s}
+
+  # A change with nothing to report back.
+  defp change(s, fun) do
+    {:noreply, s |> fun.() |> finish()}
+  catch
+    :exit, {_, {GenServer, :call, [pid | _]}} when is_pid(pid) ->
+      {:noreply, s |> reap() |> finish()}
+  end
+
+  # A change whose caller is waiting: `fun` returns `{reply, session}`.
+  defp answer(s, fun) do
+    {reply, s} = fun.(s)
+    {:reply, reply, finish(s)}
+  catch
+    :exit, {_, {GenServer, :call, [pid | _]}} when is_pid(pid) ->
+      {:reply, {:error, "A buffer stopped unexpectedly"}, s |> reap() |> finish()}
+  end
+
+  # A question. It changes nothing, so it is safe to ask again once the dead
+  # document has been forgotten.
+  defp look(s, fun) do
+    {:reply, fun.(s), s}
+  catch
+    :exit, {_, {GenServer, :call, [pid | _]}} when is_pid(pid) ->
+      s = s |> reap() |> finish()
+      {:reply, fun.(s), s}
+  end
+
+  # Forget every document that is no longer running.
+  defp reap(s) do
+    dead = for {id, doc} <- s.docs, not Process.alive?(doc.pid), do: {id, doc}
+
+    Enum.reduce(dead, s, fn {id, doc}, s ->
+      Process.demonitor(doc.ref, [:flush])
+      doc_down(s, id, :crashed)
+    end)
+  end
+
+  # ── keys ────────────────────────────────────────────────────────────────
+
+  # `keymaps` is nil for a key from the keyboard, which is looked up in the
+  # buffer's keymap and then the session's.
+  defp key(s, key, keymaps \\ nil) do
+    s = %{s | message: nil}
+
+    cond do
+      Menu.open?(s.menu) ->
+        MenuBar.key(s, key)
+
+      s.picker ->
+        Picker.key(s, key)
+
+      true ->
+        keymaps = keymaps || [elem(Session.doc_of(s), 1).keymap, s.keymap]
+        {vim, cmds} = Vim.feed(s.vim, key, %{keymaps: keymaps, search: s.search})
+        {status, s} = run(%{s | vim: vim}, cmds)
+        %{s | vim: if(status == :ok, do: Vim.succeeded(s.vim), else: Vim.failed(s.vim))}
+    end
+  end
+
+  @doc false
+  # Type keys as the grammar alone reads them. No keymap is consulted, the
+  # user's or a list buffer's, so `u` is undo whatever it has been mapped to.
+  def type(%Session{} = s, keys), do: keys |> Keys.parse() |> Enum.reduce(s, &key(&2, &1, []))
+
+  @doc false
+  # Put away whatever was taking the keys or waiting for more of them: the
+  # command line and the command bar close, as on Escape, and a command half
+  # typed (`d2`, `"a`, `<C-w>`) is dropped. It was meant for where the
+  # cursor was, and must not land on the next key somewhere else.
+  def dismiss(%Session{} = s) do
+    s = if s.picker != nil or s.vim.mode == :cmdline, do: key(s, "<Esc>"), else: s
+    %{s | vim: %{s.vim | keys: []}}
+  end
+
+  defp run(s, cmds) do
+    Enum.reduce_while(cmds, {:ok, s}, fn cmd, {_, s} ->
+      case exec(s, cmd) do
+        {:ok, s} -> {:cont, {:ok, s}}
+        {:error, s} -> {:halt, {:error, s}}
+      end
+    end)
+  end
+
+  defp exec(s, {:buf, cmd, register}), do: Session.buf(s, cmd, register: register)
+
+  defp exec(s, {:paste, where, register, count}) do
+    case Session.get_register(s, register) do
+      nil -> {:error, Session.error(s, "Nothing in register #{register || "\""}")}
+      value -> Session.buf(s, {:paste, where, value, count})
+    end
+  end
+
+  defp exec(s, {:insert_register, register}) do
+    case Session.get_register(s, register) do
+      nil -> {:ok, s}
+      %{text: text} -> Session.buf(s, {:insert_text, text})
+    end
+  end
+
+  defp exec(s, {:cmdline_register, register}) do
+    case Session.get_register(s, register) do
+      nil -> {:ok, s}
+      # a command line is one line: of several, the first is what goes in
+      %{text: text} -> {:ok, %{s | vim: Vim.type(s.vim, text |> String.split("\n") |> hd())}}
+    end
+  end
+
+  defp exec(s, {:search, source, dir}), do: {:ok, %{s | search: %{source: source, dir: dir}}}
+
+  defp exec(s, {:incsearch, source}) do
+    {_, s} = Session.buf(s, {:set_pattern, source})
+    {:ok, s}
+  end
+
+  defp exec(s, {:prompt, :ex, text}), do: ex(s, text)
+  defp exec(s, {:prompt, tag, text}), do: Commands.prompt(s, tag, text)
+  defp exec(s, {:command, name, args, count}), do: command(s, name, %{args: args, count: count})
+  defp exec(s, {:unsupported, what}), do: {:error, Session.error(s, what <> " not in this version")}
+  defp exec(s, :complete), do: {:ok, Commands.complete(s)}
+  defp exec(s, :escape), do: {:ok, s}
+  defp exec(s, _other), do: {:ok, s}
+
+  # ── commands ────────────────────────────────────────────────────────────
+
+  @doc false
+  def ex(%Session{} = s, text) do
+    case Ex.parse(text) do
+      {:ok, %{name: "", range: nil}} ->
+        {:ok, s}
+
+      {:ok, %{name: "", range: {_, address}}} ->
+        Session.buf(s, {:goto_line, address})
+
+      {:ok, %{name: "", range: :all}} ->
+        Session.buf(s, {:goto_line, {:last, 0}})
+
+      {:ok, %{name: name} = parsed} ->
+        case s.ex[name] do
+          nil -> {:error, Session.error(s, "Not an editor command: #{name}")}
+          command -> command(s, command, Map.delete(parsed, :name))
+        end
+
+      {:error, message} ->
+        {:error, Session.error(s, message)}
+    end
+  end
+
+  @doc false
+  def command(%Session{} = s, name, args) do
+    args = Map.merge(%{arg: "", bang: false, range: nil, count: nil, args: []}, args)
+
+    case s.commands[name] do
+      nil ->
+        {:error, Session.error(s, "Unknown command: #{name}")}
+
+      %{user: true, run: fun} ->
+        {:ok, VimScenic.Runtime.Eval.run_user_command(s, name, fun, args)}
+
+      %{run: fun} ->
+        case fun.(s, args) do
+          %Session{} = s -> {:ok, s}
+          {:ok, %Session{} = s} -> {:ok, s}
+          {:error, message} when is_binary(message) -> {:error, Session.error(s, message)}
+          {:error, message, %Session{} = s} -> {:error, Session.error(s, message)}
+        end
+    end
+  end
+
+  # ── mouse ───────────────────────────────────────────────────────────────
+
+  defp click_at(s, x, y) do
+    case MenuBar.click(s, {x, y}) do
+      # on the bar or in an open menu: nothing underneath is clicked
+      {:menu, s} -> s
+      # anywhere else; a menu that was open has closed
+      {:pass, s} -> click_cell(s, floor(x), floor(y))
+    end
+  end
+
+  defp click_cell(s, x, y) do
+    # A click away from the command line or the command bar dismisses it,
+    # as Escape would, and is then an ordinary click.
+    s = dismiss(s)
+    rects = Session.rects(s)
+
+    case Layout.pane_at(rects, {x, y}) do
+      nil ->
+        s
+
+      pane ->
+        s = Session.focus_pane(%{s | message: nil}, pane)
+        # a click ends a selection; an insert goes on at the place clicked
+        s = if s.vim.mode in [:visual, :visual_line], do: Session.leave_mode(s), else: s
+        {rx, ry, _w, h} = rects[pane]
+        {_, doc} = Session.doc_of(s, pane)
+        # the last row of a pane is its status line
+        if y - ry < h - 1, do: Document.click(doc.pid, pane, y - ry, x - rx)
+        s
+    end
+  end
+
+  # ── documents ───────────────────────────────────────────────────────────
+
+  defp doc_event(s, id, :changed_on_disk) do
+    name = Document.info(s.docs[id].pid).name
+    Session.error(s, "#{name} changed on disk, and this buffer has unsaved changes")
+  end
+
+  defp doc_event(s, id, :reloaded) do
+    name = Document.info(s.docs[id].pid).name
+    s |> Session.info("#{name} changed on disk: reloaded") |> VimScenic.Runtime.Diff.changed(id)
+  end
+
+  defp doc_event(s, _id, {:effects, effects}), do: Commands.effects(s, effects)
+  defp doc_event(s, _id, _event), do: s
+
+  # A document that crashed takes its unsaved text with it. Say so, and give
+  # its panes an empty buffer; never quietly reopen the file as if clean.
+  defp doc_down(s, id, reason) do
+    panes = for {pane, %{doc: ^id}} <- s.panes, do: pane
+    name = (s.docs[id].path && Session.display_name(s, s.docs[id].path)) || "buffer #{id}"
+    special = s.special |> Enum.reject(fn {_, v} -> v == id end) |> Map.new()
+    s = %{s | docs: Map.delete(s.docs, id), special: special}
+
+    s =
+      Enum.reduce(panes, s, fn pane, s ->
+        record = s.panes[pane]
+        # the dead document's slot was released when it went down
+        s = %{s | panes: Map.delete(s.panes, pane), free: s.free ++ [record.source]}
+
+        # the dock closes with its list; any other pane gets an empty buffer
+        with true <- Layout.dock?(s.layout, pane),
+             {:ok, layout} <- Layout.close(s.layout, pane) do
+          Session.sync_geometry(%{s | layout: layout})
+        else
+          _ ->
+            {:ok, s, doc} = Session.scratch(s, "", "[No Name]")
+            Session.show(s, pane, doc)
+        end
+      end)
+
+    if reason in [:normal, :shutdown],
+      do: s,
+      else: Session.error(s, "#{name} crashed; its unsaved changes are lost")
+  end
+
+  # ── publishing ──────────────────────────────────────────────────────────
+
+  # After anything that may have changed the session: publish, then act on a
+  # quit that was granted.
+  defp finish(s) do
+    s = publish(s)
+
+    if s.quit do
+      case Application.get_env(:vim_scenic, :on_quit, :stop) do
+        :stop -> System.stop(0)
+        _ -> :ok
+      end
+    end
+
+    s
+  end
+
+  defp publish(s) do
+    snapshots = %{
+      Sources.layout() => layout_snapshot(s),
+      Sources.input() => input_snapshot(s),
+      Sources.picker() => Picker.snapshot(s),
+      Sources.menu() => MenuBar.snapshot(s)
+    }
+
+    # Each published value carries a revision, so a component that is behind
+    # can tell that a newer one is already on its way and skip to it.
+    revision = Map.get(s.published, :revision, 0)
+
+    {revision, _} =
+      Enum.reduce(snapshots, {revision, nil}, fn {source, value}, {revision, _} ->
+        # A source this workspace has not written yet is always written,
+        # even when the value is nil: the retained value may be from before
+        # a restart, and a command bar that was open then must close.
+        if Map.fetch(s.published, source) != {:ok, value} do
+          Scenic.PubSub.publish(source, %{rev: revision + 1, value: value})
+          {revision + 1, nil}
+        else
+          {revision, nil}
+        end
+      end)
+
+    # what a replacement would need to be told (see `init/1`)
+    kept = [size: s.size, root: s.root]
+    if s.published[:kept] != kept, do: Application.put_env(:vim_scenic, @kept, kept)
+
+    %{s | published: snapshots |> Map.put(:revision, revision) |> Map.put(:kept, kept)}
+  end
+
+  defp layout_snapshot(s) do
+    rects = Session.rects(s)
+
+    panes =
+      for pane <- Layout.panes(s.layout), record = s.panes[pane], rect = rects[pane] do
+        %{
+          id: pane,
+          rect: rect,
+          source: record.source,
+          token: {pane, record.gen},
+          doc: record.doc,
+          dock: Layout.dock?(s.layout, pane)
+        }
+      end
+
+    # while the command bar is open, typing does not go to a pane
+    mode = if s.picker, do: :cmdline, else: s.vim.mode
+
+    %{
+      size: s.size,
+      focus: Session.focus(s),
+      mode: mode,
+      panes: panes,
+      quit: s.quit,
+      # the bar takes room above the panes, so whether it is there is layout
+      menubar: s.menu.shown
+    }
+  end
+
+  defp input_snapshot(s) do
+    line = s.vim.cmdline
+
+    %{
+      mode: Vim.label(s.vim),
+      pending: Keys.format(s.vim.keys),
+      cmdline: line && %{label: line.label, text: line.text, pos: line.pos},
+      message: s.message
+    }
+  end
+end

@@ -1,0 +1,12 @@
+/_build/
+/cover/
+/deps/
+/doc/
+/.fetch
+erl_crash.dump
+*.ez
+/tmp/
+/test/spex/screenshots/
+spex_failures.jsonl
+/.claude/worktrees/
+/.claude/settings.local.json

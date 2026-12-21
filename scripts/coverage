@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Coverage of the whole suite in one report: the unit and runtime tests, the
+# window tests and the spex.
+#
+#   VIM_SCENIC_DISPLAY=:79 scripts/coverage     everything (needs a display: scripts/xvfb)
+#   scripts/coverage --headless          the unit and runtime tests alone
+#
+# The table is printed, and each module is written as HTML under cover/ with
+# the lines no test reached marked in red.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.asdf/shims:$HOME/.asdf/bin:$PATH"
+export MIX_ENV=test
+
+if [ -n "${VIM_SCENIC_DISPLAY:-}" ]; then
+  export DISPLAY="$VIM_SCENIC_DISPLAY"
+  unset WAYLAND_DISPLAY
+fi
+
+rm -rf cover
+
+if [ "${1:-}" = "--headless" ]; then
+  exec mix test --cover
+fi
+
+[ -n "${DISPLAY:-}" ] || { echo "coverage: no DISPLAY; start one with scripts/xvfb and set VIM_SCENIC_DISPLAY, or pass --headless" >&2; exit 2; }
+
+echo "== unit, runtime and window tests"
+mix test --include window --cover --export-coverage tests
+
+# The spex print every step when they are run this way, so their output goes
+# to a file and only the result is shown.
+echo "== spex"
+if mix test --cover --export-coverage spex test/spex/*_spex.exs > cover/spex.log 2>&1; then
+  grep -a "^Result" cover/spex.log || true
+else
+  grep -a -B2 -A14 "^  [0-9]*) test" cover/spex.log || tail -n 30 cover/spex.log
+  echo "coverage: the spex failed; see cover/spex.log" >&2
+  exit 1
+fi
+
+echo "== merged"
+mix test.coverage

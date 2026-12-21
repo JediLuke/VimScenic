@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Run the unit and runtime tests. They never open a window, unless you pass
+# `--include window`, which needs a display (see scripts/xvfb):
+#
+#   scripts/test
+#   VIM_SCENIC_DISPLAY=:79 scripts/test --include window
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.asdf/shims:$HOME/.asdf/bin:$PATH"
+
+if [ -n "${VIM_SCENIC_DISPLAY:-}" ]; then
+  export DISPLAY="$VIM_SCENIC_DISPLAY"
+  unset WAYLAND_DISPLAY
+fi
+
+exec mix test "$@"

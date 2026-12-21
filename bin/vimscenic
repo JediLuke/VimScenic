@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# vimscenic — open VimScenic.
+#
+#   vimscenic            the current directory as the project
+#   vimscenic FILE...    open files (the first in the window, the rest in splits)
+#   vimscenic DIRECTORY  that directory as the project
+#
+# The project directory is where the file tree, project search and the differ
+# start from. Your settings are read from ~/.config/vim_scenic/init.exs.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+export PATH="$HOME/.asdf/shims:$HOME/.asdf/bin:$PATH"
+
+project="$PWD"
+files=""
+
+for arg in "$@"; do
+  if [ -d "$arg" ]; then
+    project="$(realpath "$arg")"
+  else
+    files+="$(realpath -m "$arg")"$'\n'
+  fi
+done
+
+export VIM_SCENIC_CWD="$project"
+export VIM_SCENIC_FILES="$files"
+export MIX_ENV="${MIX_ENV:-dev}"
+
+cd "$HERE"
+exec mix run --no-halt
