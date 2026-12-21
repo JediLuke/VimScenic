@@ -15,6 +15,12 @@ Three things in one window:
 A **menu bar** puts all of it on screen, with the keys that do each thing
 printed beside it, so the editor can be learned from its menus.
 
+![VimScenic: the menus, the file tree, editing, project search, the command bar and the differ](docs/demo.gif)
+
+Fifty seconds of it: the file tree from the View menu, some of Vim's
+grammar, a search across the project, the command bar, and the differ
+following an edit as it is typed.
+
 ## Contents
 
 - [Run it](#run-it)
@@ -459,6 +465,12 @@ fetched from the X server), `Project` (throwaway directories and Git
 repositories), `Model` and `Grammar`. `scripts/probe DIR "keys" ...` types
 keys into a real window and prints what it shows after each step, which is
 the quick way to see what the editor does before writing a scenario.
+
+`scripts/make_readme_gif` records the gif at the top of this page again. It
+plays `scripts/demo_tour.exs` through the real window, the menus with a
+real pointer, and films the display with ffmpeg. Each step of the tour
+waits to see what it expects, so a recording that finishes is one in which
+everything shown worked.
 
 `test/gui/window_test.exs` checks the assumptions the design rests on
 against a real window: a pane's component is the same process through 150
