@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Record the tour in scripts/demo_tour.exs and write the gif at the top of
+# the README.
+#
+#   scripts/xvfb up
+#   VIM_SCENIC_DISPLAY=:79 scripts/make_readme_gif             # -> docs/demo.gif
+#   VIM_SCENIC_DISPLAY=:79 scripts/make_readme_gif out.gif     # -> somewhere else
+#
+# Needs an X display with nothing else on it (scripts/xvfb gives one), ffmpeg
+# and python-xlib. The tour is played through the real window and filmed from
+# the X server; ffmpeg then turns the film into a gif with one palette and
+# only the changed part of each frame, which is what keeps it small.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.asdf/shims:$HOME/.asdf/bin:$PATH"
+if [ -n "${VIM_SCENIC_DISPLAY:-}" ]; then export DISPLAY="$VIM_SCENIC_DISPLAY"; unset WAYLAND_DISPLAY; fi
+
+OUT="${1:-docs/demo.gif}"
+mkdir -p "$(dirname "$OUT")"
+FILM="$(mktemp --suffix=.mkv)"
+trap 'rm -f "$FILM"' EXIT
+
+MIX_ENV=test mix run scripts/demo_tour.exs "$FILM"
+
+ffmpeg -y -loglevel error -i "$FILM" \
+  -vf "fps=${GIF_FPS:-12},split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
+  -loop 0 "$OUT"
+
+echo "$OUT: $(du -h "$OUT" | cut -f1)"
