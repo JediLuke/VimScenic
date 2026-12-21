@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Type keys into a real window and print what is on screen after each step.
+# See scripts/probe.exs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.asdf/shims:$HOME/.asdf/bin:$PATH"
+if [ -n "${VIM_SCENIC_DISPLAY:-}" ]; then export DISPLAY="$VIM_SCENIC_DISPLAY"; unset WAYLAND_DISPLAY; fi
+MIX_ENV=test exec mix run scripts/probe.exs "$@"

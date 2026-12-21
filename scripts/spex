@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Run the spex (the black-box suite that drives the real window).
+#
+#   scripts/spex                     all spex
+#   scripts/spex test/spex/01_*.exs  some of them
+#
+# The spex need a display. With VIM_SCENIC_DISPLAY set (for example ":79", an Xvfb
+# started with scripts/xvfb) they run there and stay off your desktop;
+# otherwise they open their window on the current display.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.asdf/shims:$HOME/.asdf/bin:$PATH"
+
+if [ -n "${VIM_SCENIC_DISPLAY:-}" ]; then
+  export DISPLAY="$VIM_SCENIC_DISPLAY"
+  unset WAYLAND_DISPLAY
+fi
+
+[ -n "${DISPLAY:-}" ] || { echo "spex: no DISPLAY; start one with scripts/xvfb and set VIM_SCENIC_DISPLAY" >&2; exit 2; }
+
+exec mix spex "$@"

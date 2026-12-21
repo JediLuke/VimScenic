@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Start (or stop) a private virtual display for spex and screenshots, so the
+# editor's window does not appear on your desktop.
+#
+#   scripts/xvfb up      start Xvfb on :79 (or $VIM_SCENIC_DISPLAY)
+#   scripts/xvfb down    stop it
+#
+# Uses Xvfb from PATH, or the binary named by $XVFB.
+set -euo pipefail
+DISPLAY_NAME="${VIM_SCENIC_DISPLAY:-:79}"
+PIDFILE="${TMPDIR:-/tmp}/vsc-xvfb-${DISPLAY_NAME#:}.pid"
+XVFB_BIN="${XVFB:-$(command -v Xvfb || true)}"
+
+case "${1:-up}" in
+  up)
+    [ -n "$XVFB_BIN" ] || { echo "xvfb: Xvfb not found; install it or set XVFB=/path/to/Xvfb" >&2; exit 2; }
+    if [ -e "/tmp/.X11-unix/X${DISPLAY_NAME#:}" ]; then echo "xvfb: $DISPLAY_NAME is already up"; exit 0; fi
+    nohup "$XVFB_BIN" "$DISPLAY_NAME" -screen 0 1600x1000x24 -nolisten tcp +extension GLX > /dev/null 2>&1 &
+    echo $! > "$PIDFILE"
+    for _ in $(seq 1 50); do [ -e "/tmp/.X11-unix/X${DISPLAY_NAME#:}" ] && break; sleep 0.1; done
+    echo "xvfb: up on $DISPLAY_NAME (export VIM_SCENIC_DISPLAY=$DISPLAY_NAME)"
+    ;;
+  down)
+    [ -s "$PIDFILE" ] && kill "$(cat "$PIDFILE")" 2> /dev/null || true
+    rm -f "$PIDFILE"
+    echo "xvfb: down"
+    ;;
+  *)
+    echo "usage: scripts/xvfb up|down" >&2
+    exit 64
+    ;;
+esac
