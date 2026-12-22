@@ -5,7 +5,7 @@
   "how": "Read the core and runtime, then fed keys to the pure core (Vim.feed with the default keymap, Buffer.apply) without starting the application: the repository's 285-row grammar table (all pass) and about 690 probes of my own. 'ran:' quotes a probe; | marks the cursor. Commands that need the running editor (files, panes, lists) rest on the code and on tests that were read, not run.",
   "status_rule": "have = the ordinary use does what Vim does (gaps outside it are in the note); partial = the ordinary use differs, or the README states a difference, or only part of the command exists; stub = recognised only to say it is not in this version; missing = absent, ignored or bound to something else. Rows left out are missing; the missing rows that are listed are ones where the key does something else.",
   "set_forms": "",
-  "audited": "2026-12-22, by reading the code and feeding keys to the pure core; update the rows as steps land"
+  "audited": "2026-12-22, by reading the code and feeding keys to the pure core; update the rows as steps land; 2026-12-22: the corrections of phase 1 and step 0.1's oracle landed, and rows they settle now cite test/oracle (cases run in Neovim v0.13.0 itself)"
  },
  "rows": [
   {
@@ -29,8 +29,8 @@
    "tag": "i_<BS>",
    "key": "<BS>",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:730, lib/vim_scenic/core/buffer.ex:483-509; test/support/test_helpers/grammar.ex:156 'backspace' (passes in the pure core); test/support/test_helpers/grammar.ex:157 'backspace joins lines' (passes in the pure core)",
-   "note": "in leading white space under expandtab it deletes back to the previous shiftwidth stop (as Neovim's default 'smarttab' does)"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "in a line's indent it goes back to the last multiple of 'shiftwidth', as Neovim's default 'smarttab' does"
   },
   {
    "section": "insert",
@@ -301,16 +301,16 @@
    "tag": "<BS>",
    "key": "<BS>",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:60; ran: 'ab|c' <BS> -> 'a|bc'",
-   "note": "does not go to the previous line at column 1, which Vim's default 'whichwrap' (b,s) allows (ran: 'a\\n|b' <BS> -> 'a\\n|b')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "normal",
    "tag": "CTRL-H",
    "key": "CTRL-H",
-   "status": "missing",
-   "evidence": "ran: 'ab|c' <C-h> -> 'ab|c'",
-   "note": "not a motion here, though <BS> is"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/vim.ex (@motions), lib/vim_scenic/core/motion.ex (left/7); test/oracle/corrections_test.exs",
+   "note": "as <BS>: at the start of a line it goes to the end of the line before, as the default 'whichwrap' has it"
   },
   {
    "section": "normal",
@@ -398,7 +398,7 @@
    "key": "CTRL-W {char}",
    "status": "partial",
    "evidence": "lib/vim_scenic/core/keymap.ex:94-117; test/runtime/panes_test.exs:47; test/spex/15_panes_spex.exs:145,278,329",
-   "note": "the prefix is bound in normal mode only; 24 of the 75 Ctrl-w commands are bound (see the ctrl_w rows); a count is passed on but no pane command uses it"
+   "note": "the prefix is bound in Normal and Visual mode; 24 of the 75 Ctrl-w commands are bound (see the ctrl_w rows); a count is passed on but no pane command uses it; from Insert mode it waits for Ctrl-O (step 1.10)"
   },
   {
    "section": "normal",
@@ -421,8 +421,8 @@
    "tag": "<Space>",
    "key": "<Space>",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:63; ran: '|abc'   -> 'a|bc'",
-   "note": "does not go on to the next line at the end of one, which Vim's default 'whichwrap' allows (ran: 'ab|c\\nd'   -> 'ab|c\\nd')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "normal",
@@ -437,8 +437,8 @@
    "tag": "#",
    "key": "#",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:577, lib/vim_scenic/core/buffer.ex:703-715; test/support/test_helpers/grammar.ex:201 '#' (passes in the pure core); ran: 'a b a b |a' 2# -> '|a b a b a'",
-   "note": "always case-sensitive and whole-word"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "takes the identifier at or after the cursor, as Vim does, and follows 'ignorecase'"
   },
   {
    "section": "normal",
@@ -453,8 +453,8 @@
    "tag": "%",
    "key": "%",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:85, lib/vim_scenic/core/motion.ex:157-162,454-513; test/support/test_helpers/grammar.ex:52 '% forward' (passes in the pure core); test/support/test_helpers/grammar.ex:254 '% across lines' (passes in the pure core); test/support/test_helpers/grammar.ex:258 'd% across lines' (passes in the pure core)",
-   "note": "the pairs ( ) [ ] { } only: no /* */ comments, #if/#endif or 'matchpairs'; brackets inside strings count"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "with a count it goes that percentage through the lines. Without one: the pairs ( ) [ ] { } only: no /* */ comments, #if/#endif or 'matchpairs'; brackets inside strings count"
   },
   {
    "section": "normal",
@@ -549,8 +549,8 @@
    "tag": "star",
    "key": "*",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:574, lib/vim_scenic/core/buffer.ex:703-715; test/support/test_helpers/grammar.ex:200 '*' (passes in the pure core); test/support/test_helpers/grammar.ex:202 '* matches whole words' (passes in the pure core); ran: '|a b a b a' 2* -> 'a b a b |a'",
-   "note": "always case-sensitive"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "takes the identifier at or after the cursor, as Vim does, and follows 'ignorecase'"
   },
   {
    "section": "normal",
@@ -581,16 +581,16 @@
    "tag": ".",
    "key": ".",
    "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:404,593-615; test/support/test_helpers/grammar.ex:165 'dw .' (passes in the pure core); test/support/test_helpers/grammar.ex:168 'ciw . on a longer word' (passes in the pure core); test/support/test_helpers/grammar.ex:171 '. with a count' (passes in the pure core)",
-   "note": "README 'Limits': visual-mode operations are not repeated (ran: '|one two three four' vld. -> '|e two three four'); a count replaces the old one for operators, p/P, J and ~ only"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "a count replaces the old one for operators, p/P, J, ~, r and inserts. What is done to a selection is not repeated (step 1.15), and a Backspace that reached back before where the insert began is typed again on each count"
   },
   {
    "section": "normal",
    "tag": "/",
    "key": "/{pattern}<CR>",
    "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:435,854-871; test/support/test_helpers/grammar.ex:195 '/' (passes in the pure core); test/support/test_helpers/grammar.ex:198 'search wraps' (passes in the pure core); test/support/test_helpers/grammar.ex:206 'smartcase' (passes in the pure core)",
-   "note": "README 'Limits': patterns are PCRE, not Vim's dialect, and smartcase is always on. Also no count (ran: '|a b a b a b' 3/b<CR> -> 'a |b a b a b') and no search offset (ran: '|one two' /two/e<CR> -> '|one two' [message: Pattern not found: two/e]); matches are highlighted as typed"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "takes a count, and case as 'ignorecase' and 'smartcase' say (both off by default, as in Neovim). Patterns are PCRE, not Vim's dialect (step 0.5), and there is no search offset (/two/e)"
   },
   {
    "section": "normal",
@@ -741,8 +741,8 @@
    "tag": "?",
    "key": "?{pattern}<CR>",
    "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:435; test/support/test_helpers/grammar.ex:199 '?' (passes in the pure core); test/support/test_helpers/grammar.ex:224 'n after ? keeps going back' (passes in the pure core)",
-   "note": "as for /: PCRE patterns, smartcase always on, no count, no search offset"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "as for /: a count and 'ignorecase'/'smartcase'; PCRE patterns, no search offset"
   },
   {
    "section": "normal",
@@ -836,9 +836,9 @@
    "section": "normal",
    "tag": "H",
    "key": "H",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:86, lib/vim_scenic/core/motion.ex:180-194; ran: '|a\\nb\\nc\\nd' 3H -> 'a\\nb\\n|c\\nd'",
-   "note": "goes to the very first line shown, and the view then scrolls to restore scrolloff (2 by default); Vim stops 'scrolloff' lines short and does not scroll: ran (100 lines, 10 rows): 20<C-e>H -> cursor line 21 col 5, first line shown 19"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "stays 'scrolloff' lines inside the window, so it does not scroll; with an operator it goes where the count says"
   },
   {
    "section": "normal",
@@ -860,9 +860,9 @@
    "section": "normal",
    "tag": "L",
    "key": "L",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:88, lib/vim_scenic/core/motion.ex:180-194; test/support/test_helpers/grammar.ex:259 'L goes to the last line shown' (passes in the pure core)",
-   "note": "goes to the very last line shown, and the view then scrolls two lines for scrolloff, so every L scrolls: ran (100 lines, 10 rows): LL -> cursor line 12 col 5, first line shown 5"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "stays 'scrolloff' lines inside the window, so it does not scroll; with an operator it goes where the count says"
   },
   {
    "section": "normal",
@@ -885,8 +885,8 @@
    "tag": "O",
    "key": "O",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:368, lib/vim_scenic/core/buffer.ex:450-455; test/support/test_helpers/grammar.ex:154 'O' (passes in the pure core)",
-   "note": "with a count the text is typed that many times on the one new line; Vim opens that many lines: ran: '|a' 3Ox<Esc> -> 'xx|x\\na'"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "normal",
@@ -916,9 +916,9 @@
    "section": "normal",
    "tag": "T",
    "key": "T{char}",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:544-553, lib/vim_scenic/core/motion.ex:133-149; test/support/test_helpers/grammar.ex:36 'T' (passes in the pure core); test/support/test_helpers/grammar.ex:251 '; repeats T' (passes in the pure core)",
-   "note": "when {char} is the character right before the cursor Vim stays put; here the search skips it, as ; does: ran: 'abab|a' Tb -> 'ab|aba' (Vim: no move), ran: 'abab|a' 2Tb -> 'abab|a' (Vim: col 3)"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "normal",
@@ -957,8 +957,8 @@
    "tag": "Y",
    "key": "[\"x]Y",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:389; test/support/test_helpers/grammar.ex:261 'Y yanks the line' (passes in the pure core); test/support/test_helpers/grammar.ex:262 'count Y' (passes in the pure core)",
-   "note": "Vim's meaning (yy), not Neovim's default mapping to y$"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "y$ by a default binding (Keymap.default), as Neovim maps it; without the binding it is Vim's yy"
   },
   {
    "section": "normal",
@@ -1221,8 +1221,8 @@
    "tag": "o",
    "key": "o",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:365, lib/vim_scenic/core/buffer.ex:443-448; test/support/test_helpers/grammar.ex:153 'o' (passes in the pure core); test/support/test_helpers/grammar.ex:159 'o keeps the indent' (passes in the pure core)",
-   "note": "with a count the text is typed that many times on the one new line; Vim opens that many lines: ran: '|a' 3ox<Esc> -> 'a\\nxx|x'"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "normal",
@@ -1292,9 +1292,9 @@
    "section": "normal",
    "tag": "t",
    "key": "t{char}",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:544-553, lib/vim_scenic/core/motion.ex:133-149; test/support/test_helpers/grammar.ex:34 't' (passes in the pure core); test/support/test_helpers/grammar.ex:79 'dtw' (passes in the pure core); test/support/test_helpers/grammar.ex:40 '; repeats t' (passes in the pure core)",
-   "note": "when {char} is the very next character Vim stays put; here the search skips it, as ; does: ran: '|ababa' tb -> 'ab|aba' (Vim: no move), ran: '|ababa' 2tb -> '|ababa' (Vim: col 3), ran: '|ababa' dtb -> '|ba' (Vim: 'baba')"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "normal",
@@ -1365,8 +1365,8 @@
    "tag": "bar",
    "key": "|",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:93, lib/vim_scenic/core/motion.ex:129-131; test/support/test_helpers/grammar.ex:245 '| goes to the first column' (passes in the pure core); test/support/test_helpers/grammar.ex:246 'count | goes to that column' (passes in the pure core)",
-   "note": "counts graphemes, not screen columns: a tab is one"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "counts screen columns: a tab is as wide as it is drawn (double-width characters come with step 4.3)"
   },
   {
    "section": "normal",
@@ -1493,256 +1493,256 @@
    "tag": "v_aquote",
    "key": "a\"",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a \"b|c\" d' da\" -> 'a |d'; test/support/test_helpers/grammar.ex:314 'da\" takes the white space after' (passes in the pure core)",
-   "note": "no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say \"a \\\" b|c\" end' di\" -> 'say \"a \\\" b|c\" end'); a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_a'",
    "key": "a'",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a 'b|c' d' da' -> 'a |d'; test/support/test_helpers/grammar.ex:319 'ca' takes the space after the quote' (passes in the pure core)",
-   "note": "no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say \"a \\\" b|c\" end' di\" -> 'say \"a \\\" b|c\" end'); a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_a(",
    "key": "a(",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a (b|c) d' da( -> 'a | d'; test/support/test_helpers/grammar.ex:85 'da(' (passes in the pure core)",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_a)",
    "key": "a)",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a (b|c) d' da) -> 'a | d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_a<",
    "key": "a<",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a <b|c> d' da<lt> -> 'a | d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_a>",
    "key": "a>",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a <b|c> d' da> -> 'a | d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_aB",
    "key": "aB",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a {b|c} d' daB -> 'a | d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_aW",
    "key": "aW",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'one t|w.o three' daW -> 'one |three'; test/support/test_helpers/grammar.ex:312 'daW on white space takes the next WORD' (passes in the pure core)",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_a[",
    "key": "a[",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a [b|c] d' da[ -> 'a | d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_a]",
    "key": "a]",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a [b|c] d' da] -> 'a | d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_a`",
    "key": "a`",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a `b|c` d' da` -> 'a |d'",
-   "note": "no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say \"a \\\" b|c\" end' di\" -> 'say \"a \\\" b|c\" end'); a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_ab",
    "key": "ab",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a (b|c) d' dab -> 'a | d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_ap",
    "key": "ap",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a\\n\\nb\\n|c\\n\\nd' dap -> 'a\\n\\n|d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_aw",
    "key": "aw",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'one t|wo three' daw -> 'one |three'; test/support/test_helpers/grammar.ex:82 'daw' (passes in the pure core)",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_a{",
    "key": "a{",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a {b|c} d' da{ -> 'a | d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_a}",
    "key": "a}",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a {b|c} d' da} -> 'a | d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_iquote",
    "key": "i\"",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a \"b|c\" d' di\" -> 'a \"|\" d'; test/support/test_helpers/grammar.ex:87 'di\"' (passes in the pure core)",
-   "note": "no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say \"a \\\" b|c\" end' di\" -> 'say \"a \\\" b|c\" end'); a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_i'",
    "key": "i'",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a 'b|c' d' di' -> 'a '|' d'",
-   "note": "no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say \"a \\\" b|c\" end' di\" -> 'say \"a \\\" b|c\" end'); a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_i(",
    "key": "i(",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a (b|c) d' di( -> 'a (|) d'; test/support/test_helpers/grammar.ex:84 'di(' (passes in the pure core)",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_i)",
    "key": "i)",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a (b|c) d' di) -> 'a (|) d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_i<",
    "key": "i<",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a <b|c> d' di<lt> -> 'a <|> d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_i>",
    "key": "i>",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a <b|c> d' di> -> 'a <|> d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_iB",
    "key": "iB",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a {b|c} d' diB -> 'a {|} d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_iW",
    "key": "iW",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'one t|w.o three' diW -> 'one | three'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_i[",
    "key": "i[",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a [b|c] d' di[ -> 'a [|] d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_i]",
    "key": "i]",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a [b|c] d' di] -> 'a [|] d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_i`",
    "key": "i`",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a `b|c` d' di` -> 'a `|` d'",
-   "note": "no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say \"a \\\" b|c\" end' di\" -> 'say \"a \\\" b|c\" end'); a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_ib",
    "key": "ib",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a (b|c) d' dib -> 'a (|) d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_ip",
    "key": "ip",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a\\n\\nb\\n|c\\n\\nd' dip -> 'a\\n\\n|\\nd'; test/support/test_helpers/grammar.ex:92 'dip' (passes in the pure core)",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_iw",
    "key": "iw",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'one t|wo three' diw -> 'one | three'; test/support/test_helpers/grammar.ex:81 'diw' (passes in the pure core)",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_i{",
    "key": "i{",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a {b|c} d' di{ -> 'a {|} d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "objects",
    "tag": "v_i}",
    "key": "i}",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/text_object.ex:13-29; ran: 'a {b|c} d' di} -> 'a {|} d'",
-   "note": "a count is ignored (ran: '|a b c d' d2aw -> '|b c d'; Vim: 'c d')"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "ctrl_w",
@@ -2036,9 +2036,9 @@
    "section": "g",
    "tag": "g_",
    "key": "g_",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:535-536 (mapped to :line_end, the motion of $); test/support/test_helpers/grammar.ex:240 'g_ goes to the last non-blank' (passes in the pure core)",
-   "note": "it is $: on a line that ends in white space it lands on the last character, not the last non-blank (ran: '|one two  ' g_ -> 'one two | '; Vim: on the o), and j/k afterwards keep to the ends of lines. The README lists g_ as a motion"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "g",
@@ -2316,9 +2316,9 @@
    "section": "visual",
    "tag": "v_P",
    "key": "P",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:679-680 (the same command as p), lib/vim_scenic/core/buffer.ex:984-1018; ran: '|one two' yiwwviwP -> 'one on|e'",
-   "note": "replaces the selection, but the text replaced goes to the unnamed register as it does for p (after the run above it holds 'two'); in Vim P leaves the registers alone"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
@@ -2372,129 +2372,129 @@
    "section": "visual",
    "tag": "v_aquote",
    "key": "a\"",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_a'",
    "key": "a'",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a 'b|c' d' va'd -> 'a |d'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_a(",
    "key": "a(",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_a)",
    "key": "a)",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_a<",
    "key": "a<",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_a>",
    "key": "a>",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a <b|c> d' va>d -> 'a | d'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_aB",
    "key": "aB",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_aW",
    "key": "aW",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'one t|w.o three' vaWd -> 'one |three'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_a[",
    "key": "a[",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_a]",
    "key": "a]",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_a`",
    "key": "a`",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_ab",
    "key": "ab",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a (b|c) d' vabd -> 'a | d'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_ap",
    "key": "ap",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a\\n\\n|b\\nc\\n\\nd' vapd -> 'a\\n\\n|d'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored; the selection becomes linewise but the mode shown stays VISUAL"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_aw",
    "key": "aw",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; test/support/test_helpers/grammar.ex:180 'vaw d' (passes in the pure core)",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_a{",
    "key": "a{",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a {b|c} d' va{d -> 'a | d'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_a}",
    "key": "a}",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
@@ -2524,129 +2524,129 @@
    "section": "visual",
    "tag": "v_iquote",
    "key": "i\"",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a \"b|c\" d' vi\"d -> 'a \"|\" d'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_i'",
    "key": "i'",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_i(",
    "key": "i(",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_i)",
    "key": "i)",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_i<",
    "key": "i<",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a <b|c> d' vi<lt>d -> 'a <|> d'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_i>",
    "key": "i>",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_iB",
    "key": "iB",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a {b|c} d' viBd -> 'a {|} d'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_iW",
    "key": "iW",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'one t|w.o three' viWd -> 'one | three'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_i[",
    "key": "i[",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_i]",
    "key": "i]",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a [b|c] d' vi]d -> 'a [|] d'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_i`",
    "key": "i`",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a `b|c` d' vi`d -> 'a `|` d'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_ib",
    "key": "ib",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_ip",
    "key": "ip",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; ran: 'a\\n\\n|b\\nc\\n\\nd' vipd -> 'a\\n\\n|\\nd'",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored; the selection becomes linewise but the mode shown stays VISUAL"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_iw",
    "key": "iw",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29; test/support/test_helpers/grammar.ex:179 'viw d' (passes in the pure core)",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_i{",
    "key": "i{",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_i}",
    "key": "i}",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:633-641, lib/vim_scenic/core/buffer.ex:609-622 (:visual_object), lib/vim_scenic/core/text_object.ex:13-29",
-   "note": "selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c|) d) e' vi(i(d -> 'a (b (|) d) e' (Vim: 'a () e'), ran: '|one two three four' vawawd -> 'one| three four' (Vim: 'three four'). A count is ignored"
+   "status": "have",
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": ""
   },
   {
    "section": "visual",
@@ -3436,9 +3436,9 @@
    "section": "options",
    "tag": "'ignorecase'",
    "key": "ic",
-   "status": "missing",
-   "evidence": "lib/vim_scenic/core/pattern.ex:15-20",
-   "note": "not an option here: implied by the smartcase that is always on; * and # are always case-sensitive"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/buffer.ex (opts), lib/vim_scenic/runtime/commands.ex (:set); test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": "off by default, as in Neovim; one value for every buffer; / ? :s and * # follow it (a pattern's own \\c and \\C come with step 0.5)"
   },
   {
    "section": "options",
@@ -3476,9 +3476,9 @@
    "section": "options",
    "tag": "'smartcase'",
    "key": "scs",
-   "status": "missing",
-   "evidence": "lib/vim_scenic/core/pattern.ex:15-20; README.md:849",
-   "note": "not an option here: always on for / ? :s and :grep, and cannot be turned off"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/buffer.ex (opts), lib/vim_scenic/runtime/commands.ex (:set); test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": "off by default, as in Neovim; / ? and :s follow it, * and # do not, as in Vim"
   },
   {
    "section": "options",
@@ -3527,6 +3527,14 @@
    "status": "missing",
    "evidence": "lib/vim_scenic/core/motion.ex:227-256; test/support/test_helpers/grammar.ex:198 'search wraps' (passes in the pure core)",
    "note": "not an option here: searches always wrap"
+  },
+  {
+   "section": "options",
+   "tag": "'startofline'",
+   "key": "sol",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/buffer.ex (opts), lib/vim_scenic/runtime/commands.ex (:set); test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": "off by default, as in Neovim: G gg H M L, a line number, and linewise d << >> keep the cursor's column; on, they go to the first non-blank. Ctrl-D Ctrl-U Ctrl-F Ctrl-B do not consult it yet (step 1.7)"
   }
  ],
  "own": [
@@ -3655,6 +3663,30 @@
    "accepts": "clipboard=unnamedplus or clipboard= (empty)",
    "default": "empty",
    "difference": "the short name cb, the value unnamed and comma-separated lists are refused; with unnamedplus every yank and delete also goes to the system clipboard and p reads from it"
+  },
+  {
+   "name": "startofline",
+   "short": "sol",
+   "nvim_tag": "'startofline'",
+   "accepts": "startofline / nostartofline (sol / nosol)",
+   "default": "off (as Neovim)",
+   "difference": "one value for every buffer (Neovim: global); the scrolling commands do not consult it yet"
+  },
+  {
+   "name": "ignorecase",
+   "short": "ic",
+   "nvim_tag": "'ignorecase'",
+   "accepts": "ignorecase / noignorecase (ic / noic)",
+   "default": "off (as Neovim)",
+   "difference": "none in what it does; patterns themselves are not yet Vim's (step 0.5)"
+  },
+  {
+   "name": "smartcase",
+   "short": "scs",
+   "nvim_tag": "'smartcase'",
+   "accepts": "smartcase / nosmartcase (scs / noscs)",
+   "default": "off (as Neovim)",
+   "difference": "none in what it does"
   }
  ]
 }

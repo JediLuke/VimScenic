@@ -1,0 +1,119 @@
+defmodule VimScenic.Parity do
+  @moduledoc """
+  VimScenic's own core, asked the question `VimScenic.Oracle` asks Neovim.
+
+      Parity.run("|one two", "dw") == Oracle.run("|one two", "dw")
+
+  `run/3` loads the fixture into a `Core.Buffer`, feeds the keys through
+  `Core.Vim` (by way of `VimScenic.Sim`) and returns the state in the
+  oracle's shape. `compare/3` runs both and reports the fields that differ,
+  and `assert_parity/3` is that as an assertion.
+
+  The fields compared are the text, the cursor, the mode and the registers.
+  `:top` (the first line shown) is compared when a case asks for it with
+  `fields: [:top]`: how far a window scrolls is its own subject (steps 1.7
+  and 4.1).
+  """
+
+  import ExUnit.Assertions
+
+  alias VimScenic.{Oracle, Sim}
+
+  @fields [:lines, :cursor, :mode, :registers]
+
+  # The core's own names for the options it knows.
+  @option_names %{
+    tabstop: :tab_width,
+    shiftwidth: :shift_width,
+    expandtab: :expand_tab,
+    autoindent: :auto_indent,
+    scrolloff: :scrolloff,
+    startofline: :startofline,
+    ignorecase: :ignorecase,
+    smartcase: :smartcase
+  }
+
+  @doc "Load the fixture into VimScenic's core, type `keys`, and read the state back."
+  @spec run(String.t() | {[String.t()], {non_neg_integer, non_neg_integer}}, String.t(), keyword) ::
+          map
+  def run(fixture, keys, opts \\ []) do
+    set = Keyword.merge(Oracle.defaults(), opts[:set] || [])
+
+    buffer_opts =
+      for {name, value} <- set do
+        {Map.get(@option_names, name) || raise("VimScenic has no option #{name} yet"), value}
+      end
+
+    sim =
+      fixture
+      |> Oracle.fixture()
+      |> Sim.start(rows: opts[:rows] || 20, cols: opts[:cols] || 80, buffer_opts: buffer_opts)
+      |> Sim.keys(keys)
+
+    names = opts[:registers] || Map.keys(sim.registers)
+
+    %{
+      lines: String.split(Sim.text(sim), "\n"),
+      cursor: Sim.cursor(sim),
+      mode: mode(sim.vim),
+      top: Sim.view(sim).top,
+      registers:
+        for(name <- names, reg = sim.registers[name], into: %{}, do: {name, register(reg)}),
+      error: List.first(sim.errors)
+    }
+  end
+
+  # Neovim's own names for the modes: `mode(1)`.
+  defp mode(%{mode: :normal} = vim) do
+    if VimScenic.Core.Vim.label(vim) == "O-PENDING", do: "no", else: "n"
+  end
+
+  defp mode(%{mode: :insert}), do: "i"
+  defp mode(%{mode: :visual}), do: "v"
+  defp mode(%{mode: :visual_line}), do: "V"
+  defp mode(%{mode: :cmdline}), do: "c"
+
+  defp register(%{text: text, linewise: true}), do: {String.split(text, "\n"), :line}
+  defp register(%{text: text}), do: {String.split(text, "\n"), :char}
+
+  @doc """
+  Run a case in both editors. `:same`, or `{:differ, fields}` with each
+  differing field as `{field, ours, neovims}`.
+  """
+  def compare(fixture, keys, opts \\ []) do
+    ours = run(fixture, keys, opts)
+    theirs = Oracle.run(fixture, keys, opts)
+    fields = @fields ++ (opts[:fields] || [])
+
+    case for f <- fields, ours[f] != theirs[f], do: {f, ours[f], theirs[f]} do
+      [] -> :same
+      differing -> {:differ, differing}
+    end
+  end
+
+  @doc "Fail unless VimScenic and Neovim end in the same state."
+  def assert_parity(fixture, keys, opts \\ []) do
+    case compare(fixture, keys, opts) do
+      :same -> :ok
+      {:differ, fields} -> flunk(report(fixture, keys, fields))
+    end
+  end
+
+  @doc false
+  def report(fixture, keys, fields) do
+    {lines, cursor} = Oracle.fixture(fixture)
+
+    differences =
+      Enum.map_join(fields, "\n", fn {field, ours, theirs} ->
+        "  #{field}\n    VimScenic: #{inspect(ours)}\n    Neovim:    #{inspect(theirs)}"
+      end)
+
+    """
+    VimScenic and Neovim differ.
+      text:   #{inspect(lines)}
+      cursor: #{inspect(cursor)}
+      keys:   #{keys}
+    #{differences}
+    """
+  end
+end

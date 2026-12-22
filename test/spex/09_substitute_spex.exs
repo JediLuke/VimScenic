@@ -98,8 +98,13 @@ defmodule VimScenic.SubstituteSpex do
         {:ok, context}
       end
 
-      and_ "a pattern without capitals ignores case", context do
-        assert after_ex("|Word word WORD", "s/word/x/g") == ["x x x"]
+      and_ "case counts, as in Neovim", context do
+        assert after_ex("|Word word WORD", "s/word/x/g") == ["Word x WORD"]
+        {:ok, context}
+      end
+
+      and_ "the i flag ignores it", context do
+        assert after_ex("|Word word WORD", "s/word/x/gi") == ["x x x"]
         {:ok, context}
       end
     end

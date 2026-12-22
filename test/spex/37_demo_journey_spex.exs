@@ -158,7 +158,8 @@ defmodule VimScenic.DemoJourneySpex do
         Window.keys(":e lib/cart.ex<CR>")
         Window.await_status(1, "lib/cart.ex")
         Window.await(fn -> Window.focused_pane() == 1 end)
-        Window.keys("2Gwcwsum<Esc>")
+        # `2G` keeps the cursor's column, as in Neovim; `^` is the first word
+        Window.keys("2G^wcwsum<Esc>")
         Window.await(fn -> Enum.at(Window.rows(1), 1) == "  def sum(items) do" end)
         {:ok, context}
       end

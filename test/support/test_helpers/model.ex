@@ -21,8 +21,9 @@ defmodule VimScenic.TestHelpers.Model do
     * `0` goes to the first column, `$` to the last character.
     * `x` deletes the character under the cursor; nothing on an empty line.
     * `D` deletes from the cursor to the end of the line.
-    * `dd` deletes the line; the cursor goes to the first non-blank of the
-      line that takes its place. The last remaining line becomes empty.
+    * `dd` deletes the line; the cursor goes to the wanted column of the
+      line that takes its place (Neovim's 'nostartofline'), and that is
+      then the wanted column. The last remaining line becomes empty.
     * `i` inserts at the cursor, `a` after it, `I` at the first non-blank,
       `A` at the end. `o` and `O` open a line below or above, indented like
       the current line. Each makes the column it starts in the wanted column.
@@ -32,17 +33,26 @@ defmodule VimScenic.TestHelpers.Model do
 
     * A character is inserted at the cursor.
     * Enter splits the line. The new line starts with the indent of the line
-      that was split, or as much of it as lay before the cursor.
+      that was split, or as much of it as lay before the cursor, and the
+      text carried down to it loses its own leading spaces.
+    * An indent that `o`, `O` or Enter put in is automatic until something
+      is typed after it. While it is, and the cursor is at the end of its
+      line, it is taken away again by Escape, by Up or Down to another line,
+      and (from the line being left) by Enter.
     * Backspace deletes the character before the cursor; at the start of a
       line it joins the line to the one above. When only spaces lie before
       the cursor, it goes back to the previous indent stop (two columns).
+      An automatic indent backspaced down to one column or none, or joined
+      to the line above, is automatic no longer.
     * Delete removes the character at the cursor, or joins the next line.
     * Left and Right stay on the line. Up and Down keep the wanted column.
       Home and End go to the ends; after End the wanted column is the end.
-    * Escape returns to normal mode and steps back one column.
+    * Escape returns to normal mode and steps back one column. When it took
+      an automatic indent away, or the cursor was in the first column and
+      so did not step back, the wanted column stays what it was.
   """
 
-  defstruct lines: [""], line: 0, col: 0, want: 0, mode: :normal
+  defstruct lines: [""], line: 0, col: 0, want: 0, mode: :normal, auto: false
 
   @indent 2
 
@@ -115,14 +125,17 @@ defmodule VimScenic.TestHelpers.Model do
 
   defp insert(m, {:type, char}) do
     {before, rest} = split(m)
-    m |> put_line(before <> char <> rest) |> at(m.line, m.col + 1)
+    %{m | auto: false} |> put_line(before <> char <> rest) |> at(m.line, m.col + 1)
   end
 
   defp insert(m, :enter) do
     {before, rest} = split(m)
-    indent = String.slice(indent_of(current(m)), 0, m.col)
-    lines = List.replace_at(m.lines, m.line, before) |> List.insert_at(m.line + 1, indent <> rest)
-    at(%{m | lines: lines}, m.line + 1, String.length(indent))
+    indent = indent_of(before)
+    # an automatic indent nothing was typed after does not stay behind
+    kept = if m.auto, do: String.trim_trailing(before, " "), else: before
+    carried = String.trim_leading(rest, " ")
+    lines = List.replace_at(m.lines, m.line, kept) |> List.insert_at(m.line + 1, indent <> carried)
+    at(%{m | lines: lines, auto: indent != ""}, m.line + 1, String.length(indent))
   end
 
   defp insert(%{col: 0, line: 0} = m, :backspace), do: m
@@ -130,20 +143,21 @@ defmodule VimScenic.TestHelpers.Model do
   defp insert(%{col: 0} = m, :backspace) do
     above = Enum.at(m.lines, m.line - 1)
     lines = m.lines |> List.replace_at(m.line - 1, above <> current(m)) |> List.delete_at(m.line)
-    at(%{m | lines: lines}, m.line - 1, String.length(above))
+    at(%{m | lines: lines, auto: false}, m.line - 1, String.length(above))
   end
 
   defp insert(m, :backspace) do
     {before, rest} = split(m)
 
+    # among the spaces of an indent, back to the indent stop before
     count =
-      if String.trim(before, " ") == "" and m.col >= @indent do
-        if rem(m.col, @indent) == 0, do: @indent, else: rem(m.col, @indent)
-      else
-        1
-      end
+      if String.trim(before, " ") == "",
+        do: m.col - div(m.col - 1, @indent) * @indent,
+        else: 1
 
-    m |> put_line(String.slice(before, 0, m.col - count) <> rest) |> at(m.line, m.col - count)
+    col = m.col - count
+    m = %{m | auto: m.auto and col > 1}
+    m |> put_line(String.slice(before, 0, col) <> rest) |> at(m.line, col)
   end
 
   defp insert(m, :delete) do
@@ -151,25 +165,48 @@ defmodule VimScenic.TestHelpers.Model do
 
     cond do
       rest != "" ->
-        m |> put_line(before <> String.slice(rest, 1..-1//1)) |> at(m.line, m.col)
+        %{m | auto: false}
+        |> put_line(before <> String.slice(rest, 1..-1//1))
+        |> at(m.line, m.col)
 
       m.line < length(m.lines) - 1 ->
         below = Enum.at(m.lines, m.line + 1)
         lines = m.lines |> List.replace_at(m.line, before <> below) |> List.delete_at(m.line + 1)
-        at(%{m | lines: lines}, m.line, m.col)
+        at(%{m | lines: lines, auto: false}, m.line, m.col)
 
       true ->
         m
     end
   end
 
-  defp insert(m, :left), do: at(m, m.line, max(m.col - 1, 0))
-  defp insert(m, :right), do: at(m, m.line, min(m.col + 1, len(m)))
-  defp insert(m, :home), do: at(m, m.line, 0)
-  defp insert(m, :end), do: %{at(m, m.line, len(m)) | want: :end}
-  defp insert(m, :up), do: vertical(m, -1, 0)
-  defp insert(m, :down), do: vertical(m, 1, 0)
-  defp insert(m, :escape), do: at(%{m | mode: :normal}, m.line, max(m.col - 1, 0))
+  defp insert(m, :left), do: at(%{m | auto: false}, m.line, max(m.col - 1, 0))
+  defp insert(m, :right), do: at(%{m | auto: false}, m.line, min(m.col + 1, len(m)))
+  defp insert(m, :home), do: at(%{m | auto: false}, m.line, 0)
+  defp insert(m, :end), do: %{at(%{m | auto: false}, m.line, len(m)) | want: :end}
+  defp insert(m, :up), do: leave_line(m, -1)
+  defp insert(m, :down), do: leave_line(m, 1)
+
+  defp insert(m, :escape) do
+    left = drop_auto(m)
+    col = min(m.col, String.length(Enum.at(left.lines, m.line)))
+    stays? = left.lines != m.lines or col == 0
+    m = %{left | mode: :normal, auto: false, col: max(col - 1, 0)}
+    if stays?, do: m, else: %{m | want: m.col}
+  end
+
+  # Up or Down to another line: an automatic indent on the line left goes.
+  defp leave_line(m, step) do
+    moved = vertical(m, step, 0)
+    if moved.line == m.line, do: m, else: %{moved | lines: drop_auto(m).lines, auto: false}
+  end
+
+  # The lines with the automatic indent of the cursor's line taken away,
+  # when there is one and the cursor is at the end of it.
+  defp drop_auto(%{auto: true} = m) do
+    if m.col >= len(m), do: put_line(m, String.trim_trailing(current(m), " ")), else: m
+  end
+
+  defp drop_auto(m), do: m
 
   # ── normal mode ─────────────────────────────────────────────────────────
 
@@ -205,26 +242,26 @@ defmodule VimScenic.TestHelpers.Model do
     lines = List.delete_at(m.lines, m.line)
     line = min(m.line, length(lines) - 1)
     m = %{m | lines: lines, line: line}
-    at(m, line, first_nonblank(m))
+    at(m, line, if(m.want == :end, do: last(m), else: min(m.want, last(m))))
   end
 
   # Starting an insert makes the column the cursor is in the wanted column,
   # even when a shorter line had pulled it left of where it wanted to be.
   defp normal(m, :i), do: at(%{m | mode: :insert}, m.line, m.col)
   defp normal(m, :a), do: at(%{m | mode: :insert}, m.line, min(m.col + 1, len(m)))
-  defp normal(m, :I), do: at(%{m | mode: :insert}, m.line, first_nonblank(m, :insert))
+  defp normal(m, :I), do: at(%{m | mode: :insert}, m.line, insert_start(m))
   defp normal(m, :A), do: at(%{m | mode: :insert}, m.line, len(m))
 
   defp normal(m, :o) do
     indent = indent_of(current(m))
     lines = List.insert_at(m.lines, m.line + 1, indent)
-    at(%{m | lines: lines, mode: :insert}, m.line + 1, String.length(indent))
+    at(%{m | lines: lines, mode: :insert, auto: indent != ""}, m.line + 1, String.length(indent))
   end
 
   defp normal(m, :O) do
     indent = indent_of(current(m))
     lines = List.insert_at(m.lines, m.line, indent)
-    at(%{m | lines: lines, mode: :insert}, m.line, String.length(indent))
+    at(%{m | lines: lines, mode: :insert, auto: indent != ""}, m.line, String.length(indent))
   end
 
   # ── shared ──────────────────────────────────────────────────────────────
@@ -251,15 +288,7 @@ defmodule VimScenic.TestHelpers.Model do
   defp put_line(m, text), do: %{m | lines: List.replace_at(m.lines, m.line, text)}
   defp indent_of(text), do: hd(Regex.run(~r/^[ \t]*/, text))
 
-  # The first non-blank column. On a line of blanks, normal mode rests on the
-  # last of them and an insert starts after them.
-  defp first_nonblank(m, mode \\ :normal) do
-    blanks = String.length(indent_of(current(m)))
-
-    cond do
-      blanks < len(m) -> blanks
-      mode == :insert -> len(m)
-      true -> last(m)
-    end
-  end
+  # Where `I` starts: the first non-blank column, or on a line of blanks
+  # after them.
+  defp insert_start(m), do: min(String.length(indent_of(current(m))), len(m))
 end

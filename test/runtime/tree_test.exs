@@ -52,8 +52,9 @@ defmodule VimScenic.Runtime.TreeTest do
 
   test "ordinary motions work in the tree" do
     ex("tree")
+    # `G` keeps the cursor's column, as it does in Neovim ('nostartofline')
     keys("G")
-    assert cursor() == {4, 5}
+    assert cursor() == {4, 1}
     keys("gg/README<CR>")
     assert cursor() == {4, 5}
   end

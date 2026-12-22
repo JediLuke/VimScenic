@@ -340,8 +340,14 @@ defmodule VimScenic.Runtime.Workspace do
 
   defp exec(s, {:paste, where, register, count}) do
     case Session.get_register(s, register) do
-      nil -> {:error, Session.error(s, "Nothing in register #{register || "\""}")}
-      value -> Session.buf(s, {:paste, where, value, count})
+      # the buffer is still told: a put of nothing is an undo step, and over
+      # a selection it takes the selection away
+      nil ->
+        {_, s} = Session.buf(s, {:paste, where, nil, count})
+        {:error, Session.error(s, "E353: Nothing in register #{register || "\""}")}
+
+      value ->
+        Session.buf(s, {:paste, where, value, count})
     end
   end
 

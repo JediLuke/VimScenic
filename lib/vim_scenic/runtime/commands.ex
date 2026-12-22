@@ -200,7 +200,8 @@ defmodule VimScenic.Runtime.Commands do
       },
       %{
         name: "settings.set",
-        doc: "Set an option: tabstop, shiftwidth, expandtab, scrolloff, clipboard",
+        doc:
+          "Set an option: tabstop, shiftwidth, expandtab, autoindent, startofline, ignorecase, smartcase, scrolloff, clipboard",
         ex: ~w(se set),
         arg: "option",
         run: &set/2
@@ -584,7 +585,13 @@ defmodule VimScenic.Runtime.Commands do
     "expandtab" => :expand_tab,
     "et" => :expand_tab,
     "autoindent" => :auto_indent,
-    "ai" => :auto_indent
+    "ai" => :auto_indent,
+    "startofline" => :startofline,
+    "sol" => :startofline,
+    "ignorecase" => :ignorecase,
+    "ic" => :ignorecase,
+    "smartcase" => :smartcase,
+    "scs" => :smartcase
   }
 
   # Options hold for every buffer, open now or opened later: an init.exs
@@ -636,7 +643,8 @@ defmodule VimScenic.Runtime.Commands do
   end
 
   defp option_lines(s) do
-    for name <- ~w(tabstop shiftwidth expandtab autoindent scrolloff clipboard),
+    for name <-
+          ~w(tabstop shiftwidth expandtab autoindent startofline ignorecase smartcase scrolloff clipboard),
         do: option_line(s, name)
   end
 
@@ -665,7 +673,10 @@ defmodule VimScenic.Runtime.Commands do
       "sw" => "shiftwidth",
       "so" => "scrolloff",
       "et" => "expandtab",
-      "ai" => "autoindent"
+      "ai" => "autoindent",
+      "sol" => "startofline",
+      "ic" => "ignorecase",
+      "scs" => "smartcase"
     }
     |> Map.get(name, name)
   end

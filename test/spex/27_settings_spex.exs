@@ -290,7 +290,8 @@ defmodule VimScenic.SettingsSpex do
       end
 
       then_ "a shift is two columns of spaces", context do
-        Window.await(fn -> Window.marked(1) == "  |x" end)
+        # (the cursor stays in the column it was in, as in Neovim)
+        Window.await(fn -> Window.marked(1) == "|  x" end)
         {:ok, context}
       end
     end

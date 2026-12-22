@@ -10,7 +10,7 @@ defmodule VimScenic.Core.Motion do
   `resolve(text, pos, :word_fwd, 3, ctx)`.
   """
 
-  alias VimScenic.Core.Text
+  alias VimScenic.Core.{Cells, Scan, Text}
 
   @type kind :: :exclusive | :inclusive | :linewise
   @type result :: %{pos: Text.pos(), kind: kind, want: non_neg_integer | :eol | nil}
@@ -19,21 +19,31 @@ defmodule VimScenic.Core.Motion do
   Resolve `motion` from `pos`.
 
   `count` is nil when none was typed, which matters to `G`, `gg` and `%`.
-  `ctx` carries what a few motions need beyond the text: `:want` (the column
-  `j` and `k` aim for), `:top` and `:rows` (for `H`, `M`, `L`), and
-  `:operator` (true when the motion is an operator's target).
+  `ctx` carries what a few motions need beyond the text:
+
+    * `:want` — the screen column `j` and `k` aim for, or `:eol`
+    * `:tab` — the width of a tab, for turning columns into screen columns
+    * `:top`, `:rows`, `:so` — the window and 'scrolloff', for `H`, `M`, `L`
+    * `:sol` — 'startofline'
+    * `:operator` — true when the motion is an operator's target
+    * `:visual` — true in Visual mode, where the cursor may rest on the end
+      of a line
+    * `:past_end` — true where the cursor may sit after the last character
+      (Insert mode and Visual mode)
+
+  A result may carry `:fail`: see `result/3`.
   """
   @spec resolve(Text.t(), Text.pos(), term, pos_integer | nil, map) :: {:ok, result} | :error
   def resolve(text, pos, motion, count, ctx \\ %{})
 
-  def resolve(_text, {l, c}, :left, count, _ctx) do
-    if c == 0, do: :error, else: ok({l, max(c - n(count), 0)}, :exclusive)
+  # `h` and `l`, and Backspace and Space, which cross to the next line as
+  # 'whichwrap' has them do by default. These are Vim's nv_left and nv_right.
+  def resolve(text, pos, motion, count, ctx) when motion in [:left, :backspace] do
+    left(text, pos, n(count), n(count), motion == :backspace, ctx, false)
   end
 
-  def resolve(text, {l, c}, :right, count, ctx) do
-    len = Text.line_len(text, l)
-    limit = if ctx[:operator] || ctx[:past_end], do: len, else: max(len - 1, 0)
-    if c >= limit, do: :error, else: ok({l, min(c + n(count), limit)}, :exclusive)
+  def resolve(text, pos, motion, count, ctx) when motion in [:right, :space] do
+    right(text, pos, n(count), n(count), motion == :space, ctx, false)
   end
 
   def resolve(text, {l, c}, dir, count, ctx) when dir in [:up, :down] do
@@ -43,52 +53,37 @@ defmodule VimScenic.Core.Motion do
     if target == l do
       :error
     else
-      want = Map.get(ctx, :want) || c
-      past_end? = Map.get(ctx, :past_end, false)
-      {:ok, %{pos: {target, want_col(text, target, want, past_end?)}, kind: :linewise, want: want}}
+      want = Map.get(ctx, :want) || Cells.want(Text.line!(text, l), c, tab(ctx))
+      col = want_col(text, target, want, Map.get(ctx, :past_end, false), tab(ctx))
+      {:ok, %{pos: {target, col}, kind: :linewise, want: want}}
     end
   end
 
-  def resolve(text, pos, motion, count, ctx)
-      when motion in [:word_fwd, :WORD_fwd, :word_back, :WORD_back, :word_end, :WORD_end] do
-    big? = motion in [:WORD_fwd, :WORD_back, :WORD_end]
+  # `w` and `W`. An operator's `w` over the last word of a line stops at the
+  # end of that line, not at the first word of the next.
+  def resolve(text, pos, motion, count, ctx) when motion in [:word_fwd, :WORD_fwd] do
+    {status, s} = Scan.fwd_word(Scan.at(text, pos), n(count), motion == :WORD_fwd, operator?(ctx))
 
-    step =
-      case motion do
-        m when m in [:word_fwd, :WORD_fwd] -> &word_fwd(text, &1, big?)
-        m when m in [:word_back, :WORD_back] -> &word_back(text, &1, big?)
-        _ -> &word_end(text, &1, big?)
-      end
+    word_result(pos, s, status, :exclusive, :soft, ctx)
+  end
 
-    {target, prev} = repeat(pos, n(count), step)
-
-    cond do
-      target == pos ->
-        :error
-
-      motion in [:word_end, :WORD_end] ->
-        ok(target, :inclusive)
-
-      # As an operator's target, `w` over the last word of a line stops at
-      # the end of that line, not at the first word of the next.
-      ctx[:operator] && motion in [:word_fwd, :WORD_fwd] && elem(target, 0) > elem(prev, 0) &&
-          Text.line_len(text, elem(prev, 0)) > 0 ->
-        {pl, _} = prev
-        ok({pl, Text.line_len(text, pl)}, :exclusive)
-
-      true ->
-        ok(target, :exclusive)
-    end
+  def resolve(text, pos, motion, count, ctx) when motion in [:word_end, :WORD_end] do
+    {status, s} = Scan.end_word(Scan.at(text, pos), n(count), motion == :WORD_end, false, false)
+    word_result(pos, s, status, :inclusive, :soft, ctx)
   end
 
   # `cw` on a word changes to the end of that word, where `ce` from the last
   # letter of a word would run on to the end of the next one.
-  def resolve(text, {l, c} = pos, motion, count, _ctx)
-      when motion in [:word_end_here, :WORD_end_here] do
-    big? = motion == :WORD_end_here
-    first = do_word_end(text, l, graphemes(text, l), c, big?)
-    {target, _} = repeat(first, n(count) - 1, &word_end(text, &1, big?))
-    if target < pos, do: :error, else: ok(target, :inclusive)
+  def resolve(text, pos, motion, count, ctx) when motion in [:word_end_here, :WORD_end_here] do
+    {status, s} =
+      Scan.end_word(Scan.at(text, pos), n(count), motion == :WORD_end_here, true, false)
+
+    word_result(pos, s, status, :inclusive, :soft, ctx)
+  end
+
+  def resolve(text, pos, motion, count, _ctx) when motion in [:word_back, :WORD_back] do
+    {status, s} = Scan.bck_word(Scan.at(text, pos), n(count), motion == :WORD_back, false)
+    result(Scan.pos(s), :exclusive, if(status == :fail, do: :hard))
   end
 
   def resolve(_text, {l, _c}, :line_start, _count, _ctx), do: ok({l, 0}, :exclusive)
@@ -97,24 +92,46 @@ defmodule VimScenic.Core.Motion do
     ok({l, first_nonblank(text, l)}, :exclusive)
   end
 
-  def resolve(text, {l, _c}, :line_end, count, _ctx) do
-    target = min(l + n(count) - 1, Text.last_line(text))
+  # `$`. With a count it goes down, and fails when there is no line below.
+  # In Visual mode it rests on the end of the line, after the last character.
+  def resolve(text, {l, _c} = pos, :line_end, count, ctx) do
+    last = Text.last_line(text)
+    target = min(l + n(count) - 1, last)
     len = Text.line_len(text, target)
 
-    if len == 0 do
-      {:ok, %{pos: {target, 0}, kind: :exclusive, want: :eol}}
-    else
-      {:ok, %{pos: {target, len - 1}, kind: :inclusive, want: :eol}}
+    cond do
+      # nowhere to go down to: nothing moves, but the cursor now aims for
+      # the end of whatever line it goes to next
+      n(count) > 1 and l >= last -> {:ok, %{pos: pos, kind: :inclusive, want: :eol, fail: :hard}}
+      Map.get(ctx, :visual, false) -> {:ok, %{pos: {target, len}, kind: :inclusive, want: :eol}}
+      true -> {:ok, %{pos: {target, max(len - 1, 0)}, kind: :inclusive, want: :eol}}
     end
   end
 
-  def resolve(text, _pos, :file_start, count, _ctx), do: goto_line(text, n(count) - 1)
+  # `g_`: the last character that is not white space, `count - 1` lines down.
+  def resolve(text, {l, _c} = pos, :last_nonblank, count, _ctx) do
+    last = Text.last_line(text)
 
-  def resolve(text, _pos, :file_end, count, _ctx) do
-    goto_line(text, if(count, do: count - 1, else: Text.last_line(text)))
+    if n(count) > 1 and l >= last do
+      # as for `$`: nothing moves, but the cursor now aims for line ends
+      {:ok, %{pos: pos, kind: :inclusive, want: :eol, fail: :hard}}
+    else
+      target = min(l + n(count) - 1, last)
+      line = graphemes(text, target)
+      col = last_nonblank(line, tuple_size(line) - 1)
+      # on its own the cursor then aims for where it is; a shift over it
+      # takes it for the end of the line
+      {:ok, %{pos: {target, col}, kind: :inclusive, want: nil, aim: :eol}}
+    end
   end
 
-  def resolve(text, _pos, {:line, line}, _count, _ctx), do: goto_line(text, line)
+  def resolve(text, _pos, :file_start, count, ctx), do: sol_line(text, n(count) - 1, ctx)
+
+  def resolve(text, _pos, :file_end, count, ctx) do
+    sol_line(text, if(count, do: count - 1, else: Text.last_line(text)), ctx)
+  end
+
+  def resolve(text, _pos, {:line, line}, _count, ctx), do: sol_line(text, line, ctx)
 
   def resolve(text, {l, _c}, :next_line_nonblank, count, _ctx) do
     if l >= Text.last_line(text), do: :error, else: goto_line(text, l + n(count))
@@ -124,34 +141,81 @@ defmodule VimScenic.Core.Motion do
     if l == 0, do: :error, else: goto_line(text, l - n(count))
   end
 
-  def resolve(text, {l, _c}, :line_nonblank, count, _ctx), do: goto_line(text, l + n(count) - 1)
+  # `_` with a count goes down, and fails when there is no line below. For a
+  # yank the cursor stays in its column, as it does for `yy`.
+  def resolve(text, {l, c}, :line_nonblank, count, ctx) do
+    last = Text.last_line(text)
 
-  def resolve(text, {l, _c}, :column, count, _ctx) do
-    ok({l, min(n(count) - 1, max(Text.line_len(text, l) - 1, 0))}, :exclusive)
-  end
+    cond do
+      n(count) > 1 and l >= last ->
+        :error
 
-  def resolve(text, {l, c}, {:find, char, how}, count, _ctx) do
-    line = graphemes(text, l)
+      ctx[:operator] == :yank ->
+        {:ok, %{pos: {min(l + n(count) - 1, last), c}, kind: :linewise, want: nil}}
 
-    found =
-      case how do
-        h when h in [:f, :t] -> find_fwd(line, c + if(h == :t, do: 2, else: 1), char, n(count))
-        h when h in [:F, :T] -> find_back(line, c - if(h == :T, do: 2, else: 1), char, n(count))
-      end
-
-    case {found, how} do
-      {nil, _} -> :error
-      {i, :f} -> ok({l, i}, :inclusive)
-      {i, :t} -> ok({l, i - 1}, :inclusive)
-      {i, :F} -> ok({l, i}, :exclusive)
-      {i, :T} -> ok({l, i + 1}, :exclusive)
+      true ->
+        goto_line(text, l + n(count) - 1)
     end
   end
 
+  # `|` counts screen columns, and the column asked for stays the one the
+  # cursor aims for even where the line is shorter.
+  def resolve(text, {l, _c}, :column, count, ctx) do
+    line = Text.line!(text, l)
+    cell = n(count) - 1
+    last = if Map.get(ctx, :past_end, false), do: String.length(line), else: String.length(line) - 1
+    col = line |> Cells.col(cell, tab(ctx)) |> min(max(last, 0))
+    {:ok, %{pos: {l, col}, kind: :exclusive, want: cell}}
+  end
+
+  def resolve(text, pos, {:find, char, how}, count, ctx),
+    do: resolve(text, pos, {:find, char, how, false}, count, ctx)
+
+  # `f`, `t`, `F`, `T`, and their repeats `;` and `,`. A `t` stops in front
+  # of the character it finds, so one typed in front of a match stays where
+  # it is; repeated with `;` it goes on to the next match instead.
+  def resolve(text, {l, c}, {:find, char, how, repeat?}, count, _ctx) do
+    line = graphemes(text, l)
+    dir = if how in [:f, :t], do: 1, else: -1
+    till? = how in [:t, :T]
+    skip_first? = repeat? and till? and n(count) == 1
+
+    case find_char(line, c, char, dir, n(count), not skip_first?) do
+      nil -> :error
+      i when till? -> ok({l, i - dir}, if(dir == 1, do: :inclusive, else: :exclusive))
+      i -> ok({l, i}, if(dir == 1, do: :inclusive, else: :exclusive))
+    end
+  end
+
+  # `}` and `{`: Vim's findpar. A count that runs out of paragraphs fails
+  # and moves nothing; the last `}` in a text goes to its last character.
   def resolve(text, {l, _c} = pos, dir, count, _ctx) when dir in [:para_fwd, :para_back] do
-    step = if dir == :para_fwd, do: &para_fwd(text, &1), else: &para_back(text, &1)
-    {{tl, _} = target, _} = repeat(pos, n(count), step)
-    if tl == l and target == pos, do: :error, else: ok(target, :exclusive)
+    step = if dir == :para_fwd, do: 1, else: -1
+    last = Text.last_line(text)
+
+    case paragraphs(text, l, step, n(count), last) do
+      # nothing moves, but the cursor now aims for the column it is in
+      nil ->
+        result(pos, :exclusive, :hard)
+
+      ^last when step == 1 ->
+        case Text.line_len(text, last) do
+          0 -> ok({last, 0}, :exclusive)
+          len -> ok({last, len - 1}, :inclusive)
+        end
+
+      line ->
+        ok({line, 0}, :exclusive)
+    end
+  end
+
+  # `%` with a count goes that percentage of the way through the lines.
+  def resolve(text, _pos, :match_pair, count, ctx) when is_integer(count) do
+    if count > 100 do
+      :error
+    else
+      sol_line(text, div(Text.line_count(text) * count + 99, 100) - 1, ctx)
+    end
   end
 
   def resolve(text, pos, :match_pair, _count, _ctx) do
@@ -160,6 +224,15 @@ defmodule VimScenic.Core.Motion do
       target -> ok(target, :inclusive)
     end
   end
+
+  # `n` or `N` with nothing searched for yet. As any search that fails, it
+  # leaves the cursor aiming for the column it is in.
+  def resolve(_text, pos, :no_search, _count, _ctx), do: result(pos, :exclusive, :hard)
+
+  # A search that starts somewhere other than the cursor: `*` and `#` look
+  # from the start of the word they took.
+  def resolve(text, _pos, {:search, %Regex{} = regex, dir, from}, count, ctx),
+    do: resolve(text, from, {:search, regex, dir}, count, ctx)
 
   def resolve(text, pos, {:search, %Regex{} = regex, dir}, count, _ctx) do
     {target, _} =
@@ -170,27 +243,38 @@ defmodule VimScenic.Core.Motion do
         end
       end)
 
+    # A search that finds nothing leaves the cursor where it is, aiming
+    # for the column it is in.
     if target == pos and search(text, pos, regex, dir) == :error do
-      :error
+      result(pos, :exclusive, :hard)
     else
       ok(target, :exclusive)
     end
   end
 
+  # `H`, `M` and `L`. On their own they stay 'scrolloff' lines inside the
+  # window, so the window never scrolls for them; as an operator's target
+  # they go where the count says.
   def resolve(text, _pos, where, count, ctx)
       when where in [:screen_top, :screen_middle, :screen_bottom] do
     top = Map.get(ctx, :top, 0)
     rows = Map.get(ctx, :rows, 24)
-    bottom = min(top + rows - 1, Text.last_line(text))
+    last = Text.last_line(text)
+    bottom = min(top + rows - 1, last)
 
     line =
       case where do
-        :screen_top -> min(top + n(count) - 1, bottom)
-        :screen_bottom -> max(bottom - n(count) + 1, top)
+        :screen_top -> min(top + n(count) - 1, last)
+        :screen_bottom -> max(bottom - n(count) + 1, 0)
         :screen_middle -> top + div(bottom - top, 2)
       end
 
-    goto_line(text, line)
+    line =
+      if Map.get(ctx, :operator, false),
+        do: line,
+        else: within_scrolloff(line, top, rows, last, Map.get(ctx, :so, 0))
+
+    sol_line(text, line, ctx)
   end
 
   def resolve(_text, _pos, _motion, _count, _ctx), do: :error
@@ -217,12 +301,60 @@ defmodule VimScenic.Core.Motion do
   mode the cursor rests on a character; with `past_end?` (insert mode) it
   may sit after the last one.
   """
-  @spec want_col(Text.t(), integer, non_neg_integer | :eol, boolean) :: non_neg_integer
-  def want_col(text, l, want, past_end? \\ false) do
-    len = Text.line_len(text, l)
+  @spec want_col(Text.t(), integer, non_neg_integer | :eol, boolean, pos_integer) ::
+          non_neg_integer
+  def want_col(text, l, want, past_end? \\ false, tab \\ 8) do
+    line = Text.line!(text, l)
+    len = String.length(line)
     last = if past_end?, do: len, else: max(len - 1, 0)
-    if want == :eol, do: last, else: min(want, last)
+    if want == :eol, do: last, else: line |> Cells.col(want, tab) |> min(last)
   end
+
+  @doc """
+  The line the cursor may be put on when it must stay `so` lines inside a
+  window of `rows` rows starting at `top`: `line` itself, or the nearest
+  line that keeps the margin. There is no margin to keep above the first
+  line of the text or below its last.
+  """
+  @spec within_scrolloff(integer, non_neg_integer, pos_integer, non_neg_integer, non_neg_integer) ::
+          non_neg_integer
+  def within_scrolloff(line, top, rows, last, so) do
+    bottom = min(top + rows - 1, last)
+    at_start? = top == 0
+    at_end? = top + rows - 1 >= last
+
+    above = if at_start?, do: 0, else: so
+    below = if at_end?, do: 0, else: so
+    above = if at_end?, do: min(above, div(rows - 1, 2)), else: above
+    below = if at_start?, do: min(below, div(rows, 2)), else: below
+
+    # the two margins meet in the middle of a window too small for both
+    {low, high} = narrow(top, bottom, 0, 0, above, below)
+
+    cond do
+      low >= high -> min(low, high)
+      line < low and not at_start? -> low
+      line > high and not at_end? -> high
+      true -> line
+    end
+  end
+
+  defp narrow(low, high, above, below, above_wanted, below_wanted)
+       when (above < above_wanted or below < below_wanted) and low < high do
+    {high, below} =
+      if below < below_wanted and (below <= above or above >= above_wanted),
+        do: {high - 1, below + 1},
+        else: {high, below}
+
+    {low, above} =
+      if above < above_wanted and (above < below or below >= below_wanted),
+        do: {low + 1, above + 1},
+        else: {low, above}
+
+    narrow(low, high, above, below, above_wanted, below_wanted)
+  end
+
+  defp narrow(low, high, _above, _below, _above_wanted, _below_wanted), do: {low, high}
 
   @doc "The next match of `regex` from `pos`, wrapping around the text."
   @spec search(Text.t(), Text.pos(), Regex.t(), :forward | :backward) ::
@@ -277,9 +409,46 @@ defmodule VimScenic.Core.Motion do
 
   defp ok(pos, kind), do: {:ok, %{pos: pos, kind: kind, want: nil}}
 
+  # A motion that could not go the whole way still says how far it got.
+  # `:soft` is a `w` or `e` that ran out of text: on its own the cursor moves
+  # and the command counts as failed; an operator carries on with what there
+  # is. `:hard` (`b` at the top) calls an operator off as well.
+  defp result(pos, kind, nil), do: ok(pos, kind)
+  defp result(pos, kind, fail), do: {:ok, %{pos: pos, kind: kind, want: nil, fail: fail}}
+
+  # Where a `w` or `e` ended. A cursor that moved forward onto the end of a
+  # line steps back onto the last character, and the motion then includes
+  # it; in Visual mode the cursor may rest there.
+  defp word_result(pos, s, status, kind, fail, ctx) do
+    target = Scan.pos(s)
+
+    {target, kind} =
+      if target > pos and s.c > 0 and Scan.char(s) == nil and not Map.get(ctx, :visual, false) do
+        {{s.l, s.c - 1}, :inclusive}
+      else
+        {target, kind}
+      end
+
+    result(target, kind, if(status == :fail, do: fail))
+  end
+
   defp goto_line(text, line) do
     line = line |> max(0) |> min(Text.last_line(text))
     {:ok, %{pos: {line, first_nonblank(text, line)}, kind: :linewise, want: nil}}
+  end
+
+  # A line reached by `G`, `gg`, `H`, `M`, `L` or a line number. Under
+  # 'startofline' the cursor goes to its first non-blank; without it (Neovim's
+  # default) it keeps the column it was aiming for, as `j` does.
+  defp sol_line(text, line, ctx) do
+    if Map.get(ctx, :sol, false) do
+      goto_line(text, line)
+    else
+      line = line |> max(0) |> min(Text.last_line(text))
+      want = Map.get(ctx, :want) || 0
+      col = want_col(text, line, want, Map.get(ctx, :past_end, false), tab(ctx))
+      {:ok, %{pos: {line, col}, kind: :linewise, want: want}}
+    end
   end
 
   # Apply `step` up to `times` times, stopping when it no longer moves.
@@ -313,142 +482,140 @@ defmodule VimScenic.Core.Motion do
   defp word_char?(<<c>>) when c < 128, do: false
   defp word_char?(_), do: true
 
-  defp skip(line, c, n, fun) do
-    if c < n and fun.(elem(line, c)), do: skip(line, c + 1, n, fun), else: c
-  end
+  # Step from `col` in direction `dir` to the `count`th `char`. With `stop?`
+  # false the first character looked at is passed over even if it matches.
+  defp find_char(_line, col, _char, _dir, 0, _stop?), do: col
 
-  defp skip_back(line, c, fun) do
-    if c >= 0 and fun.(elem(line, c)), do: skip_back(line, c - 1, fun), else: c
-  end
-
-  defp word_fwd(text, {l, c}, big?) do
-    line = graphemes(text, l)
-    n = tuple_size(line)
-
-    c =
-      if c < n do
-        cls = class(elem(line, c), big?)
-        if cls == :space, do: c, else: skip(line, c, n, &(class(&1, big?) == cls))
-      else
-        c
-      end
-
-    fwd_nonspace(text, l, line, c)
-  end
-
-  # Skip whitespace forward, crossing lines. An empty line is a word.
-  defp fwd_nonspace(text, l, line, c) do
-    n = tuple_size(line)
-    c = skip(line, c, n, &space?/1)
+  defp find_char(line, col, char, dir, count, stop?) do
+    col = col + dir
 
     cond do
-      c < n ->
-        {l, c}
-
-      l >= Text.last_line(text) ->
-        {l, n}
-
-      true ->
-        next = graphemes(text, l + 1)
-        if tuple_size(next) == 0, do: {l + 1, 0}, else: fwd_nonspace(text, l + 1, next, 0)
+      col < 0 or col >= tuple_size(line) -> nil
+      elem(line, col) == char and stop? -> find_char(line, col, char, dir, count - 1, true)
+      true -> find_char(line, col, char, dir, count, true)
     end
   end
 
-  defp word_end(text, {l, c}, big?), do: do_word_end(text, l, graphemes(text, l), c + 1, big?)
+  defp last_nonblank(line, col) when col > 0 do
+    if elem(line, col) in [" ", "\t"], do: last_nonblank(line, col - 1), else: col
+  end
 
-  defp do_word_end(text, l, line, c, big?) do
-    n = tuple_size(line)
-    c = skip(line, c, n, &space?/1)
+  defp last_nonblank(_line, _col), do: 0
 
+  defp tab(ctx), do: Map.get(ctx, :tab, 8)
+
+  # One step left for each of `n`. Backspace at the start of a line goes to
+  # the end of the line before; under a delete or a change it stops on that
+  # line's end, so what is taken is the line break itself.
+  defp left(_text, pos, 0, _total, _wrap?, _ctx, no_adjust?), do: left_result(pos, no_adjust?)
+
+  defp left(text, {l, c}, n, total, wrap?, ctx, no_adjust?) do
     cond do
-      c < n ->
-        cls = class(elem(line, c), big?)
-        {l, skip(line, c, n, &(class(&1, big?) == cls)) - 1}
+      c > 0 ->
+        left(text, {l, c - 1}, n - 1, total, wrap?, ctx, no_adjust?)
 
-      l >= Text.last_line(text) ->
-        {l, max(n - 1, 0)}
+      wrap? and l > 0 ->
+        len = Text.line_len(text, l - 1)
+        break? = ctx[:operator] in [:delete, :change] and len > 0
+        col = if break? or Map.get(ctx, :visual, false), do: len, else: max(len - 1, 0)
+        left(text, {l - 1, col}, n - 1, total, wrap?, ctx, no_adjust? or break?)
+
+      # nowhere to go: a failure only when nothing moved and no operator waits
+      n == total and not operator?(ctx) ->
+        :error
 
       true ->
-        do_word_end(text, l + 1, graphemes(text, l + 1), 0, big?)
+        left_result({l, c}, no_adjust?)
     end
   end
 
-  defp word_back(text, {l, c}, big?) do
-    line = graphemes(text, l)
-    do_word_back(text, l, line, min(c, tuple_size(line)) - 1, big?)
-  end
+  defp left_result(pos, false), do: ok(pos, :exclusive)
 
-  defp do_word_back(text, l, line, c, big?) do
-    c = skip_back(line, c, &space?/1)
+  defp left_result(pos, true),
+    do: {:ok, %{pos: pos, kind: :exclusive, want: nil, no_adjust: true}}
+
+  # One step right for each of `n`. The cursor does not step onto the end of
+  # a line (in Visual mode it may). Under an operator the last character of
+  # a line counts as taken when the cursor cannot go on, and Space then
+  # counts the line break as one more step.
+  defp right(_text, pos, 0, _total, _wrap?, _ctx, incl?), do: right_result(pos, incl?)
+
+  defp right(text, {l, c}, n, total, wrap?, ctx, incl?) do
+    len = Text.line_len(text, l)
+    visual? = Map.get(ctx, :visual, false)
+    blocked? = if visual? or Map.get(ctx, :past_end, false), do: c >= len, else: c >= len - 1
 
     cond do
-      c >= 0 ->
-        cls = class(elem(line, c), big?)
-        {l, skip_back(line, c, &(class(&1, big?) == cls)) + 1}
+      not blocked? ->
+        right(text, {l, c + 1}, n - 1, total, wrap?, ctx, incl?)
 
-      l == 0 ->
-        {0, 0}
-
-      true ->
-        prev = graphemes(text, l - 1)
-
-        if tuple_size(prev) == 0 do
-          {l - 1, 0}
+      wrap? and l < Text.last_line(text) ->
+        if operator?(ctx) and not incl? and len > 0 do
+          right(text, {l, c}, n - 1, total, wrap?, ctx, true)
         else
-          do_word_back(text, l - 1, prev, tuple_size(prev) - 1, big?)
+          right(text, {l + 1, 0}, n - 1, total, wrap?, ctx, false)
         end
+
+      operator?(ctx) ->
+        right_result({l, c}, incl? or len > 0)
+
+      n == total ->
+        :error
+
+      true ->
+        right_result({l, c}, incl?)
     end
   end
 
-  defp find_fwd(line, from, char, count) do
-    n = tuple_size(line)
+  defp right_result(pos, incl?), do: ok(pos, if(incl?, do: :inclusive, else: :exclusive))
 
-    Enum.reduce_while(max(from, 0)..(n - 1)//1, count, fn i, left ->
-      cond do
-        elem(line, i) != char -> {:cont, left}
-        left == 1 -> {:halt, {:found, i}}
-        true -> {:cont, left - 1}
-      end
-    end)
-    |> found()
+  defp operator?(ctx), do: Map.get(ctx, :operator, false) not in [false, nil]
+
+  defp paragraphs(_text, line, _step, 0, _last), do: line
+
+  defp paragraphs(text, line, step, count, last) do
+    case paragraph(text, line, step, true, false, count, last) do
+      nil -> nil
+      line -> paragraphs(text, line, step, count - 1, last)
+    end
   end
 
-  defp find_back(line, from, char, count) do
-    n = tuple_size(line)
+  # On from `line` to the next line that starts a paragraph, once a line
+  # with something on it has been passed.
+  defp paragraph(text, line, step, first?, passed?, count, last) do
+    passed? = passed? or Text.line!(text, line) != ""
 
-    Enum.reduce_while(min(from, n - 1)..0//-1, count, fn i, left ->
-      cond do
-        elem(line, i) != char -> {:cont, left}
-        left == 1 -> {:halt, {:found, i}}
-        true -> {:cont, left - 1}
-      end
-    end)
-    |> found()
+    cond do
+      not first? and passed? and paragraph_boundary?(text, line) -> line
+      # the edge of the text: the place to stop, unless there is more to count
+      line + step < 0 or line + step > last -> if count > 1, do: nil, else: line
+      true -> paragraph(text, line + step, step, false, passed?, count, last)
+    end
   end
 
-  defp found({:found, i}), do: i
-  defp found(_), do: nil
+  defp paragraph_boundary?(text, line), do: Text.line!(text, line) == "" or macro_line?(text, line)
 
-  defp para_fwd(text, {l, _c}) do
-    last = Text.last_line(text)
-    l = walk_lines(text, l, last, 1, &(&1 == ""))
-    l = walk_lines(text, l, last, 1, &(&1 != ""))
-    if l > last, do: {last, max(Text.line_len(text, last) - 1, 0)}, else: {l, 0}
+  # 'paragraphs' and 'sections' at their defaults: the nroff macros that
+  # start one.
+  @paragraph_macros ~w(IP LP PP QP TP HP LI Pp Lp It pp lp ip bp)
+  @section_macros ["SH", "NH", "H ", "HU", "nh", "sh"]
+
+  @doc """
+  Whether a line that is not empty starts a paragraph or section by itself:
+  a form feed, or an nroff macro named in 'paragraphs' or 'sections'.
+  """
+  @spec macro_line?(Text.t(), non_neg_integer) :: boolean
+  def macro_line?(text, line) do
+    case Text.line!(text, line) do
+      "\f" <> _ -> true
+      "." <> rest -> macro?(rest, @section_macros) or macro?(rest, @paragraph_macros)
+      _ -> false
+    end
   end
 
-  defp para_back(text, {l, _c}) do
-    l = walk_lines(text, l, 0, -1, &(&1 == ""))
-    l = walk_lines(text, l, 0, -1, &(&1 != ""))
-    {max(l, 0), 0}
-  end
-
-  # Step from `l` towards `stop` while `fun` holds for the line.
-  defp walk_lines(text, l, stop, step, fun) do
-    inside? = if step > 0, do: l <= stop, else: l >= stop
-
-    if inside? and fun.(Text.line!(text, l)),
-      do: walk_lines(text, l + step, stop, step, fun),
-      else: l
+  defp macro?(rest, macros) do
+    name = rest |> String.slice(0, 2) |> String.pad_trailing(2)
+    name in macros
   end
 
   @pairs %{"(" => ")", "[" => "]", "{" => "}"}
@@ -458,6 +625,9 @@ defmodule VimScenic.Core.Motion do
   defp match_pair(text, {l, c}) do
     line = graphemes(text, l)
     n = tuple_size(line)
+    # past the end of the line (as the cursor may be in Visual mode), the
+    # last character is where the search starts
+    c = if c >= n and n > 0, do: n - 1, else: c
 
     start =
       Enum.find(c..(n - 1)//1, fn i ->

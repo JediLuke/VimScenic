@@ -57,10 +57,11 @@ defmodule VimScenic.Core.Vim do
   @motions %{
     "h" => :left,
     "<Left>" => :left,
-    "<BS>" => :left,
+    "<BS>" => :backspace,
+    "<C-h>" => :backspace,
     "l" => :right,
     "<Right>" => :right,
-    " " => :right,
+    " " => :space,
     "j" => :down,
     "<Down>" => :down,
     "<C-j>" => :down,
@@ -148,6 +149,27 @@ defmodule VimScenic.Core.Vim do
     %{st | mode: mode, rec: nil, pending_change: nil, fallback: nil, keys: [], insert_count: 1}
   end
 
+  @doc """
+  The key just typed in Insert mode had nothing to do (Backspace at the very
+  start of the text). It is not part of what was typed: `.` does not type it
+  again.
+  """
+  @spec untyped(t) :: t
+  def untyped(%__MODULE__{mode: :insert, rec: [_begin, _ | _] = rec} = st),
+    do: %{st | rec: List.delete_at(rec, -1)}
+
+  def untyped(%__MODULE__{} = st), do: st
+
+  @doc """
+  The buffer made the change in a way that is repeated differently from how
+  it was asked for (`3J` with two lines left is repeated as `2J`).
+  """
+  @spec redo_with(t, term) :: t
+  def redo_with(%__MODULE__{pending_change: [{:buf, _cmd, register}]} = st, cmd),
+    do: %{st | pending_change: [{:buf, cmd, register}]}
+
+  def redo_with(%__MODULE__{} = st, _cmd), do: st
+
   @doc "Enter visual mode over a selection the buffer already has, as `gv` does."
   @spec visual(t, :char | :line) :: t
   def visual(%__MODULE__{} = st, :char), do: %{st | mode: :visual}
@@ -171,7 +193,8 @@ defmodule VimScenic.Core.Vim do
       pos: String.length(text),
       hist: nil,
       return: return,
-      op: nil
+      op: nil,
+      count: nil
     }
 
     %{st | mode: :cmdline, cmdline: line, keys: []}
@@ -231,7 +254,7 @@ defmodule VimScenic.Core.Vim do
 
           true ->
             case Keymap.lookup(ctx[:keymaps] || [], mode, rest) do
-              {:exact, binding} -> bound(st, binding, count, ctx)
+              {:exact, binding} -> bound(st, binding, {register, count}, ctx)
               :prefix -> :wait
               :none when mode == :normal -> normal(st, register, count, rest, ctx)
               :none -> visual(st, register, count, rest, ctx)
@@ -254,19 +277,29 @@ defmodule VimScenic.Core.Vim do
   defp times(nil, nil), do: nil
   defp times(a, b), do: (a || 1) * (b || 1)
 
-  defp bound(st, {:keys, string}, _count, ctx) do
-    # A binding to keys is not itself remapped.
+  # A binding to keys is not itself remapped. A register and a count typed
+  # before the bound key apply to the keys it stands for: `"a2Y` is `"a2y$`.
+  defp bound(st, {:keys, string}, prefix, ctx) do
     ctx = Map.put(ctx, :keymaps, [])
 
-    string
-    |> Keys.parse()
+    (prefix_keys(prefix) ++ Keys.parse(string))
     |> Enum.reduce({%{st | keys: []}, []}, fn key, {st, acc} ->
       {st, cmds} = feed(st, key, ctx)
       {st, acc ++ cmds}
     end)
   end
 
+  defp bound(st, {name, args}, {_register, count}, _ctx),
+    do: {st, [{:command, name, args, count}]}
+
   defp bound(st, {name, args}, count, _ctx), do: {st, [{:command, name, args, count}]}
+
+  defp prefix_keys(nil), do: []
+
+  defp prefix_keys({register, count}) do
+    if(register, do: ["\"", register], else: []) ++
+      if(count, do: count |> Integer.to_string() |> String.graphemes(), else: [])
+  end
 
   # ── normal mode ─────────────────────────────────────────────────────────
 
@@ -344,6 +377,10 @@ defmodule VimScenic.Core.Vim do
 
   defp change(st, cmds), do: {%{st | pending_change: cmds}, cmds}
 
+  # A put is what `.` repeats from the moment it is typed, even when there
+  # turns out to be nothing in the register.
+  defp put(st, cmds), do: {%{st | last_change: cmds, pending_change: cmds}, cmds}
+
   defp begin_insert(st, cmds, count) do
     {%{st | mode: :insert, rec: cmds, insert_count: count || 1, fallback: :normal}, cmds}
   end
@@ -368,6 +405,9 @@ defmodule VimScenic.Core.Vim do
       ["O"] ->
         begin_insert(st, [{:buf, {:insert_begin, :open_above}, nil}], count)
 
+      ["Y"] ->
+        operate(st, register, :yank, :line, count)
+
       [k] when k in ["x", "<Del>"] ->
         operate(st, register, :delete, {:motion, :right}, count)
 
@@ -386,14 +426,16 @@ defmodule VimScenic.Core.Vim do
       ["C"] ->
         operate(st, register, :change, {:motion, :line_end}, count)
 
+      # Vim's own `Y`. Neovim's default binding of `Y` to `y$` (in
+      # `Keymap.default/0`) is looked up before this is reached.
       ["Y"] ->
         operate(st, register, :yank, :line, count)
 
       ["p"] ->
-        change(st, [{:paste, :after, register, count}])
+        put(st, [{:paste, :after, register, count}])
 
       ["P"] ->
-        change(st, [{:paste, :before, register, count}])
+        put(st, [{:paste, :before, register, count}])
 
       ["u"] ->
         {st, [{:buf, {:undo, count}, nil}]}
@@ -433,7 +475,8 @@ defmodule VimScenic.Core.Vim do
         {prompt(st, ":", :ex, if(count, do: ".,.+#{count - 1}", else: "")), []}
 
       [slash] when slash in ["/", "?"] ->
-        {prompt(st, slash, {:search, dir(slash)}), []}
+        st = prompt(st, slash, {:search, dir(slash)})
+        {%{st | cmdline: %{st.cmdline | count: count}}, []}
 
       ["<Esc>"] ->
         {st, [:escape]}
@@ -447,14 +490,17 @@ defmodule VimScenic.Core.Vim do
       ["q"] ->
         if st.recording, do: {%{st | recording: false}, []}, else: :wait
 
+      ["q", arg] when arg in [":", "/", "?"] ->
+        {st, [{:unsupported, unbuilt("q", arg)}]}
+
       ["q", _register] ->
         {%{st | recording: true}, [{:unsupported, "Macros are"}]}
 
       ["@"] ->
         :wait
 
-      ["@", _register] ->
-        {st, [{:unsupported, "Macros are"}]}
+      ["@", arg] ->
+        {st, [{:unsupported, unbuilt("@", arg)}]}
 
       ["R"] ->
         {st, [{:unsupported, "Replace mode is"}]}
@@ -533,7 +579,7 @@ defmodule VimScenic.Core.Vim do
         {:ok, :up, st}
 
       ["g", "_"] ->
-        {:ok, :line_end, st}
+        {:ok, :last_nonblank, st}
 
       [k] when k in ["'", "`"] ->
         :wait
@@ -553,11 +599,15 @@ defmodule VimScenic.Core.Vim do
         end
 
       [";"] ->
-        with {char, how} <- st.last_find, do: {:ok, {:find, char, how}, st}, else: (_ -> :invalid)
+        with {char, how} <- st.last_find do
+          {:ok, {:find, char, how, true}, st}
+        else
+          _ -> :invalid
+        end
 
       [","] ->
         with {char, how} <- st.last_find do
-          {:ok, {:find, char, reverse_find(how)}, st}
+          {:ok, {:find, char, reverse_find(how), true}, st}
         else
           _ -> :invalid
         end
@@ -567,8 +617,9 @@ defmodule VimScenic.Core.Vim do
           %{source: source, dir: dir} ->
             {:ok, {:search, source, if(k == "n", do: dir, else: opposite(dir))}, st}
 
+          # nothing has been searched for: the buffer says so
           _ ->
-            :invalid
+            {:ok, :no_search, st}
         end
 
       ["*"] ->
@@ -592,26 +643,54 @@ defmodule VimScenic.Core.Vim do
 
   defp repeat(%{last_change: nil}, _count), do: :invalid
 
-  defp repeat(%{last_change: cmds} = st, count) do
-    cmds =
-      case {count, cmds} do
-        {nil, _} ->
-          cmds
+  # A count given to `.` takes the place of the count the change was made
+  # with, and is the count the next `.` repeats.
+  defp repeat(%{last_change: change} = st, count) do
+    change = recount(change, count)
+    {%{st | pending_change: change}, commands(change)}
+  end
 
-        {n, [{:buf, {:operate, op, target, _}, reg} | rest]} ->
-          [{:buf, {:operate, op, target, n}, reg} | rest]
+  defp recount(change, nil), do: change
 
-        {n, [{:paste, where, reg, _} | rest]} ->
-          [{:paste, where, reg, n} | rest]
+  defp recount({:insert, [{:buf, {:operate, op, target, _}, reg}], typed, times}, n),
+    do: {:insert, [{:buf, {:operate, op, target, n}, reg}], typed, times}
 
-        {n, [{:buf, {name, _}, reg}]} when name in [:join, :toggle_case] ->
-          [{:buf, {name, n}, reg}]
+  defp recount({:insert, begin, typed, _times}, n), do: {:insert, begin, typed, n}
+
+  defp recount([{:buf, {:operate, op, target, _}, reg} | rest], n),
+    do: [{:buf, {:operate, op, target, n}, reg} | rest]
+
+  defp recount([{:paste, where, reg, _} | rest], n), do: [{:paste, where, reg, n} | rest]
+
+  defp recount([{:buf, {name, _}, reg}], n) when name in [:join, :toggle_case],
+    do: [{:buf, {name, n}, reg}]
+
+  defp recount([{:buf, {:replace_char, char, _}, reg}], n),
+    do: [{:buf, {:replace_char, char, n}, reg}]
+
+  defp recount(change, _n), do: change
+
+  # The commands that make a change again. An insert is how it began, what
+  # was typed, that again for each further count, and its end.
+  defp commands({:insert, begin, typed, times}) do
+    begin ++ typed ++ typed_again(begin, typed, times) ++ [{:buf, :insert_end, nil}]
+  end
+
+  defp commands(cmds) when is_list(cmds), do: cmds
+
+  # After `o` or `O` each repeat is on a line of its own, opened as Enter
+  # would open it.
+  defp typed_again(begin, typed, times) do
+    typed =
+      case begin do
+        [{:buf, {:insert_begin, open}, _}] when open in [:open_below, :open_above] ->
+          [{:buf, {:insert_text, "\n"}, nil} | typed]
 
         _ ->
-          cmds
+          typed
       end
 
-    {st, cmds}
+    typed |> List.duplicate(max(times - 1, 0)) |> Enum.concat()
   end
 
   # ── visual mode ─────────────────────────────────────────────────────────
@@ -633,9 +712,11 @@ defmodule VimScenic.Core.Vim do
       [scope] when scope in ["i", "a"] ->
         :wait
 
+      # the buffer answers with the kind of selection this leaves (`ip`
+      # selects lines), and whoever runs the command passes it on: `visual/2`
       [scope, object] when scope in ["i", "a"] ->
         if TextObject.object?(object) do
-          {%{st | mode: :visual}, [{:buf, {:visual_object, {scope(scope), object}}, nil}]}
+          {st, [{:buf, {:visual_object, {scope(scope), object}, count}, nil}]}
         else
           :invalid
         end
@@ -676,19 +757,40 @@ defmodule VimScenic.Core.Vim do
       ["J"] ->
         {normal_mode(st), [{:buf, {:join, nil}, nil}]}
 
-      [k] when k in ["p", "P"] ->
+      # both put the register's text in place of the selection; `p` leaves
+      # what was selected in the unnamed register and `P` leaves it alone
+      ["p"] ->
+        {normal_mode(st), [{:paste, :after, register, count}]}
+
+      ["P"] ->
         {normal_mode(st), [{:paste, :before, register, count}]}
 
       [":"] ->
         {prompt(normal_mode(st), ":", :ex, "'<,'>"), [{:buf, :visual_end, nil}]}
 
       [slash] when slash in ["/", "?"] ->
-        {prompt(st, slash, {:search, dir(slash)}), []}
+        st = prompt(st, slash, {:search, dir(slash)})
+        {%{st | cmdline: %{st.cmdline | count: count}}, []}
+
+      # Not in this version, but they take the argument they take in Vim, so
+      # the key after them is not read as a command on the selection.
+      [k] when k in ["q", "@"] ->
+        :wait
+
+      [k, arg] when k in ["q", "@"] ->
+        {st, [{:unsupported, unbuilt(k, arg)}]}
+
+      ["<C-v>"] ->
+        {st, [{:unsupported, "Visual block mode is"}]}
 
       _ ->
         shared(st, count, keys, ctx)
     end
   end
+
+  defp unbuilt("q", arg) when arg in [":", "/", "?"], do: "The command-line window is"
+  defp unbuilt("@", ":"), do: "Repeating a command line is"
+  defp unbuilt(_key, _arg), do: "Macros are"
 
   defp switch_visual(%{mode: mode} = st, mode, _type),
     do: {normal_mode(st), [{:buf, :visual_end, nil}]}
@@ -752,12 +854,12 @@ defmodule VimScenic.Core.Vim do
 
   # Esc: `3ifoo<Esc>` types `foo` twice more, then the session ends.
   defp finish_insert(st) do
-    rec = st.rec || []
-    typed = Enum.drop(rec, 1)
-    again = typed |> List.duplicate(max(st.insert_count - 1, 0)) |> Enum.concat()
-    cmds = again ++ [{:buf, :insert_end, nil}]
+    [begin | typed] = st.rec || [nil]
+    begin = if begin, do: [begin], else: []
+    cmds = typed_again(begin, typed, st.insert_count) ++ [{:buf, :insert_end, nil}]
+    change = {:insert, begin, typed, st.insert_count}
 
-    st = %{st | mode: :normal, rec: nil, insert_count: 1, pending_change: rec ++ cmds}
+    st = %{st | mode: :normal, rec: nil, insert_count: 1, pending_change: change}
     {st, cmds}
   end
 
@@ -857,21 +959,21 @@ defmodule VimScenic.Core.Vim do
     case line.tag do
       {:search, dir} ->
         source = if line.text == "", do: ctx[:search] && ctx[:search].source, else: line.text
-        search(st, source, dir, line.op)
+        search(st, source, dir, line.op, line.count)
 
       tag ->
         {st, [{:prompt, tag, line.text}]}
     end
   end
 
-  defp search(st, nil, _dir, _op), do: {st, [{:incsearch, nil}]}
+  defp search(st, nil, _dir, _op, _count), do: {st, [{:incsearch, nil}]}
 
-  defp search(st, source, dir, nil) do
-    {st, [{:search, source, dir}, {:buf, {:move, {:search, source, dir}, nil}, nil}]}
+  defp search(st, source, dir, nil, count) do
+    {st, [{:search, source, dir}, {:buf, {:move, {:typed_search, source, dir}, count}, nil}]}
   end
 
-  defp search(st, source, dir, {op, count, register}) do
-    {st, cmds} = operate(st, register, op, {:motion, {:search, source, dir}}, count)
+  defp search(st, source, dir, {op, count, register}, _count) do
+    {st, cmds} = operate(st, register, op, {:motion, {:typed_search, source, dir}}, count)
     {st, [{:search, source, dir} | cmds]}
   end
 

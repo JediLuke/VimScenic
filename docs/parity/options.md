@@ -14,7 +14,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-364 entries: 6 partial, 341 to do, 17 excluded.
+364 entries: 3 done, 6 partial, 338 to do, 17 excluded.
 
 | Status | Option | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -151,7 +151,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'hlsearch'` | highlight matches with last search pattern (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | today: not an option here: the last search is always highlighted until :noh or Ctrl-l |
 | to do | `'icon'` | let Vim set the text of the window icon (boolean, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'iconstring'` | string to use for the Vim icon text (string, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
-| to do | `'ignorecase'` | ignore case in search patterns (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | today: not an option here: implied by the smartcase that is always on; * and # are always case-sensitive |
+| done | `'ignorecase'` | ignore case in search patterns (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | off by default, as in Neovim; one value for every buffer; / ? :s and * # follow it (a pattern's own \c and \C come with step 0.5) |
 | to do | `'imcmdline'` | use IM when starting to edit a command line | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
 | to do | `'imdisable'` | do not use the IM in any mode | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
 | to do | `'iminsert'` | use :lmap or IM in Insert mode (number, local to buffer) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
@@ -285,7 +285,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'sidescroll'` | minimum number of columns to scroll horizontal (number, global) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) |  |
 | to do | `'sidescrolloff'` | min. nr. of columns to left and right of cursor (number, global or local to window) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) |  |
 | to do | `'signcolumn'` | when and how to display the sign column (string, local to window) | [4.2](phase-4-display.md#42-columns-beside-the-text) |  |
-| to do | `'smartcase'` | no ignore case when pattern has uppercase (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | today: not an option here: always on for / ? :s and :grep, and cannot be turned off |
+| done | `'smartcase'` | no ignore case when pattern has uppercase (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | off by default, as in Neovim; / ? and :s follow it, * and # do not, as in Vim |
 | to do | `'smartindent'` | smart autoindenting for C programs (boolean, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) |  |
 | to do | `'smarttab'` | &lt;Tab> in leading whitespace indents by 'shiftwidth' (boolean, global) | [1.12](phase-1-grammar.md#112-indenting) |  |
 | to do | `'smoothscroll'` | scroll by screen lines when 'wrap' is set (boolean, local to window) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) |  |
@@ -299,7 +299,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'splitbelow'` | new window from split is below the current one (boolean, global) | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | today: not an option here: a new pane is always below |
 | to do | `'splitkeep'` | determines scroll behavior for split windows (string, global) | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `'splitright'` | new window is put right of the current one (boolean, global) | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | today: not an option here: a new pane is always on the right |
-| to do | `'startofline'` | commands move cursor to first non-blank in line (boolean, global) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
+| done | `'startofline'` | commands move cursor to first non-blank in line (boolean, global) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | off by default, as in Neovim: G gg H M L, a line number, and linewise d &lt;&lt; >> keep the cursor's column; on, they go to the first non-blank. Ctrl-D Ctrl-U Ctrl-F Ctrl-B do not consult it yet (step 1.7) |
 | to do | `'statuscolumn'` | custom format for the status column (string, local to window) | [4.2](phase-4-display.md#42-columns-beside-the-text) |  |
 | to do | `'statusline'` | custom format for the status line (string, global or local to window) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'suffixes'` | suffixes that are ignored with multiple match (string, global) | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |

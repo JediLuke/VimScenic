@@ -10,33 +10,66 @@ nothing later has to be taken apart to fit them in.
 A way to ask the real Neovim what the right answer is, and a way to know
 how far along we are.
 
-- [ ] **Oracle runner.** `test/support/oracle.ex` starts
-      `nvim --headless --clean -u NONE -n` once per test file, talks to it
-      over its RPC socket (msgpack over stdio; a small encoder in test
-      support only, never shipped), and offers
-      `Oracle.run(lines, keys, opts) :: %{lines, cursor, mode, registers, marks}`.
-      Options set the same `tabstop`, `shiftwidth`, `expandtab`, `textwidth`
-      and so on in both editors before the keys are fed.
-- [ ] **The same call against our core.** `Parity.run/3` builds a
-      `Core.Buffer`, feeds the keys through `Core.Vim`, and returns the same
-      map. A test is then `assert Parity.run(l, k) == Oracle.run(l, k)`.
-- [ ] **Tagged and skippable.** Oracle tests carry `@tag :oracle` and are
-      skipped with a clear message when no `nvim` of the pinned version is
-      on `PATH`. `mix test.oracle` runs only them. The pinned version is in
-      one place: `docs/parity/NVIM_VERSION`.
-- [ ] **Generated cases.** A StreamData generator of key sequences from a
-      grammar (register, count, operator, motion or object; inserts; visual
-      commands; undo and redo) over small random buffers, run against both.
-      Each phase-1 step widens the grammar to the keys it adds. A failing
-      case is shrunk and saved to `test/oracle/regressions/` as a fixture
-      that runs without Neovim from then on.
+- [x] **Oracle runner.** `test/support/oracle.ex` starts a Neovim of its
+      own for every case (`nvim --headless --clean -u NONE --noplugin -n
+      --embed`, about 6 ms), talks to it over msgpack-RPC on its standard
+      input and output (a small codec in `test/support/oracle/msgpack.ex`,
+      never shipped), and offers
+      `Oracle.run(fixture, keys, opts) :: %{lines, cursor, mode, registers, top}`.
+      One Neovim per case, so nothing leaks from one case into the next:
+      not the change `.` repeats, not the last search. Options are set to
+      the same values in both editors before the keys are fed.
+
+      How Neovim is run matters, and each choice was forced by a case:
+      - **Its bundled plugins are off** (`--noplugin`): matchit takes over
+        `%`. The built-in default mappings stay (`Y` is `y$`). The bundled
+        plugins are step 7.9, with checks of their own.
+      - **A screen is attached** (`nvim_ui_attach`), as one always is in
+        use. Neovim redraws after each key, and what it remembers about the
+        cursor's column is settled by redrawing.
+      - **Keys are sent one at a time,** each taken before the next, as a
+        keyboard sends them. Sent together they are typeahead, which Neovim
+        treats differently in places (a failed `f` discards a mapped key
+        waiting behind it).
+      - **'wrap' is off,** because VimScenic does not wrap yet (step 4.1):
+        `gj` is then `j` in both. **'showmode' is off,** because with it an
+        error in Visual mode holds the screen for four seconds.
+- [x] **The same call against our core.** `Parity.run/3`
+      (`test/support/parity.ex`) loads the fixture into a `Core.Buffer`,
+      feeds the keys through `Core.Vim` with the default key bindings, and
+      returns the same map. `assert_parity(text, keys)` runs both and shows
+      the fields that differ. The text, cursor, mode and registers are
+      compared; the first line shown (`top`) only when a case asks.
+- [x] **Tagged and skippable.** Oracle tests `use VimScenic.OracleCase`,
+      which tags them `:oracle`. `test/test_helper.exs` leaves them out,
+      saying why, when the Neovim named in `docs/parity/NVIM_VERSION` is not
+      on `PATH`. `mix test.oracle` runs only them.
+- [x] **Generated cases.** `test/support/oracle/generator.ex` makes small
+      random texts and key sequences from the grammar, in five kinds
+      (motions, operators, inserts, Visual, mixed);
+      `test/oracle/generated_test.exs` runs `ORACLE_RUNS` of each (200
+      unless set) in both editors, on every core. Each phase-1 step widens
+      the grammar to the keys it adds. A case that differs is shrunk and
+      saved to `test/oracle/regressions/` with Neovim's answer, and
+      `test/oracle/regressions_test.exs` runs it without Neovim from then
+      on.
+- [x] **The grammar table against Neovim.** Every row of the table the
+      unit tests and the grammar spex share
+      (`test/support/test_helpers/grammar.ex`) is run in Neovim by
+      `test/oracle/grammar_table_test.exs`: what the table says is what
+      Neovim does. 25 of its 285 rows said otherwise and were corrected;
+      one is left out with its reason (Vim's pattern syntax, step 0.5).
 - [ ] **Ex cases the same way:** `Oracle.ex(lines, ":command")` for steps in
-      phase 2 that only change text, cursor, registers or marks.
+      phase 2 that only change text, cursor, registers or marks. (The
+      oracle already takes `:command<CR>` as keys; what is missing is the
+      runtime's Ex commands on the VimScenic side of the comparison, which
+      today's simulator has only a few of.)
 - [ ] **Progress report.** `scripts/parity/render.py` regenerates the tables
       in this directory from `scripts/parity/have.json`; `mix parity` runs it
       and prints the count of entries done per step. A step is not finished
       until its rows in `have.json` say `have` and the tables are
-      regenerated in the same commit.
+      regenerated in the same commit. (The script and the tables are there;
+      the `mix parity` task is not.)
 - [ ] **Documentation gate.** Documentation is on the list, not after
       it. Every command (Vim's and VimScenic's own), key binding, option
       and API function carries a description where it is defined, and the
@@ -54,6 +87,10 @@ how far along we are.
 **Done when:** the existing grammar passes 10,000 generated oracle cases, or
 each difference found is either fixed or written down in the tables as a
 `partial` with its reason.
+**Where it stands:** the first four items and the table check are done. The
+existing grammar passes 10,000 generated cases of each kind; getting there
+is what the "corrections" at the head of [phase 1](phase-1-grammar.md)
+record, with the differences still open written down beside them.
 
 ## 0.2 Options system
 

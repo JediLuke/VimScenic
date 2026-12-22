@@ -283,8 +283,9 @@ defmodule VimScenic.UndoRedoRepeatSpex do
 
       and_ ". repeats an indent", context do
         Window.start_marked("|x")
+        # the cursor stays in the column it was in, as in Neovim
         Window.keys(">>..")
-        Window.await_marked("      |x")
+        Window.await_marked("|      x")
         {:ok, context}
       end
 

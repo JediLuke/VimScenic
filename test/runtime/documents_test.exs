@@ -192,8 +192,12 @@ defmodule VimScenic.Runtime.DocumentsTest do
       # r puts back the letter that was already there
       keys("ro")
       refute pane().dirty
-      # so the x after it is the only change there is to undo
+      # the x after it is the only change of text there is to undo
       keys("xu")
+      assert text() == "one two\nthree"
+      refute pane().dirty
+      # the `r` is an undo step all the same, as it is in Vim, and holds no change
+      keys("u")
       assert text() == "one two\nthree"
       refute pane().dirty
       keys("u")

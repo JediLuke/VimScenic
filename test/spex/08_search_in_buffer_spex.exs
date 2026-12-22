@@ -32,8 +32,10 @@ defmodule VimScenic.SearchInBufferSpex do
 
   spex "Searching forwards and backwards", description: "/ ? n N" do
     scenario "/ goes to the next match and highlights every match" do
-      given_ "a text with several matches", context do
+      given_ "a text with several matches, and case not counting", context do
         Window.start_marked("|" <> @text)
+        # case counts unless told otherwise, as in Neovim
+        Window.keys(":set ignorecase<CR>")
         {:ok, context}
       end
 
@@ -73,8 +75,9 @@ defmodule VimScenic.SearchInBufferSpex do
     end
 
     scenario "? searches backwards, and n keeps that direction" do
-      given_ "the cursor on the last line", context do
+      given_ "the cursor on the last line, and case not counting", context do
         Window.start_marked(String.replace(@text, "seven", "|seven"))
+        Window.keys(":set ignorecase<CR>")
         {:ok, context}
       end
 
@@ -170,9 +173,23 @@ defmodule VimScenic.SearchInBufferSpex do
   end
 
   spex "Patterns", description: "Case, regular expressions and bad patterns" do
-    scenario "a pattern without capitals ignores case; one with a capital does not" do
+    scenario "case counts, as in Neovim, until 'ignorecase' says it does not" do
       given_ "words in mixed case", context do
         Window.start_marked("|x word Word WORD")
+        {:ok, context}
+      end
+
+      then_ "/word matches only the one written that way", context do
+        Window.keys("/word<CR>")
+        Window.await(fn -> matches(1) == [{0, [{2, 5}]}] end)
+        {:ok, context}
+      end
+    end
+
+    scenario "with 'ignorecase' and 'smartcase', a pattern without capitals ignores case; one with a capital does not" do
+      given_ "words in mixed case, and both options set", context do
+        Window.start_marked("|x word Word WORD")
+        Window.keys(":set ignorecase smartcase<CR>")
         {:ok, context}
       end
 

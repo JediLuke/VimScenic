@@ -134,12 +134,14 @@ defmodule VimScenic.Core.EdgesTest do
       assert lines(buf) == ["0", "o"]
     end
 
-    test "an edit that changes nothing is not a change" do
+    test "an edit that changes nothing is an undo step that holds no change" do
       buf = buffer("")
       buf = run(buf, {:operate, :delete, :line, nil})
+      # the text is as it was, and the buffer does not differ from what was saved
       refute Buffer.dirty?(buf)
-      assert buf.undo == []
       assert buf.revision == buffer("").revision
+      # but, as in Vim, the command is a step `u` takes back
+      assert [%{edits: []}] = buf.undo
     end
 
     test "a read-only buffer refuses every change" do
@@ -445,14 +447,18 @@ defmodule VimScenic.Core.EdgesTest do
       assert TextObject.resolve(Text.new(["one"]), {0, 0}, {:inner, "?"}) == :error
     end
 
-    test "brackets are not looked for across more than five thousand lines" do
+    test "brackets are found however far apart they are, as in Vim" do
       far = Text.new(["("] ++ List.duplicate("x", 5_100) ++ [")"])
-      assert TextObject.resolve(far, {2_500, 0}, {:inner, "("}) == :error
-      assert TextObject.resolve(far, {0, 0}, {:inner, "("}) == :error
-      # nor backwards from the far end
-      assert TextObject.resolve(far, {5_100, 0}, {:inner, "("}) == :error
+      assert {:ok, {{1, 0}, {5_101, 0}, :char}} = TextObject.resolve(far, {2_500, 0}, {:inner, "("})
+      assert {:ok, {{1, 0}, {5_101, 0}, :char}} = TextObject.resolve(far, {0, 0}, {:inner, "("})
+      assert {:ok, {{1, 0}, {5_101, 0}, :char}} = TextObject.resolve(far, {5_100, 0}, {:inner, "("})
+      # and a hundred thousand lines with no bracket in them are passed over quickly
+      none = Text.new(List.duplicate("x", 100_000))
+      {time, result} = :timer.tc(fn -> TextObject.resolve(none, {50_000, 0}, {:inner, "("}) end)
+      assert result == :error
+      assert time < 1_000_000
       near = Text.new(["("] ++ List.duplicate("x", 50) ++ [")"])
-      assert {:ok, {{0, 1}, {51, 0}, :char}} = TextObject.resolve(near, {50, 0}, {:inner, "("})
+      assert {:ok, {{1, 0}, {51, 0}, :char}} = TextObject.resolve(near, {50, 0}, {:inner, "("})
     end
 
     test "nested brackets on later lines are skipped over" do

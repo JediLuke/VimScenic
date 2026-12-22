@@ -146,7 +146,8 @@ defmodule VimScenic.VisualModeSpex do
 
       and_ "d deletes both lines whole", context do
         Window.keys("d")
-        Window.await_marked("|first")
+        # the cursor keeps its column, as in Neovim ('nostartofline')
+        Window.await_marked("fir|st")
         assert Window.mode(1) == "NORMAL"
         {:ok, context}
       end
@@ -232,8 +233,9 @@ defmodule VimScenic.VisualModeSpex do
 
       and_ "> and < shift the selected lines", context do
         Window.start_marked("|one\ntwo\nthree")
+        # the cursor stays in the column it was in, as in Neovim
         Window.keys("Vj>")
-        Window.await_marked("  |one\n  two\nthree")
+        Window.await_marked("|  one\n  two\nthree")
         Window.keys("Vj<lt>")
         Window.await_marked("|one\ntwo\nthree")
         {:ok, context}

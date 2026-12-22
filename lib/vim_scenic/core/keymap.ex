@@ -89,8 +89,7 @@ defmodule VimScenic.Core.Keymap do
   """
   @spec default() :: t
   def default do
-    new([
-      # panes
+    panes = [
       {:normal, "<C-w>s", "pane.split_horizontal"},
       {:normal, "<C-w><C-s>", "pane.split_horizontal"},
       {:normal, "<C-w>v", "pane.split_vertical"},
@@ -114,25 +113,36 @@ defmodule VimScenic.Core.Keymap do
       {:normal, "<C-w>c", "pane.close"},
       {:normal, "<C-w>q", "pane.quit"},
       {:normal, "<C-w>o", "pane.only"},
-      {:normal, "<C-w><C-o>", "pane.only"},
-      # the command bar
-      {:normal, "<M-x>", "command.palette"},
-      {:visual, "<M-x>", "command.palette"},
-      {:insert, "<M-x>", "command.palette"},
-      {:normal, "<M-:>", "eval.prompt"},
-      # search results and diff hunks, from anywhere
-      {:normal, "]q", "search.next_result"},
-      {:normal, "[q", "search.previous_result"},
-      {:normal, "]c", "diff.next_hunk"},
-      {:normal, "[c", "diff.previous_hunk"},
-      {:normal, "]f", "diff.next_file"},
-      {:normal, "[f", "diff.previous_file"},
-      # misc
-      {:normal, "<C-l>", "search.clear_highlight"},
-      {:normal, "<C-g>", "buffer.info"},
-      {:insert, "<C-S-v>", "edit.paste_clipboard"},
-      {:insert, "<S-Insert>", "edit.paste_clipboard"}
-    ])
+      {:normal, "<C-w><C-o>", "pane.only"}
+    ]
+
+    # the window commands work from Visual mode as well
+    panes = panes ++ for({:normal, keys, command} <- panes, do: {:visual, keys, command})
+
+    new(
+      panes ++
+        [
+          # Neovim's own default: yank to the end of the line, as `D` deletes to it
+          {:normal, "Y", {:keys, "y$"}},
+          # the command bar
+          {:normal, "<M-x>", "command.palette"},
+          {:visual, "<M-x>", "command.palette"},
+          {:insert, "<M-x>", "command.palette"},
+          {:normal, "<M-:>", "eval.prompt"},
+          # search results and diff hunks, from anywhere
+          {:normal, "]q", "search.next_result"},
+          {:normal, "[q", "search.previous_result"},
+          {:normal, "]c", "diff.next_hunk"},
+          {:normal, "[c", "diff.previous_hunk"},
+          {:normal, "]f", "diff.next_file"},
+          {:normal, "[f", "diff.previous_file"},
+          # misc
+          {:normal, "<C-l>", "search.clear_highlight"},
+          {:normal, "<C-g>", "buffer.info"},
+          {:insert, "<C-S-v>", "edit.paste_clipboard"},
+          {:insert, "<S-Insert>", "edit.paste_clipboard"}
+        ]
+    )
     |> menu_keys()
   end
 

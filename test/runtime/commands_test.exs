@@ -36,7 +36,7 @@ defmodule VimScenic.Runtime.CommandsTest do
       assert :ok = ex("set")
 
       assert message() ==
-               "  tabstop=4\n  shiftwidth=2\n  expandtab\n  autoindent\n  scrolloff=2\n  clipboard="
+               "  tabstop=4\n  shiftwidth=2\n  expandtab\n  autoindent\nnostartofline\nnoignorecase\nnosmartcase\n  scrolloff=2\n  clipboard="
     end
 
     test "a name alone, or with ?, asks what it is set to" do

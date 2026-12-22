@@ -12,7 +12,7 @@ defmodule VimScenic.Sim do
   through the real runtime instead.
   """
 
-  alias VimScenic.Core.{Buffer, Ex, Keys, Text, Vim}
+  alias VimScenic.Core.{Buffer, Ex, Keymap, Keys, Text, Vim}
 
   defstruct buf: nil, vim: nil, registers: %{}, search: nil, errors: [], messages: []
 
@@ -21,15 +21,22 @@ defmodule VimScenic.Sim do
   @doc "Run keys against a marked text and return the marked result."
   def run(marked, keys, opts \\ []), do: marked |> start(opts) |> keys(keys) |> render()
 
-  def start(marked, opts \\ []) do
-    {text, cursor} = unmark(marked)
+  def start(fixture, opts \\ [])
+
+  # `{lines, cursor}` is for a text that may itself contain a `|`.
+  def start({lines, cursor}, opts) when is_list(lines) do
+    buf = lines |> Text.new() |> Buffer.new(blank: false)
+    buf = %{buf | opts: Map.merge(buf.opts, Map.new(opts[:buffer_opts] || []))}
 
     buf =
-      text
-      |> Buffer.from_string()
-      |> Buffer.attach(@view, rows: opts[:rows] || 20, cols: opts[:cols] || 80, cursor: cursor)
+      Buffer.attach(buf, @view, rows: opts[:rows] || 20, cols: opts[:cols] || 80, cursor: cursor)
 
     %__MODULE__{buf: buf, vim: Vim.new(), registers: opts[:registers] || %{}}
+  end
+
+  def start(marked, opts) when is_binary(marked) do
+    {text, cursor} = unmark(marked)
+    start({String.split(text, "\n"), cursor}, opts)
   end
 
   def keys(%__MODULE__{} = sim, string) do
@@ -37,7 +44,9 @@ defmodule VimScenic.Sim do
   end
 
   defp key(sim, key) do
-    {vim, cmds} = Vim.feed(sim.vim, key, %{search: sim.search})
+    # the bindings VimScenic ships with are part of how it answers a key:
+    # `Y` is `y$` by one of them, as it is in Neovim
+    {vim, cmds} = Vim.feed(sim.vim, key, %{search: sim.search, keymaps: [Keymap.default()]})
     sim = %{sim | vim: vim}
 
     {sim, ok?} =
@@ -69,6 +78,8 @@ defmodule VimScenic.Sim do
 
     sim = if receipt.search, do: %{sim | search: receipt.search}, else: sim
     sim = if receipt.visual, do: %{sim | vim: Vim.visual(sim.vim, receipt.visual)}, else: sim
+    sim = if receipt.redo, do: %{sim | vim: Vim.redo_with(sim.vim, receipt.redo)}, else: sim
+    sim = if receipt.untyped, do: %{sim | vim: Vim.untyped(sim.vim)}, else: sim
     sim = if receipt.message, do: %{sim | messages: [receipt.message | sim.messages]}, else: sim
 
     case receipt.error do
@@ -105,6 +116,10 @@ defmodule VimScenic.Sim do
       other ->
         {:error, %{sim | errors: ["unsupported in Sim: #{inspect(other)}" | sim.errors]}}
     end
+  end
+
+  defp exec(sim, {:unsupported, what}) do
+    {:error, %{sim | errors: [what <> " not in this version" | sim.errors]}}
   end
 
   defp exec(sim, _other), do: {:ok, sim}

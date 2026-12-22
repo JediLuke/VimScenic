@@ -414,6 +414,8 @@ defmodule VimScenic.Runtime.Session do
     s = if receipt.search, do: %{s | search: receipt.search}, else: s
     s = if receipt.message, do: info(s, receipt.message), else: s
     s = if receipt.visual, do: %{s | vim: VimScenic.Core.Vim.visual(s.vim, receipt.visual)}, else: s
+    s = if receipt.redo, do: %{s | vim: VimScenic.Core.Vim.redo_with(s.vim, receipt.redo)}, else: s
+    s = if receipt.untyped, do: %{s | vim: VimScenic.Core.Vim.untyped(s.vim)}, else: s
     if receipt.error not in [nil, ""], do: error(s, receipt.error), else: s
   end
 

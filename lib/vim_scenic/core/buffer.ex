@@ -16,7 +16,7 @@ defmodule VimScenic.Core.Buffer do
   This module is pure. `VimScenic.Runtime.Document` hosts one in a process.
   """
 
-  alias VimScenic.Core.{Edit, Motion, Pattern, Text, TextObject}
+  alias VimScenic.Core.{Cells, Edit, Motion, Pattern, Text, TextObject}
 
   defmodule View do
     @moduledoc """
@@ -55,7 +55,23 @@ defmodule VimScenic.Core.Buffer do
             views: %{},
             read_only: false,
             pattern: nil,
-            opts: %{tab_width: 4, expand_tab: true, shift_width: 2, auto_indent: true, scrolloff: 2}
+            # an indent was put in for the line being typed and nothing has
+            # been typed after it yet (Vim's did_ai): it goes again if the
+            # line is left that way
+            ai: false,
+            # every line was deleted, and what is left is the one empty line
+            # a text always has (Vim's ML_EMPTY): there is nothing to delete
+            no_lines: false,
+            opts: %{
+              tab_width: 4,
+              expand_tab: true,
+              shift_width: 2,
+              auto_indent: true,
+              scrolloff: 2,
+              startofline: false,
+              ignorecase: false,
+              smartcase: false
+            }
 
   @type t :: %__MODULE__{}
   @type receipt :: %{
@@ -108,8 +124,14 @@ defmodule VimScenic.Core.Buffer do
         cols: Keyword.get(opts, :cols, base.cols)
     }
 
-    cursor = Text.clamp(buf.text, Keyword.get(opts, :cursor, view.cursor), false)
-    view = %{view | cursor: cursor, want: if(opts[:cursor], do: elem(cursor, 1), else: view.want)}
+    {l, c} = cursor = Text.clamp(buf.text, Keyword.get(opts, :cursor, view.cursor), false)
+
+    want =
+      if opts[:cursor],
+        do: Cells.want(Text.line!(buf.text, l), c, buf.opts.tab_width),
+        else: view.want
+
+    view = %{view | cursor: cursor, want: want}
     reveal(%{buf | views: Map.put(buf.views, id, view)}, id)
   end
 
@@ -139,8 +161,14 @@ defmodule VimScenic.Core.Buffer do
     %{buf | saved_id: top_id(buf)}
   end
 
-  defp top_id(%{undo: []}), do: 0
-  defp top_id(%{undo: [%{id: id} | _]}), do: id
+  # The newest undo step that changed the text. Steps that changed nothing
+  # do not make a buffer differ from what was saved.
+  defp top_id(%{undo: undo}) do
+    case Enum.find(undo, &(&1.edits != [])) do
+      nil -> 0
+      %{id: id} -> id
+    end
+  end
 
   @doc """
   Replace the whole text, as a reload from disk or a list refresh does.
@@ -198,6 +226,7 @@ defmodule VimScenic.Core.Buffer do
         {drop_lead(buf, id, top, cmd), receipt}
       catch
         {:buffer_error, message} -> {before, receipt(error: message)}
+        {:joined_nothing, buf} -> {buf, receipt(error: "")}
       end
     else
       {buf, receipt(error: "no such view")}
@@ -229,7 +258,18 @@ defmodule VimScenic.Core.Buffer do
   defp scroll_cmd?(_), do: false
 
   defp receipt(fields \\ []) do
-    Map.merge(%{error: nil, message: nil, register: nil, search: nil, visual: nil}, Map.new(fields))
+    Map.merge(
+      %{
+        error: nil,
+        message: nil,
+        register: nil,
+        search: nil,
+        visual: nil,
+        redo: nil,
+        untyped: false
+      },
+      Map.new(fields)
+    )
   end
 
   defp fail(message), do: throw({:buffer_error, message})
@@ -237,10 +277,22 @@ defmodule VimScenic.Core.Buffer do
   # ── movement ────────────────────────────────────────────────────────────
 
   defp run(buf, id, v, {:move, motion, count}) do
+    typed_search? = match?({:typed_search, _, _}, motion)
     {motion, buf, search} = prepare_motion(buf, v, motion)
-    ctx = %{want: v.want, top: v.top, rows: v.rows, past_end: v.insert}
 
-    case Motion.resolve(buf.text, v.cursor, motion, count, ctx) do
+    case Motion.resolve(buf.text, v.cursor, motion, count, motion_ctx(buf, v)) do
+      # a motion that ran out of text moves as far as it got, and has failed
+      {:ok, %{pos: {l, c} = pos, want: want, fail: _}} ->
+        # After a search typed on the command line the cursor was last drawn
+        # with the command line open, where on a tab it stands at the tab's
+        # first cell; that is the column it then aims for.
+        want =
+          if typed_search?,
+            do: Cells.want(Text.line!(buf.text, l), c, buf.opts.tab_width, true),
+            else: want
+
+        {set_cursor(buf, id, pos, want), receipt(search: search, error: motion_error(motion))}
+
       {:ok, %{pos: pos, want: want}} ->
         {set_cursor(buf, id, pos, want), receipt(search: search)}
 
@@ -259,7 +311,7 @@ defmodule VimScenic.Core.Buffer do
   defp run(buf, id, v, {:goto_line, addr}) do
     last = Text.last_line(buf.text)
     line = addr |> address(v, elem(v.cursor, 0), last) |> max(0) |> min(last)
-    {set_cursor(buf, id, {line, Motion.first_nonblank(buf.text, line)}), receipt()}
+    {rest_on(buf, id, v, line, true), receipt()}
   end
 
   defp run(buf, id, v, {:goto, pos, :center}) do
@@ -289,7 +341,7 @@ defmodule VimScenic.Core.Buffer do
       fail("")
     else
       top = (v.top + dir * amount) |> max(0) |> min(last)
-      v = %{v | top: top, cursor: {target, Motion.want_col(buf.text, target, v.want)}}
+      v = %{v | top: top, cursor: {target, want_col(buf, v, target)}}
       {keep_cursor_in_view(buf, id, v), receipt()}
     end
   end
@@ -324,12 +376,24 @@ defmodule VimScenic.Core.Buffer do
   # ── operators ───────────────────────────────────────────────────────────
 
   defp run(buf, id, v, {:operate, op, target, count}) do
-    {target, buf, _search} = prepare_target(buf, v, op, target)
+    {target, buf, search} = prepare_target(buf, v, op, target)
 
-    case target_span(buf, v, op, target, count) do
-      {:ok, span} -> operate(buf, id, v, op, target, span, count)
-      :error -> fail("")
-    end
+    {buf, receipt} =
+      case region(buf, v, op, target, count) do
+        {:ok, region} ->
+          operate(buf, id, v, op, target, region, count)
+
+        # a motion that fell short calls the operator off, and the cursor
+        # stays where the motion left it
+        {:moved, pos, want} ->
+          {set_cursor(buf, id, pos, want), receipt(error: target_error(target))}
+
+        :error ->
+          fail("")
+      end
+
+    # `d*` leaves the word it looked for as the last search, as `*` does
+    {buf, if(search, do: %{receipt | search: search}, else: receipt)}
   end
 
   defp run(buf, id, v, {:paste, where, register, count}),
@@ -340,7 +404,7 @@ defmodule VimScenic.Core.Buffer do
     {l, c} = v.cursor
     if c + n > Text.line_len(buf.text, l), do: fail("")
 
-    buf = edit(buf, id, Edit.new({l, c}, {l, c + n}, String.duplicate(char, n)))
+    buf = buf |> touch(id) |> edit(id, Edit.new({l, c}, {l, c + n}, String.duplicate(char, n)))
     {set_cursor(buf, id, {l, c + n - 1}), receipt()}
   end
 
@@ -351,36 +415,60 @@ defmodule VimScenic.Core.Buffer do
     stop = min(c + (count || 1), len)
     swapped = buf.text |> Text.range({l, c}, {l, stop}) |> swap_case()
 
-    buf = edit(buf, id, Edit.new({l, c}, {l, stop}, swapped))
+    buf = buf |> touch(id) |> edit(id, Edit.new({l, c}, {l, stop}, swapped))
     {set_cursor(buf, id, {l, min(stop, len - 1)}), receipt()}
   end
 
+  # `J`. Two lines unless the count says more; a count that asks for more
+  # lines than there are joins those there are, and one that is left with
+  # the cursor's line alone joins nothing and goes to its first column.
   defp run(buf, id, v, {:join, count}) do
+    last = Text.last_line(buf.text)
+
     {first, times} =
       case v.visual do
         %{anchor: {al, _}} ->
           {cl, _} = v.cursor
-          {min(al, cl), max(abs(al - cl), 1)}
+          {min(al, cl), if(min(al, cl) >= last, do: :none, else: max(abs(al - cl), 1))}
 
         nil ->
-          {elem(v.cursor, 0), max((count || 2) - 1, 1)}
+          {l, _} = v.cursor
+          lines = max(count || 2, 2)
+
+          cond do
+            l + lines - 1 <= last -> {l, lines - 1}
+            lines <= 2 -> fail("")
+            true -> {l, last - l}
+          end
       end
 
-    if first >= Text.last_line(buf.text), do: fail("")
+    # A selection on the last line has no line to join to. The selection
+    # still ends, with the cursor at its start.
+    if times == :none do
+      {:ok, %{start: start}} = region(buf, v, :join, :selection, nil)
+      throw({:joined_nothing, buf |> end_visual(id) |> set_cursor(id, start)})
+    end
 
-    {buf, col} =
-      Enum.reduce(1..times, {buf, 0}, fn _, {b, col} ->
-        if first >= Text.last_line(b.text), do: {b, col}, else: join_next(b, id, first)
-      end)
+    {joined, col} = buf.text |> Text.slice(first, times + 1) |> join_lines()
+    stop = {first + times, Text.line_len(buf.text, first + times)}
+    buf = buf |> touch(id) |> edit(id, Edit.new({first, 0}, stop, joined))
 
-    {buf |> end_visual(id) |> set_cursor(id, {first, col}), receipt()}
+    # a count cut down to the lines there were is the count `.` repeats
+    redo = if v.visual == nil and count != nil and times + 1 != count, do: {:join, times + 1}
+    {buf |> end_visual(id) |> set_cursor(id, {first, col}), receipt(redo: redo)}
   end
 
   # ── undo ────────────────────────────────────────────────────────────────
 
-  defp run(buf, id, _v, {:undo, count}) do
-    if buf.undo == [], do: fail("Already at oldest change")
+  # With nothing to undo the cursor stays, but from then on aims for the
+  # column it is in.
+  defp run(%{undo: []} = buf, id, v, {:undo, _count}),
+    do: {set_cursor(buf, id, v.cursor), receipt(error: "Already at oldest change")}
 
+  defp run(%{redo: []} = buf, id, v, {:redo, _count}),
+    do: {set_cursor(buf, id, v.cursor), receipt(error: "Already at newest change")}
+
+  defp run(buf, id, _v, {:undo, count}) do
     buf =
       Enum.reduce(1..(count || 1), buf, fn _, b ->
         case b.undo do
@@ -393,6 +481,7 @@ defmodule VimScenic.Core.Buffer do
               |> Enum.reverse()
               |> Enum.reduce(b, fn {_fwd, inv}, acc -> raw_edit(acc, inv) end)
 
+            # the cursor goes back to where it was before the change was made
             set_cursor(%{b | undo: rest, redo: [entry | b.redo]}, id, entry.before)
         end
       end)
@@ -401,8 +490,6 @@ defmodule VimScenic.Core.Buffer do
   end
 
   defp run(buf, id, _v, {:redo, count}) do
-    if buf.redo == [], do: fail("Already at newest change")
-
     buf =
       Enum.reduce(1..(count || 1), buf, fn _, b ->
         case b.redo do
@@ -411,8 +498,9 @@ defmodule VimScenic.Core.Buffer do
 
           [entry | rest] ->
             b = Enum.reduce(entry.edits, b, fn {fwd, _inv}, acc -> raw_edit(acc, fwd) end)
-            [{first, _} | _] = entry.edits
-            set_cursor(%{b | redo: rest, undo: [entry | b.undo]}, id, first.from)
+            # as after undo: where the cursor was before the change, or as
+            # near as the text now allows
+            set_cursor(%{b | redo: rest, undo: [entry | b.undo]}, id, entry.before)
         end
       end)
 
@@ -441,39 +529,57 @@ defmodule VimScenic.Core.Buffer do
           set_cursor(buf, id, {l, len})
 
         :open_below ->
-          indent = if buf.opts.auto_indent, do: indent_of(buf, l), else: ""
+          indent = auto_indent(buf, Text.line!(buf.text, l))
 
           buf
           |> edit(id, Edit.insert({l, len}, "\n" <> indent))
           |> set_cursor(id, {l + 1, String.length(indent)})
+          |> Map.put(:ai, indent != "")
 
         :open_above ->
-          indent = if buf.opts.auto_indent, do: indent_of(buf, l), else: ""
+          indent = auto_indent(buf, Text.line!(buf.text, l))
 
           buf
           |> edit(id, Edit.insert({l, 0}, indent <> "\n"))
           |> set_cursor(id, {l, String.length(indent)})
+          |> Map.put(:ai, indent != "")
       end
 
     {end_visual(buf, id), receipt()}
   end
 
+  # Enter. With 'autoindent' the new line starts with the indent of the text
+  # before the cursor, and the text carried down to it loses its own leading
+  # white space. An indent put in automatically and not typed after goes.
+  defp run(%{opts: %{auto_indent: true}} = buf, id, v, {:insert_text, "\n"}) do
+    {l, c} = v.cursor
+    line = Text.line!(buf.text, l)
+    before = String.slice(line, 0, c)
+    rest = String.slice(line, c..-1//1)
+
+    kept = if buf.ai, do: String.replace(before, ~r/[ \t]+$/, ""), else: before
+    carried = String.replace(rest, ~r/^[ \t]+/, "")
+    indent = auto_indent(buf, before)
+
+    from = {l, String.length(kept)}
+    to = {l, c + String.length(rest) - String.length(carried)}
+
+    buf =
+      buf
+      |> edit(id, Edit.new(from, to, "\n" <> indent))
+      |> set_cursor(id, {l + 1, String.length(indent)})
+
+    {%{buf | ai: indent != ""}, receipt()}
+  end
+
   defp run(buf, id, v, {:insert_text, text}) do
     {l, c} = v.cursor
-
-    text =
-      if text == "\n" and buf.opts.auto_indent do
-        indent = buf |> indent_of(l) |> String.slice(0, c)
-        "\n" <> indent
-      else
-        text
-      end
-
     buf = edit(buf, id, Edit.insert({l, c}, text))
-    {set_cursor(buf, id, Edit.end_of({l, c}, text)), receipt()}
+    {%{set_cursor(buf, id, Edit.end_of({l, c}, text)) | ai: false}, receipt()}
   end
 
   defp run(buf, id, v, :insert_tab) do
+    buf = %{buf | ai: false}
     {_, c} = v.cursor
     sw = buf.opts.shift_width
     text = if buf.opts.expand_tab, do: String.duplicate(" ", sw - rem(c, sw)), else: "\t"
@@ -484,27 +590,38 @@ defmodule VimScenic.Core.Buffer do
     {l, c} = v.cursor
 
     cond do
+      # In a line's indent, Backspace goes back to the last multiple of
+      # 'shiftwidth' ('smarttab'): white space is taken until the cursor is
+      # there or before, and spaces put back if a tab took it too far.
       c > 0 ->
         before = buf.text |> Text.line!(l) |> String.slice(0, c)
-        sw = buf.opts.shift_width
 
-        del =
-          if buf.opts.expand_tab and String.trim(before, " ") == "" and c >= sw do
-            if rem(c, sw) == 0, do: sw, else: rem(c, sw)
-          else
-            1
-          end
+        if String.replace(before, [" ", "\t"], "") == "" do
+          tab = max(buf.opts.tab_width, 1)
+          sw = max(buf.opts.shift_width, 1)
+          {width, _} = Cells.span(before <> "x", c, tab)
+          want = div(width - 1, sw) * sw
+          kept = drop_to_width(before, want, tab)
+          {kept_width, _} = Cells.span(kept <> "x", String.length(kept), tab)
+          new = kept <> String.duplicate(" ", max(want - kept_width, 0))
+          buf = edit(buf, id, Edit.new({l, 0}, {l, c}, new))
+          # an automatic indent backspaced down to a column or none is no
+          # longer one to take away
+          ai = buf.ai and String.length(new) > 1
+          {%{set_cursor(buf, id, {l, String.length(new)}) | ai: ai}, receipt()}
+        else
+          buf = edit(buf, id, Edit.delete({l, c - 1}, {l, c}))
+          {%{set_cursor(buf, id, {l, c - 1}) | ai: buf.ai and c - 1 > 1}, receipt()}
+        end
 
-        buf = edit(buf, id, Edit.delete({l, c - del}, {l, c}))
-        {set_cursor(buf, id, {l, c - del}), receipt()}
-
+      # over the line break: what was typed before it is no automatic indent
       l > 0 ->
         prev = Text.line_len(buf.text, l - 1)
         buf = edit(buf, id, Edit.delete({l - 1, prev}, {l, 0}))
-        {set_cursor(buf, id, {l - 1, prev}), receipt()}
+        {%{set_cursor(buf, id, {l - 1, prev}) | ai: false}, receipt()}
 
       true ->
-        {buf, receipt()}
+        nothing_typed(buf)
     end
   end
 
@@ -513,9 +630,14 @@ defmodule VimScenic.Core.Buffer do
     len = Text.line_len(buf.text, l)
 
     cond do
-      c < len -> {edit(buf, id, Edit.delete({l, c}, {l, c + 1})), receipt()}
-      l < Text.last_line(buf.text) -> {edit(buf, id, Edit.delete({l, len}, {l + 1, 0})), receipt()}
-      true -> {buf, receipt()}
+      c < len ->
+        {%{edit(buf, id, Edit.delete({l, c}, {l, c + 1})) | ai: false}, receipt()}
+
+      l < Text.last_line(buf.text) ->
+        {%{edit(buf, id, Edit.delete({l, len}, {l + 1, 0})) | ai: false}, receipt()}
+
+      true ->
+        nothing_typed(buf)
     end
   end
 
@@ -538,7 +660,7 @@ defmodule VimScenic.Core.Buffer do
     from = if c > indent, do: {l, indent}, else: {l, 0}
 
     if from == {l, c} do
-      {buf, receipt()}
+      nothing_typed(buf)
     else
       buf = edit(buf, id, Edit.delete(from, {l, c}))
       {set_cursor(buf, id, from), receipt()}
@@ -549,33 +671,53 @@ defmodule VimScenic.Core.Buffer do
   # goes to next: Up and Down after it land at line ends.
   defp run(buf, id, v, {:insert_move, :line_end}) do
     {l, _} = v.cursor
-    {set_cursor(buf, id, {l, Text.line_len(buf.text, l)}, :eol), receipt()}
+    {%{set_cursor(buf, id, {l, Text.line_len(buf.text, l)}, :eol) | ai: false}, receipt()}
   end
 
+  # Moving the cursor ends the typing of one stretch of text. An automatic
+  # indent that was not typed after is taken away when the line is left.
   defp run(buf, id, v, {:insert_move, motion}) do
-    ctx = %{want: v.want, top: v.top, rows: v.rows, past_end: true}
+    ctx = %{(buf |> motion_ctx(v)) | past_end: true, visual: false}
 
     case Motion.resolve(buf.text, v.cursor, motion, 1, ctx) do
-      {:ok, %{pos: pos, want: want}} -> {set_cursor(buf, id, pos, want), receipt()}
-      :error -> {buf, receipt()}
+      {:ok, %{pos: {tl, _} = pos, want: want}} ->
+        {l, _} = v.cursor
+        buf = if tl != l, do: drop_auto_indent(buf, id, v.cursor), else: buf
+        {%{set_cursor(buf, id, pos, want) | ai: false}, receipt()}
+
+      :error ->
+        {buf, receipt()}
     end
   end
 
   defp run(buf, id, v, :insert_end) do
-    {l, c} = v.cursor
-    buf = put_view(buf, id, %{v | insert: false})
-    buf = set_cursor(buf, id, {l, max(c - 1, 0)})
-    {close_group(buf), receipt()}
+    dropped = drop_auto_indent(buf, id, v.cursor)
+    # When an automatic indent was taken away, the cursor goes on aiming for
+    # the column after it.
+    {l, c} = Text.clamp(dropped.text, v.cursor, true)
+    # Likewise when the cursor is in the first column and so does not step
+    # back: it was last drawn in Insert mode, at the first cell of a tab.
+    want = if dropped.revision != buf.revision or c == 0, do: v.want
+    buf = put_view(dropped, id, %{dropped.views[id] | insert: false})
+    buf = set_cursor(buf, id, {l, max(c - 1, 0)}, want)
+    {close_group(%{buf | ai: false}), receipt()}
   end
 
   # ── visual mode ─────────────────────────────────────────────────────────
 
   defp run(buf, id, v, {:visual_begin, type}) do
-    {put_view(buf, id, %{v | visual: %{type: type, anchor: v.cursor}}), receipt()}
+    # `origin` is where the cursor stood when the selection was started:
+    # undoing whatever is done with the selection puts it back there
+    visual = %{type: type, anchor: v.cursor, origin: v.cursor}
+    {put_view(buf, id, %{v | visual: visual}), receipt()}
   end
 
   defp run(buf, id, v, {:visual_type, type}) do
-    visual = if v.visual, do: %{v.visual | type: type}, else: %{type: type, anchor: v.cursor}
+    visual =
+      if v.visual,
+        do: %{v.visual | type: type},
+        else: %{type: type, anchor: v.cursor, origin: v.cursor}
+
     {put_view(buf, id, %{v | visual: visual}), receipt()}
   end
 
@@ -596,7 +738,10 @@ defmodule VimScenic.Core.Buffer do
     case v.marks do
       %{"<" => from, ">" => to, :type => type} ->
         buf =
-          put_view(buf, id, %{v | visual: %{type: type, anchor: Text.clamp(buf.text, from, false)}})
+          put_view(buf, id, %{
+            v
+            | visual: %{type: type, anchor: Text.clamp(buf.text, from, false), origin: v.cursor}
+          })
 
         # the interpreter is told which kind of selection it is now in
         {set_cursor(buf, id, to), receipt(visual: type)}
@@ -606,18 +751,31 @@ defmodule VimScenic.Core.Buffer do
     end
   end
 
-  defp run(buf, id, v, {:visual_object, object}) do
-    case TextObject.resolve(buf.text, v.cursor, object) do
-      {:ok, {from, {tl, tc}, :char}} ->
-        buf = put_view(buf, id, %{v | visual: %{type: :char, anchor: from}})
-        {set_cursor(buf, id, {tl, max(tc - 1, 0)}), receipt()}
+  defp run(buf, id, v, {:visual_object, object}), do: run(buf, id, v, {:visual_object, object, nil})
 
-      {:ok, {{fl, _}, {tl, _}, :line}} ->
-        buf = put_view(buf, id, %{v | visual: %{type: :line, anchor: {fl, 0}}})
-        {set_cursor(buf, id, {tl, 0}), receipt()}
+  # An object typed over a selection: it takes the object, or grows by one
+  # when it holds one already. The interpreter is told which kind of
+  # selection it is in now.
+  defp run(buf, id, %{visual: visual} = v, {:visual_object, object, count}) when visual != nil do
+    case TextObject.select(buf.text, v.cursor, visual, object, count || 1) do
+      {:ok, %{start: start, cursor: cursor, type: type}} ->
+        type = if type == :keep, do: visual.type, else: type
+        visual = %{visual | type: type, anchor: start || visual.anchor}
+        buf = put_view(buf, id, %{v | visual: visual})
+        {set_cursor(buf, id, cursor), receipt(visual: type)}
+
+      # it could not be completed: the cursor stays where the attempt got to
+      {:fail, pos} ->
+        {set_cursor(buf, id, pos), receipt(error: "")}
+
+      # ... and so does the start of the selection, where it had moved; the
+      # kind of selection is the one it was
+      {:fail, pos, anchor} ->
+        buf = put_view(buf, id, %{v | visual: %{visual | anchor: anchor}})
+        {set_cursor(buf, id, pos), receipt(error: "")}
 
       :error ->
-        fail("")
+        {set_cursor(buf, id, v.cursor), receipt(error: "")}
     end
   end
 
@@ -626,14 +784,19 @@ defmodule VimScenic.Core.Buffer do
   defp run(buf, _id, _v, {:set_pattern, nil}), do: {%{buf | pattern: nil}, receipt()}
 
   defp run(buf, _id, _v, {:set_pattern, source}) do
-    case Pattern.compile(source) do
+    case Pattern.compile(source, case: search_case(buf)) do
       {:ok, regex} -> {%{buf | pattern: regex}, receipt()}
       {:error, _} -> {buf, receipt()}
     end
   end
 
   defp run(buf, id, v, {:substitute, range, source, replacement, flags}) do
-    case_opt = if "i" in flags, do: :insensitive, else: :smart
+    case_opt =
+      cond do
+        "i" in flags -> :insensitive
+        "I" in flags -> :sensitive
+        true -> search_case(buf)
+      end
 
     regex =
       case Pattern.compile(source, case: case_opt) do
@@ -700,31 +863,73 @@ defmodule VimScenic.Core.Buffer do
   # ── operator spans ──────────────────────────────────────────────────────
 
   # `*`, `#` and searches by source become a motion over a compiled pattern.
+  # `*` takes the word under the cursor or, failing that, the next one on
+  # the line, and looks for it from where that word starts.
   defp prepare_motion(buf, v, {:search_word, dir}) do
-    case TextObject.resolve(buf.text, v.cursor, {:inner, "w"}) do
-      {:ok, {from, to, :char}} ->
-        word = Text.range(buf.text, from, to)
-        if String.trim(word) == "", do: fail("No word under cursor")
-        source = Pattern.word(word)
-        {:ok, regex} = Pattern.compile(source, case: :sensitive)
-        {{:search, regex, dir}, %{buf | pattern: regex}, %{source: source, dir: dir}}
+    {l, c} = v.cursor
 
-      :error ->
-        fail("No word under cursor")
+    case word_at(Text.line!(buf.text, l), c) do
+      {start, word} ->
+        source = Pattern.word(word)
+        # `*` and `#` follow 'ignorecase' but never 'smartcase'
+        word_case = if buf.opts.ignorecase, do: :insensitive, else: :sensitive
+        {:ok, regex} = Pattern.compile(source, case: word_case)
+        {{:search, regex, dir, {l, start}}, %{buf | pattern: regex}, %{source: source, dir: dir}}
+
+      nil ->
+        fail("E348: No string under cursor")
     end
   end
 
   # A search by source comes from `/`, `?`, `n` or `N`. It does not say what
   # the last search is: `/` and `?` have said so already, and `N` searching
   # the other way must not turn the search around for the next `N`.
+  # A search typed after `/` or `?`, as against one repeated with `n`.
+  defp prepare_motion(buf, v, {:typed_search, source, dir}),
+    do: prepare_motion(buf, v, {:search, source, dir})
+
   defp prepare_motion(buf, _v, {:search, source, dir}) when is_binary(source) do
-    case Pattern.compile(source) do
+    case Pattern.compile(source, case: search_case(buf)) do
       {:ok, regex} -> {{:search, regex, dir}, %{buf | pattern: regex}, nil}
       {:error, message} -> fail(message)
     end
   end
 
   defp prepare_motion(buf, _v, motion), do: {motion, buf, nil}
+
+  # The identifier at or after `col`: a run of word characters. When the
+  # rest of the line has none, the run of other characters there, up to the
+  # next white space. (Vim's find_ident_under_cursor.)
+  defp word_at(line, col) do
+    chars = line |> String.graphemes() |> List.to_tuple()
+    n = tuple_size(chars)
+    class = fn i -> VimScenic.Core.Scan.class_of(elem(chars, i), false) end
+    from = fn test -> Enum.find(col..(n - 1)//1, test) end
+
+    case from.(&(class.(&1) == 2)) do
+      nil ->
+        case from.(&(class.(&1) != 0)) do
+          nil ->
+            nil
+
+          at ->
+            start = run_start(at, &(class.(&1) == class.(at)))
+            stop = Enum.find(at..(n - 1)//1, n, &(class.(&1) == 0))
+            {start, slice(chars, start, stop)}
+        end
+
+      at ->
+        start = run_start(at, &(class.(&1) == 2))
+        stop = Enum.find(at..(n - 1)//1, n, &(class.(&1) != 2))
+        {start, slice(chars, start, stop)}
+    end
+  end
+
+  defp run_start(at, same?) do
+    if at > 0 and same?.(at - 1), do: run_start(at - 1, same?), else: at
+  end
+
+  defp slice(chars, from, to), do: Enum.map_join(from..(to - 1)//1, &elem(chars, &1))
 
   defp prepare_target(buf, v, op, {:motion, motion}) do
     {motion, buf, search} = prepare_motion(buf, v, motion)
@@ -748,133 +953,295 @@ defmodule VimScenic.Core.Buffer do
   defp change_motion(_buf, _v, _op, motion), do: motion
 
   defp motion_error({:search, %Regex{source: source}, _}), do: "Pattern not found: #{source}"
+  defp motion_error({:search, %Regex{source: source}, _, _}), do: "Pattern not found: #{source}"
+  defp motion_error(:no_search), do: "E35: No previous regular expression"
   defp motion_error(_), do: ""
 
-  defp target_span(buf, v, _op, {:motion, motion}, count) do
-    ctx = %{want: v.want, top: v.top, rows: v.rows, operator: true}
+  defp target_error({:motion, motion}), do: motion_error(motion)
+  defp target_error(_), do: ""
+
+  # What an operator works on (`oap` in Vim's source):
+  #
+  #   kind      `:char`, the text from `from` up to but not including `to`;
+  #             or `:line`, the lines `l1` to `l2`
+  #   start     the earlier end of it, where the cursor is put before the
+  #             operator runs
+  #   adjusted  an exclusive motion that ended in column 0 was pulled back
+  #             to the line before
+  #   visual    it came from a selection
+  #
+  # `:error` when the target cannot be found, `{:moved, pos, want}` when its
+  # motion fell short in a way that calls the operator off.
+  defp region(buf, v, op, {:motion, motion}, count) do
+    ctx = buf |> motion_ctx(v) |> Map.merge(%{operator: op, past_end: false})
 
     case Motion.resolve(buf.text, v.cursor, motion, count, ctx) do
-      {:ok, %{pos: pos, kind: kind}} -> {:ok, span(buf.text, v.cursor, pos, kind)}
-      :error -> :error
+      {:ok, %{pos: pos, want: want, fail: :hard}} ->
+        {:moved, pos, want}
+
+      {:ok, %{pos: pos, kind: kind} = found} ->
+        region = motion_region(buf.text, v.cursor, pos, kind, Map.get(found, :no_adjust, false))
+        # the column the motion itself said to aim for (`$`, `g_`, `|`), if it did
+        {:ok, Map.put(region, :want, Map.get(found, :aim) || found.want)}
+
+      :error ->
+        :error
     end
   end
 
-  defp target_span(buf, v, _op, {:object, object}, _count) do
-    case TextObject.resolve(buf.text, v.cursor, object) do
-      {:ok, {from, to, :char}} -> {:ok, {:char, from, to}}
-      {:ok, {{l1, _}, {l2, _}, :line}} -> {:ok, {:line, l1, l2}}
-      :error -> :error
+  # A text object says where it starts and where the cursor ends, and from
+  # there on it is a motion from the one to the other.
+  defp region(buf, v, _op, {:object, object}, count) do
+    case TextObject.select(buf.text, v.cursor, nil, object, count || 1) do
+      {:ok, %{start: start, cursor: cursor, kind: kind}} ->
+        {:ok, motion_region(buf.text, start, cursor, kind, false)}
+
+      {:fail, pos} ->
+        {:moved, pos, nil}
+
+      {:fail, pos, _anchor} ->
+        {:moved, pos, nil}
+
+      # no such object: nothing moves, but the cursor now aims for the
+      # column it is in
+      :error ->
+        {:moved, v.cursor, nil}
     end
   end
 
-  defp target_span(buf, v, _op, :line, count) do
-    {l, _} = v.cursor
-    {:ok, {:line, l, min(l + (count || 1) - 1, Text.last_line(buf.text))}}
-  end
+  # `dd`, `cc`, `yy`, `>>`, `guu`: this line and `count - 1` below it. There
+  # must be a line below for a count to count.
+  defp region(buf, v, op, :line, count) do
+    {l, c} = v.cursor
+    last = Text.last_line(buf.text)
+    n = count || 1
 
-  defp target_span(_buf, %{visual: nil}, _op, :selection, _count), do: :error
+    if n > 1 and l >= last do
+      :error
+    else
+      # On one line, anything but a yank, a delete or a shift first goes to
+      # the line's first non-blank, and the operator starts from the earlier
+      # of there and the cursor.
+      start =
+        if n == 1 and op not in [:yank, :delete, :indent, :outdent],
+          do: {l, min(c, Motion.first_nonblank(buf.text, l))},
+          else: {l, c}
 
-  defp target_span(buf, v, _op, :selection, _count) do
-    {from, to} = sort(v.visual.anchor, v.cursor)
-
-    case v.visual.type do
-      :line -> {:ok, {:line, elem(from, 0), elem(to, 0)}}
-      :char -> {:ok, {:char, from, after_pos(buf.text, to)}}
+      {:ok,
+       %{
+         kind: :line,
+         l1: l,
+         l2: min(l + n - 1, last),
+         start: start,
+         adjusted: false,
+         visual: false,
+         empty: false
+       }}
     end
   end
 
-  defp target_span(buf, v, _op, :selection_lines, _count) do
-    {from, to} = sort((v.visual && v.visual.anchor) || v.cursor, v.cursor)
-    _ = buf
-    {:ok, {:line, elem(from, 0), elem(to, 0)}}
+  defp region(_buf, %{visual: nil}, _op, target, _count)
+       when target in [:selection, :selection_lines],
+       do: :error
+
+  # A selection. `D`, `Y`, `C` and their kin (`:selection_lines`) take the
+  # lines of whatever is selected.
+  defp region(buf, %{visual: visual} = v, _op, target, _count)
+       when target in [:selection, :selection_lines] do
+    type = if target == :selection_lines, do: :line, else: visual.type
+
+    case type do
+      :line ->
+        {al, _} = visual.anchor
+        {cl, _} = v.cursor
+        # the selection's own end counts from column 0; the cursor's keeps its column
+        start = min({al, 0}, v.cursor)
+
+        {:ok,
+         %{
+           kind: :line,
+           l1: min(al, cl),
+           l2: max(al, cl),
+           start: start,
+           adjusted: false,
+           visual: true,
+           empty: false
+         }}
+
+      :char ->
+        {from, to} = sort(visual.anchor, v.cursor)
+        to = after_selected(buf.text, to)
+
+        {:ok,
+         %{
+           kind: :char,
+           from: from,
+           to: to,
+           start: from,
+           adjusted: false,
+           visual: true,
+           empty: from == to
+         }}
+    end
   end
 
-  defp span(_text, a, b, :linewise) do
-    {{l1, _}, {l2, _}} = sort(a, b)
-    {:line, l1, l2}
+  # The region between where an operator started and where its motion led.
+  # `empty` is Vim's `oap->empty`: an exclusive motion that went nowhere.
+  defp motion_region(_text, a, b, :linewise, _no_adjust?) do
+    {{l1, _} = start, {l2, _}} = sort(a, b)
+    %{kind: :line, l1: l1, l2: l2, start: start, adjusted: false, visual: false, empty: false}
   end
 
-  defp span(text, a, b, :inclusive) do
+  defp motion_region(text, a, b, :inclusive, _no_adjust?) do
     {from, to} = sort(a, b)
-    {:char, from, after_pos(text, to)}
+
+    %{
+      kind: :char,
+      from: from,
+      to: after_pos(text, to),
+      start: from,
+      adjusted: false,
+      visual: false,
+      empty: false
+    }
   end
 
   # An exclusive motion that ends at the start of a later line stops at the
   # end of the line before, and takes whole lines when it also started at or
-  # before the first non-blank.
-  defp span(text, a, b, :exclusive) do
-    {{fl, fc} = from, {tl, tc} = to} = sort(a, b)
+  # before the first non-blank. (Backspace over a line break says not to.)
+  defp motion_region(text, a, b, :exclusive, no_adjust?) do
+    {{fl, _} = from, {tl, tc} = to} = sort(a, b)
+    base = %{start: from, adjusted: false, visual: false, empty: a == b}
 
     cond do
-      tc == 0 and tl > fl and fc <= String.length(Motion.leading_ws(Text.line!(text, fl))) ->
-        {:line, fl, tl - 1}
+      no_adjust? or tc != 0 or tl == fl ->
+        Map.merge(base, %{kind: :char, from: from, to: to})
 
-      tc == 0 and tl > fl ->
-        {:char, from, {tl - 1, Text.line_len(text, tl - 1)}}
+      in_indent?(text, from) ->
+        Map.merge(base, %{kind: :line, l1: fl, l2: tl - 1, adjusted: true})
 
       true ->
-        {:char, from, to}
+        Map.merge(base, %{
+          kind: :char,
+          from: from,
+          to: {tl - 1, Text.line_len(text, tl - 1)},
+          adjusted: true
+        })
     end
   end
+
+  defp in_indent?(text, {l, c}), do: c <= String.length(Motion.leading_ws(Text.line!(text, l)))
 
   defp sort(a, b) when a <= b, do: {a, b}
   defp sort(a, b), do: {b, a}
 
   defp after_pos(text, {l, c}), do: {l, min(c + 1, Text.line_len(text, l))}
 
+  # The place after the last character selected. A selection that ends on
+  # the end of a line (an empty line, or after `$`) takes the line break too.
+  defp after_selected(text, {l, c}) do
+    len = Text.line_len(text, l)
+
+    cond do
+      c < len -> {l, c + 1}
+      l < Text.last_line(text) -> {l + 1, 0}
+      true -> {l, len}
+    end
+  end
+
   # ── operators ───────────────────────────────────────────────────────────
 
-  defp operate(buf, id, _v, :delete, _target, {:char, from, to}, _count) do
-    if from == to, do: fail("")
-    register = %{text: Text.range(buf.text, from, to), linewise: false}
-    buf = buf |> edit(id, Edit.delete(from, to)) |> end_visual(id) |> set_cursor(id, from)
+  # Nothing is deleted or changed where there are no lines: the one empty
+  # line of a text that was emptied line by line.
+  defp operate(%{no_lines: true} = buf, id, _v, op, _target, r, _count)
+       when op in [:delete, :change] do
+    buf = if op == :change, do: buf |> touch(id) |> begin_session(id), else: buf
+    {buf |> end_visual(id) |> set_cursor(id, r.start), receipt()}
+  end
+
+  # A delete over several lines that starts in the indent and leaves nothing
+  # but white space after its end takes whole lines.
+  defp operate(
+         buf,
+         id,
+         v,
+         :delete,
+         target,
+         %{kind: :char, visual: false, from: {fl, _} = from, to: {tl, tc}} = r,
+         count
+       )
+       when tl > fl do
+    rest = buf.text |> Text.line!(tl) |> String.slice(tc..-1//1)
+
+    if String.replace(rest, [" ", "\t"], "") == "" and in_indent?(buf.text, from) do
+      operate(buf, id, v, :delete, target, Map.merge(r, %{kind: :line, l1: fl, l2: tl}), count)
+    else
+      delete_chars(buf, id, r)
+    end
+  end
+
+  defp operate(buf, id, _v, :delete, _target, %{kind: :char} = r, _count),
+    do: delete_chars(buf, id, r)
+
+  defp operate(buf, id, v, :delete, _target, %{kind: :line, l1: l1, l2: l2} = r, _count) do
+    register = line_register(buf.text, l1, l2)
+    # every line going leaves no lines; but one empty line was no line to take
+    all? = l1 == 0 and l2 == Text.last_line(buf.text) and Text.lines(buf.text) != [""]
+    buf = buf |> touch(id) |> edit(id, delete_lines(buf.text, l1, l2)) |> end_visual(id)
+    buf = %{buf | no_lines: all?}
+    l = min(l1, Text.last_line(buf.text))
+
+    # the cursor keeps its column (see `rest_on/5`), but not after a motion
+    # that was pulled back from the start of the next line
+    buf =
+      if r.adjusted,
+        do: set_cursor(buf, id, {l, Motion.first_nonblank(buf.text, l)}),
+        else: rest_on(buf, id, v, l, false)
+
     {buf, receipt(register: register)}
   end
 
-  defp operate(buf, id, _v, :delete, _target, {:line, l1, l2}, _count) do
-    register = line_register(buf.text, l1, l2)
-    buf = buf |> edit(id, delete_lines(buf.text, l1, l2)) |> end_visual(id)
-    l = min(l1, Text.last_line(buf.text))
-    {set_cursor(buf, id, {l, Motion.first_nonblank(buf.text, l)}), receipt(register: register)}
-  end
-
-  defp operate(buf, id, _v, :yank, _target, {:char, from, to}, _count) do
+  defp operate(buf, id, _v, :yank, _target, %{kind: :char, from: from, to: to} = r, _count) do
     register = %{text: Text.range(buf.text, from, to), linewise: false}
-    {buf |> end_visual(id) |> set_cursor(id, from), receipt(register: register)}
+    {buf |> end_visual(id) |> set_cursor(id, r.start), receipt(register: register)}
   end
 
-  defp operate(buf, id, v, :yank, target, {:line, l1, l2}, _count) do
+  defp operate(buf, id, _v, :yank, _target, %{kind: :line, l1: l1, l2: l2} = r, _count) do
     register = line_register(buf.text, l1, l2)
-    {_, c} = v.cursor
-    buf = end_visual(buf, id)
-    buf = if target == :line, do: buf, else: set_cursor(buf, id, {l1, c})
     count = l2 - l1 + 1
     message = if count > 2, do: "#{count} lines yanked"
-    {buf, receipt(register: register, message: message)}
+
+    {buf |> end_visual(id) |> set_cursor(id, r.start),
+     receipt(register: register, message: message)}
   end
 
-  defp operate(buf, id, _v, :change, _target, {:char, from, to}, _count) do
-    register = %{text: Text.range(buf.text, from, to), linewise: false}
-    buf = begin_session(buf, id)
+  defp operate(buf, id, _v, :change, _target, %{kind: :char, from: from, to: to} = r, _count) do
+    # a motion that went nowhere is still a change begun, but no register is
+    # touched; one that took in the end of an empty line leaves it empty
+    register = if not r.empty, do: %{text: Text.range(buf.text, from, to), linewise: false}
+    buf = buf |> touch(id) |> begin_session(id)
     buf = if from == to, do: buf, else: edit(buf, id, Edit.delete(from, to))
     {buf |> end_visual(id) |> set_cursor(id, from), receipt(register: register)}
   end
 
-  defp operate(buf, id, _v, :change, _target, {:line, l1, l2}, _count) do
+  defp operate(buf, id, _v, :change, _target, %{kind: :line, l1: l1, l2: l2}, _count) do
     register = line_register(buf.text, l1, l2)
     indent = if buf.opts.auto_indent, do: indent_of(buf, l1), else: ""
-    buf = begin_session(buf, id)
+    buf = buf |> touch(id) |> begin_session(id)
     buf = edit(buf, id, Edit.new({l1, 0}, {l2, Text.line_len(buf.text, l2)}, indent))
+    # the indent that was kept goes again if nothing is typed after it
+    buf = %{buf | ai: buf.opts.auto_indent}
 
     {buf |> end_visual(id) |> set_cursor(id, {l1, String.length(indent)}),
      receipt(register: register)}
   end
 
-  defp operate(buf, id, _v, op, target, span, count) when op in [:indent, :outdent] do
-    {l1, l2} = span_lines(span)
+  defp operate(buf, id, v, op, _target, r, count) when op in [:indent, :outdent] do
+    buf = touch(buf, id)
+    {l1, l2} = region_lines(r)
     sw = buf.opts.shift_width
     # In visual mode the count is how far to shift; `3>>` shifts three lines once.
-    steps = if target == :selection, do: count || 1, else: 1
+    steps = if r.visual, do: count || 1, else: 1
     by = if op == :indent, do: sw * steps, else: -sw * steps
 
     lines =
@@ -886,10 +1253,27 @@ defmodule VimScenic.Core.Buffer do
       end)
 
     buf = replace_block(buf, id, l1, l2, lines) |> end_visual(id)
-    {set_cursor(buf, id, {l1, Motion.first_nonblank(buf.text, l1)}), receipt()}
+
+    cond do
+      buf.opts.startofline ->
+        {set_cursor(buf, id, {l1, Motion.first_nonblank(buf.text, l1)}), receipt()}
+
+      # over whole lines the cursor goes to the column it was aiming for
+      r.kind == :line and not r.adjusted ->
+        {set_cursor(buf, id, {l1, want_col(buf, v, l1)}), receipt()}
+
+      # otherwise it goes to the column it aimed for (the one the motion
+      # named, if it named one), and aims from there afterwards
+      true ->
+        want = Map.get(r, :want) || v.want
+        col = Motion.want_col(buf.text, l1, want, false, buf.opts.tab_width)
+        {set_cursor(buf, id, {l1, col}), receipt()}
+    end
   end
 
-  defp operate(buf, id, _v, op, _target, span, _count) when op in [:upper, :lower, :swap_case] do
+  defp operate(buf, id, _v, op, _target, r, _count) when op in [:upper, :lower, :swap_case] do
+    buf = touch(buf, id)
+
     fun =
       case op do
         :upper -> &String.upcase/1
@@ -897,25 +1281,49 @@ defmodule VimScenic.Core.Buffer do
         :swap_case -> &swap_case/1
       end
 
-    case span do
-      {:char, from, to} ->
-        text = fun.(Text.range(buf.text, from, to))
+    buf =
+      case r do
+        # A motion that went nowhere. Vim steps back one character for the
+        # end of the span, which from column 0 lands on the line before:
+        # the whole line is then taken, or on the first line one character.
+        %{kind: :char, empty: true, start: {l, c}} ->
+          len = Text.line_len(buf.text, l)
+          to = if l == 0, do: {l, min(1, len)}, else: {l, len}
 
-        {buf |> edit(id, Edit.new(from, to, text)) |> end_visual(id) |> set_cursor(id, from),
-         receipt()}
+          if c > 0 or len == 0,
+            do: buf,
+            else: edit(buf, id, Edit.new({l, 0}, to, fun.(Text.range(buf.text, {l, 0}, to))))
 
-      {:line, l1, l2} ->
-        lines = buf.text |> Text.slice(l1, l2 - l1 + 1) |> Enum.map(fun)
-        buf = replace_block(buf, id, l1, l2, lines) |> end_visual(id)
-        {set_cursor(buf, id, {l1, Motion.first_nonblank(buf.text, l1)}), receipt()}
-    end
+        %{kind: :char, from: from, to: to} ->
+          edit(buf, id, Edit.new(from, to, fun.(Text.range(buf.text, from, to))))
+
+        %{kind: :line, l1: l1, l2: l2} ->
+          lines = buf.text |> Text.slice(l1, l2 - l1 + 1) |> Enum.map(fun)
+          replace_block(buf, id, l1, l2, lines)
+      end
+
+    {buf |> end_visual(id) |> set_cursor(id, r.start), receipt()}
   end
 
-  defp operate(_buf, _id, _v, op, _target, _span, _count), do: fail("unknown operator #{op}")
+  defp operate(_buf, _id, _v, op, _target, _region, _count), do: fail("unknown operator #{op}")
 
-  defp span_lines({:line, l1, l2}), do: {l1, l2}
+  # Nothing to take is not a failure, and no register is touched: a motion
+  # that went nowhere, or a delete on an empty line.
+  defp delete_chars(buf, id, %{from: from, to: to} = r) when from == to do
+    # a motion that went nowhere is still an undo step; `x` on an empty line is not
+    buf = if r.empty, do: touch(buf, id), else: buf
+    {buf |> end_visual(id) |> set_cursor(id, from), receipt()}
+  end
 
-  defp span_lines({:char, {l1, _}, {l2, c2}}),
+  defp delete_chars(buf, id, %{from: from, to: to}) do
+    register = %{text: Text.range(buf.text, from, to), linewise: false}
+    buf = buf |> edit(id, Edit.delete(from, to)) |> end_visual(id) |> set_cursor(id, from)
+    {buf, receipt(register: register)}
+  end
+
+  defp region_lines(%{kind: :line, l1: l1, l2: l2}), do: {l1, l2}
+
+  defp region_lines(%{kind: :char, from: {l1, _}, to: {l2, c2}}),
     do: {l1, if(c2 == 0 and l2 > l1, do: l2 - 1, else: l2)}
 
   defp replace_block(buf, id, l1, l2, lines) do
@@ -944,14 +1352,7 @@ defmodule VimScenic.Core.Buffer do
         _, col -> col + 1
       end)
 
-    width = max(width + by, 0)
-
-    indent =
-      if opts.expand_tab,
-        do: String.duplicate(" ", width),
-        else: String.duplicate("\t", div(width, tab)) <> String.duplicate(" ", rem(width, tab))
-
-    indent <> rest
+    indent_string(max(width + by, 0), opts) <> rest
   end
 
   defp swap_case(text) do
@@ -979,19 +1380,41 @@ defmodule VimScenic.Core.Buffer do
 
   # ── paste ───────────────────────────────────────────────────────────────
 
-  defp paste(_buf, _id, _v, _where, nil, _count), do: fail("Nothing in register")
+  # Nothing to put. In Visual mode the selection is still taken away, and
+  # either way it is an undo step, as it is in Vim.
+  defp paste(buf, id, %{visual: %{}} = v, where, nil, _count) do
+    {:ok, region} = region(buf, v, :delete, :selection, nil)
+    # the selection is deleted as from the first column
+    {buf, %{register: replaced}} =
+      operate(buf, id, %{v | want: 0}, :delete, :selection, region, nil)
 
-  defp paste(buf, id, %{visual: %{}} = v, _where, register, count) do
-    {:ok, span} = target_span(buf, v, :delete, :selection, nil)
+    {buf, receipt(register: if(where == :after, do: replaced), error: "Nothing in register")}
+  end
+
+  defp paste(buf, id, _v, _where, nil, _count),
+    do: {touch(buf, id), receipt(error: "Nothing in register")}
+
+  defp paste(buf, id, %{visual: %{}} = v, where, register, count) do
+    {:ok, region} = region(buf, v, :delete, :selection, nil)
     last_before = Text.last_line(buf.text)
-    {buf, %{register: replaced}} = operate(buf, id, v, :delete, :selection, span, nil)
+
+    {buf, %{register: replaced}} =
+      operate(buf, id, %{v | want: 0}, :delete, :selection, region, nil)
+
     v = buf.views[id]
+
+    span =
+      case region do
+        %{kind: :line, l1: l1, l2: l2} -> {:line, l1, l2}
+        %{kind: :char, from: from, to: to} -> {:char, from, to}
+      end
 
     {buf, _} =
       case {span, register.linewise} do
-        {{:line, 0, ^last_before}, _} ->
+        {{:line, 0, ^last_before}, _} when buf.no_lines ->
           # every line was selected: the text is all there is now. What is
           # left of the buffer is its one empty line, which the text fills.
+          # (A text that was one empty line had no line to lose, and keeps it.)
           body = register.text |> List.duplicate(count || 1) |> Enum.join("\n")
           buf = edit(buf, id, Edit.insert({0, 0}, body))
           {set_cursor(buf, id, {0, Motion.first_nonblank(buf.text, 0)}), nil}
@@ -1007,14 +1430,19 @@ defmodule VimScenic.Core.Buffer do
           end
 
         {{:char, from, _}, true} ->
-          buf = edit(buf, id, Edit.insert(from, "\n" <> register.text <> "\n"))
-          {set_cursor(buf, id, {elem(from, 0) + 1, 0}), nil}
+          # where there were no lines, the empty line a text always has is
+          # not kept after them
+          tail = if buf.no_lines, do: "", else: "\n"
+          buf = edit(buf, id, Edit.insert(from, "\n" <> register.text <> tail))
+          line = elem(from, 0) + 1
+          {set_cursor(buf, id, {line, Motion.first_nonblank(buf.text, line)}), nil}
 
         {{:char, from, _}, false} ->
           paste(buf, id, %{v | cursor: from}, :before, register, count)
       end
 
-    {buf, receipt(register: replaced)}
+    # `p` leaves the text it replaced in the register; `P` does not
+    {buf, receipt(register: if(where == :after, do: replaced))}
   end
 
   defp paste(buf, id, v, where, %{text: text, linewise: true}, count) do
@@ -1031,6 +1459,9 @@ defmodule VimScenic.Core.Buffer do
     {set_cursor(buf, id, {line, Motion.first_nonblank(buf.text, line)}), receipt()}
   end
 
+  # Putting no text is an undo step and nothing else: the cursor stays.
+  defp paste(buf, id, _v, _where, %{text: ""}, _count), do: {touch(buf, id), receipt()}
+
   defp paste(buf, id, v, where, %{text: text}, count) do
     body = String.duplicate(text, count || 1)
     {l, c} = v.cursor
@@ -1044,25 +1475,25 @@ defmodule VimScenic.Core.Buffer do
 
   # ── join ────────────────────────────────────────────────────────────────
 
-  defp join_next(buf, id, l) do
-    cur = Text.line!(buf.text, l)
-    next = Text.line!(buf.text, l + 1)
+  # Lines joined into one, and the column where the last of them begins.
+  # Each line after the first loses its leading white space and is given one
+  # space in front, unless it is empty or starts with `)`, or what was put
+  # before it ended in a space or a tab. (Vim's do_join.)
+  defp join_lines([first | rest]) do
+    {text, _last, col} =
+      Enum.reduce(rest, {first, String.last(first), 0}, fn line, {text, last, _col} ->
+        line = String.replace(line, ~r/^[ \t]+/, "")
 
-    trimmed =
-      String.trim_leading(next, " ") |> String.trim_leading("\t") |> String.trim_leading(" ")
+        space =
+          if line != "" and not String.starts_with?(line, ")") and text != "" and
+               last not in [" ", "\t"],
+             do: " ",
+             else: ""
 
-    cur_len = String.length(cur)
+        {text <> space <> line, String.last(line), String.length(text)}
+      end)
 
-    sep =
-      cond do
-        cur == "" or trimmed == "" -> ""
-        String.ends_with?(cur, [" ", "\t"]) -> ""
-        String.starts_with?(trimmed, ")") -> ""
-        true -> " "
-      end
-
-    skip = String.length(next) - String.length(trimmed)
-    {edit(buf, id, Edit.new({l, cur_len}, {l + 1, skip}, sep)), cur_len}
+    {text, col}
   end
 
   # ── ranges for ex commands ──────────────────────────────────────────────
@@ -1112,13 +1543,14 @@ defmodule VimScenic.Core.Buffer do
       buf
     else
       v = buf.views[id]
-      group = buf.group || %{session: false, view: id, before: v.cursor, edits: []}
+      group = buf.group || %{session: false, view: id, before: before_change(v), edits: []}
       except = if opts[:map_self], do: nil, else: id
 
       %{
         buf
         | text: text,
           revision: buf.revision + 1,
+          no_lines: false,
           group: %{group | edits: [{e, inverse} | group.edits]},
           views: map_views(buf.views, text, e, except, opts[:affinity] || :right)
       }
@@ -1133,6 +1565,7 @@ defmodule VimScenic.Core.Buffer do
       buf
       | text: text,
         revision: buf.revision + 1,
+        no_lines: false,
         views: map_views(buf.views, text, e, nil, :right)
     }
   end
@@ -1167,10 +1600,25 @@ defmodule VimScenic.Core.Buffer do
     end)
   end
 
+  # A command that sets out to change text is an undo step even when the
+  # text comes out the same (`>>` on a line with no indent to lose, `~` on a
+  # digit), as it is in Vim: `u` then takes back that step and nothing else.
+  defp touch(buf, id) do
+    if buf.read_only, do: fail("Buffer is read-only")
+    v = buf.views[id]
+    group = buf.group || %{session: false, view: id, before: before_change(v), edits: []}
+    %{buf | group: Map.put(group, :touched, true)}
+  end
+
+  # Where undo puts the cursor back: where it was before the command, which
+  # for a change made to a selection is where the selection was started.
+  defp before_change(%{visual: %{origin: origin}}), do: origin
+  defp before_change(%{cursor: cursor}), do: cursor
+
   defp begin_session(buf, id) do
     if buf.read_only, do: fail("Buffer is read-only")
     v = buf.views[id]
-    group = buf.group || %{session: true, view: id, before: v.cursor, edits: []}
+    group = buf.group || %{session: true, view: id, before: before_change(v), edits: []}
     put_view(%{buf | group: %{group | session: true}}, id, %{v | insert: true})
   end
 
@@ -1188,7 +1636,10 @@ defmodule VimScenic.Core.Buffer do
   defp close_session(buf), do: buf
 
   defp close_group(%{group: nil} = buf), do: buf
-  defp close_group(%{group: %{edits: []}} = buf), do: %{buf | group: nil}
+
+  # Nothing was changed, and nothing set out to change anything.
+  defp close_group(%{group: %{edits: []} = group} = buf) when not is_map_key(group, :touched),
+    do: %{buf | group: nil}
 
   defp close_group(%{group: group} = buf) do
     cursor_after =
@@ -1215,14 +1666,104 @@ defmodule VimScenic.Core.Buffer do
 
   defp indent_of(buf, l), do: Motion.leading_ws(Text.line!(buf.text, l))
 
+  # A key typed in Insert mode that had nothing to do (Backspace at the very
+  # start). The receipt says so, and the interpreter leaves it out of what
+  # `.` types again. It is not a failure: the keys after it still count.
+  defp nothing_typed(buf), do: {buf, receipt(untyped: true)}
+
+  # The indent a new line is given under 'autoindent': as wide as the white
+  # space `line` starts with, made of tabs and spaces as 'expandtab' and
+  # 'tabstop' say (not a copy of that white space).
+  defp auto_indent(%{opts: %{auto_indent: false}}, _line), do: ""
+
+  defp auto_indent(buf, line) do
+    tab = max(buf.opts.tab_width, 1)
+    width = Cells.span(Motion.leading_ws(line) <> "x", String.length(Motion.leading_ws(line)), tab)
+    indent_string(elem(width, 0), buf.opts)
+  end
+
+  # `white` with characters taken off its end until it is no wider than `width`.
+  defp drop_to_width(white, width, tab) do
+    {now, _} = Cells.span(white <> "x", String.length(white), tab)
+
+    if now > width and white != "",
+      do: drop_to_width(String.slice(white, 0..-2//1), width, tab),
+      else: white
+  end
+
+  defp indent_string(width, opts) do
+    tab = max(opts.tab_width, 1)
+
+    if opts.expand_tab,
+      do: String.duplicate(" ", width),
+      else: String.duplicate("\t", div(width, tab)) <> String.duplicate(" ", rem(width, tab))
+  end
+
+  # Take away the white space at the end of the line the cursor is on, when
+  # it is an automatic indent with nothing typed after it and the cursor is
+  # at the end of it.
+  defp drop_auto_indent(%{ai: false} = buf, _id, _cursor), do: buf
+
+  defp drop_auto_indent(buf, id, {l, c}) do
+    line = Text.line!(buf.text, l)
+    kept = String.replace(line, ~r/[ \t]+$/, "")
+
+    if c >= String.length(line) and kept != line do
+      edit(buf, id, Edit.delete({l, String.length(kept)}, {l, String.length(line)}), map_self: true)
+    else
+      buf
+    end
+  end
+
+  # How a search pattern takes case: 'ignorecase' and 'smartcase'.
+  defp search_case(%{opts: %{ignorecase: false}}), do: :sensitive
+  defp search_case(%{opts: %{smartcase: true}}), do: :smart
+  defp search_case(_buf), do: :insensitive
+
+  defp motion_ctx(buf, v) do
+    %{
+      want: v.want,
+      top: v.top,
+      rows: v.rows,
+      tab: buf.opts.tab_width,
+      so: buf.opts.scrolloff,
+      sol: buf.opts.startofline,
+      visual: v.visual != nil,
+      past_end: v.insert or v.visual != nil
+    }
+  end
+
+  # The column on line `l` that the view's wanted screen column lands on.
+  defp want_col(buf, v, l), do: Motion.want_col(buf.text, l, v.want, false, buf.opts.tab_width)
+
+  # Put the cursor on a line a linewise command leaves it on. Under
+  # 'startofline' that is the line's first non-blank; without it the cursor
+  # goes to the column it was aiming for before the command (`v` is the view
+  # as the command found it). A line number goes on aiming for that column
+  # (`keep_want?`); after a delete the cursor aims from where it landed.
+  defp rest_on(buf, id, v, l, keep_want?) do
+    cond do
+      buf.opts.startofline -> set_cursor(buf, id, {l, Motion.first_nonblank(buf.text, l)})
+      keep_want? -> set_cursor(buf, id, {l, want_col(buf, v, l)}, v.want)
+      true -> set_cursor(buf, id, {l, want_col(buf, v, l)})
+    end
+  end
+
   # ── views ───────────────────────────────────────────────────────────────
 
   defp put_view(buf, id, view), do: %{buf | views: Map.put(buf.views, id, view)}
 
+  # `want` is the screen column the cursor aims for when it next moves up or
+  # down (or `:eol`). Left out, it is where the cursor now is. In Insert and
+  # Visual mode the cursor may rest after the last character of a line.
   defp set_cursor(buf, id, pos, want \\ nil) do
     v = buf.views[id]
-    {l, c} = Text.clamp(buf.text, pos, v.insert)
-    put_view(buf, id, %{v | cursor: {l, c}, want: want || c})
+    {l, c} = Text.clamp(buf.text, pos, v.insert or v.visual != nil)
+    # On a tab the cursor is drawn at the tab's last cell, except in Insert
+    # mode and at the near end of a selection, where it is at its first.
+    start? = v.insert or (v.visual != nil and {l, c} <= v.visual.anchor)
+    want = want || Cells.want(Text.line!(buf.text, l), c, buf.opts.tab_width, start?)
+    put_view(buf, id, %{v | cursor: {l, c}, want: want})
   end
 
   defp end_visual(buf, id) do
@@ -1230,7 +1771,9 @@ defmodule VimScenic.Core.Buffer do
       %{visual: %{type: type, anchor: anchor}} = v ->
         {from, to} = sort(anchor, v.cursor)
         marks = v.marks |> Map.put("<", from) |> Map.put(">", to) |> Map.put(:type, type)
-        put_view(buf, id, %{v | visual: nil, marks: marks})
+        # out of Visual mode the cursor rests on a character again
+        cursor = Text.clamp(buf.text, v.cursor, v.insert)
+        put_view(buf, id, %{v | visual: nil, marks: marks, cursor: cursor})
 
       _ ->
         buf
@@ -1309,7 +1852,7 @@ defmodule VimScenic.Core.Buffer do
       if target == l do
         v
       else
-        %{v | cursor: {target, Motion.want_col(buf.text, target, v.want)}}
+        %{v | cursor: {target, want_col(buf, v, target)}}
       end
 
     put_view(buf, id, v)

@@ -31,12 +31,14 @@ defmodule VimScenic.MixProject do
   end
 
   def cli do
-    [preferred_envs: [spex: :test, precommit: :test]]
+    [preferred_envs: [spex: :test, precommit: :test, "test.oracle": :test]]
   end
 
   defp aliases do
     [
-      precommit: [&strict_compile/1, "format --check-formatted", "test"]
+      precommit: [&strict_compile/1, "format --check-formatted", "test"],
+      # only the tests that compare VimScenic with the real Neovim
+      "test.oracle": ["test --only oracle"]
     ]
   end
 

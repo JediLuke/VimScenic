@@ -1,0 +1,40 @@
+defmodule VimScenic.Oracle.GeneratedTest do
+  @moduledoc """
+  Generated cases: random small texts and key sequences from the grammar
+  VimScenic has, run in both editors (see `VimScenic.Oracle.Generator`).
+
+  Each kind runs `ORACLE_RUNS` cases (200 unless set). A case that differs
+  is shrunk, saved under `test/oracle/regressions/` with Neovim's answer,
+  and reported; from then on `regressions_test.exs` runs it without Neovim.
+
+      ORACLE_RUNS=10000 mix test.oracle
+  """
+  use VimScenic.OracleCase, async: false
+
+  alias VimScenic.Oracle.Generated
+  alias VimScenic.Parity
+
+  for kind <- [:motions, :operators, :inserts, :visual, :mixed] do
+    @tag timeout: :infinity
+    test "generated #{kind} end in the same state in both editors" do
+      case Generated.check(unquote(kind)) do
+        :ok ->
+          :ok
+
+        {:differ, failures} ->
+          report =
+            for {fixture, keys, fields} <- failures do
+              saved =
+                case fields do
+                  [{tag, _, _}] when tag in [:raised, :hung] -> "(not saved: #{tag})"
+                  _ -> "saved to " <> Path.relative_to_cwd(Generated.save(fixture, keys))
+                end
+
+              Parity.report(fixture, keys, fields) <> "  " <> saved <> "\n"
+            end
+
+          flunk(Enum.join(report, "\n"))
+      end
+    end
+  end
+end

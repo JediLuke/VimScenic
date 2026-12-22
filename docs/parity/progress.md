@@ -9,22 +9,22 @@ Counts of Neovim v0.13.0 entries by table.
 | Table | Entries | Done | Partial | To do | Adapted | Excluded |
 |---|---|---|---|---|---|---|
 | Insert mode | 98 | 20 | 2 | 75 | 0 | 1 |
-| Normal mode | 199 | 103 | 14 | 81 | 1 | 0 |
+| Normal mode | 199 | 108 | 10 | 80 | 1 | 0 |
 | Text objects | 38 | 32 | 0 | 6 | 0 | 0 |
 | Window commands (CTRL-W) | 75 | 24 | 0 | 51 | 0 | 0 |
 | Square bracket commands | 48 | 0 | 2 | 46 | 0 | 0 |
-| Commands starting with g | 66 | 7 | 1 | 58 | 0 | 0 |
+| Commands starting with g | 66 | 8 | 0 | 58 | 0 | 0 |
 | Commands starting with z | 52 | 3 | 3 | 46 | 0 | 0 |
 | Operator-pending mode | 3 | 0 | 0 | 3 | 0 | 0 |
-| Visual mode | 85 | 24 | 33 | 28 | 0 | 0 |
+| Visual mode | 85 | 57 | 0 | 28 | 0 | 0 |
 | Command-line editing | 53 | 15 | 9 | 29 | 0 | 0 |
 | Ex commands | 564 | 28 | 18 | 447 | 15 | 56 |
-| Options | 364 | 0 | 6 | 341 | 0 | 17 |
+| Options | 364 | 3 | 6 | 338 | 0 | 17 |
 | Events | 136 | 0 | 0 | 130 | 5 | 1 |
 | API functions | 171 | 0 | 0 | 137 | 9 | 25 |
 | Vimscript functions | 446 | 0 | 0 | 269 | 150 | 27 |
 | Lua API functions | 459 | 0 | 0 | 322 | 137 | 0 |
-| **All** | **2857** | **256** | **88** | **2069** | **317** | **127** |
+| **All** | **2857** | **298** | **50** | **2065** | **317** | **127** |
 
 Entries each step closes. A step also has work no table row names; its checklist is in the phase file.
 
@@ -42,14 +42,14 @@ Entries each step closes. A step also has work no table row names; its checklist
 | [1.4](phase-1-grammar.md#14-macros) Macros | 9 | 0 | 0 | 9 |
 | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) Visual block, Select mode, the rest of Visual | 30 | 8 | 0 | 22 |
 | [1.6](phase-1-grammar.md#16-replace-modes) Replace modes | 3 | 0 | 0 | 3 |
-| [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) Remaining motions and scrolling | 121 | 54 | 12 | 55 |
-| [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) Remaining operators and Normal commands | 82 | 42 | 2 | 38 |
-| [1.9](phase-1-grammar.md#19-text-objects) Text objects | 76 | 32 | 32 | 12 |
+| [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) Remaining motions and scrolling | 121 | 61 | 7 | 53 |
+| [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) Remaining operators and Normal commands | 82 | 43 | 1 | 38 |
+| [1.9](phase-1-grammar.md#19-text-objects) Text objects | 76 | 64 | 0 | 12 |
 | [1.10](phase-1-grammar.md#110-insert-mode) Insert mode | 85 | 23 | 2 | 60 |
 | [1.11](phase-1-grammar.md#111-formatting-text) Formatting text | 14 | 0 | 0 | 14 |
 | [1.12](phase-1-grammar.md#112-indenting) Indenting | 33 | 6 | 4 | 23 |
 | [1.13](phase-1-grammar.md#113-undo-tree) Undo tree | 13 | 2 | 0 | 11 |
-| [1.14](phase-1-grammar.md#114-search-and-substitute) Search and substitute | 29 | 7 | 3 | 19 |
+| [1.14](phase-1-grammar.md#114-search-and-substitute) Search and substitute | 29 | 9 | 3 | 17 |
 | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) Repeat, counts, forced motions | 14 | 9 | 1 | 4 |
 | [1.16](phase-1-grammar.md#116-multiple-cursors) Multiple cursors | 4 | 0 | 0 | 4 |
 | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) Ex parser: ranges, modifiers, bars | 25 | 5 | 0 | 20 |

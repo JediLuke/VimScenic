@@ -1,0 +1,291 @@
+defmodule VimScenic.Oracle do
+  @moduledoc """
+  The real Neovim, asked what the right answer is.
+
+      Oracle.run("|one two", "dw")
+      #=> %{lines: ["two"], cursor: {0, 0}, mode: "n", top: 0,
+      #     registers: %{"\\"" => {["one "], :char}}}
+
+  Every call starts its own `nvim --headless --clean -u NONE --noplugin -n
+  --embed`, loads the text, types the keys and reads the state back over
+  msgpack-RPC. A fresh Neovim for each case costs a few milliseconds and
+  means nothing leaks from one case into the next: not the last change `.`
+  repeats, not the last search, not a register.
+
+  `--noplugin` keeps the plugins Neovim ships with out of it (matchit, which
+  takes over `%`; matchparen; the directory browser), so what answers is
+  the editor itself. Its built-in default mappings stay: `Y` is `y$`. The
+  bundled plugins are step 7.9 of the plan, each with its own checks.
+
+  `VimScenic.Parity.run/3` answers the same question from VimScenic's own
+  core, in the same shape, so a test is one comparison.
+
+  ## The fixture
+
+  A text with `|` in front of the character the cursor is on (as the grammar
+  tests write it), or `{lines, {line, col}}` with both counted from 0 when
+  the text may itself contain a `|`.
+
+  ## Options
+
+    * `:rows`, `:cols` — the size of the window (20 by 80)
+    * `:set` — options by their Vim names, set in both editors. Neovim's own
+      defaults otherwise: see `defaults/0`
+    * `:nvim_set` — options given to Neovim only, for behaviour VimScenic
+      has no option for yet
+    * `:registers` — names of the registers to read back (the unnamed one
+      and `a` to `z`)
+
+  The version of Neovim that counts is the one named in
+  `docs/parity/NVIM_VERSION`. `status/0` says whether it is on `PATH`.
+  """
+
+  alias VimScenic.Core.Keys
+  alias VimScenic.Oracle.Msgpack
+  alias VimScenic.Sim
+
+  @version_file Path.expand("../../docs/parity/NVIM_VERSION", __DIR__)
+  @external_resource @version_file
+  @version @version_file |> File.read!() |> String.trim()
+
+  @timeout 5_000
+
+  # Neovim's defaults for the options VimScenic's core knows today. Both
+  # editors are given these, so a case never depends on whose default it is.
+  @defaults [
+    tabstop: 8,
+    shiftwidth: 8,
+    expandtab: false,
+    autoindent: true,
+    scrolloff: 0,
+    startofline: false,
+    ignorecase: false,
+    smartcase: false
+  ]
+
+  @registers ["\""] ++ Enum.map(?a..?z, &<<&1>>)
+
+  @setup """
+  local lines, cur, o = ...
+  -- a key that might start a mapping waits for the next key, not for a clock
+  vim.o.timeout = false
+  vim.o.ttimeout = false
+  vim.o.more = false
+  -- with 'showmode', an error message in Visual mode is held on screen for four
+  -- seconds before the mode message may cover it; nothing else depends on it
+  vim.o.showmode = false
+  -- VimScenic does not wrap long lines yet (step 4.1), so Neovim is not to either:
+  -- `gj` is then `j`, as it is in VimScenic
+  vim.o.wrap = false
+  for name, value in pairs(o.set) do vim.o[name] = value end
+  -- the text is put in with undo switched off, so it is not a change `u` can take back
+  local levels = vim.o.undolevels
+  vim.bo.undolevels = -1
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+  vim.bo.undolevels = levels
+  vim.bo.modified = false
+  vim.fn.setcursorcharpos(cur[1], cur[2])
+  return vim.fn.winheight(0)
+  """
+
+  @snapshot """
+  local names = ...
+  local regs = {}
+  for _, name in ipairs(names) do
+    local info = vim.fn.getreginfo(name)
+    if info.regcontents then regs[name] = { info.regcontents, info.regtype } end
+  end
+  local pos = vim.fn.getcursorcharpos()
+  return {
+    lines = vim.api.nvim_buf_get_lines(0, 0, -1, false),
+    cursor = { pos[2] - 1, pos[3] - 1 },
+    mode = vim.api.nvim_get_mode().mode,
+    top = vim.fn.line('w0') - 1,
+    regs = regs,
+    errmsg = vim.v.errmsg,
+  }
+  """
+
+  @doc "The Neovim version the plan is written against."
+  def version, do: @version
+
+  @doc "The option values both editors are given unless a case says otherwise."
+  def defaults, do: @defaults
+
+  @doc "`:ok` when the pinned Neovim is on `PATH`, or `{:skip, why}`."
+  @spec status() :: :ok | {:skip, String.t()}
+  def status do
+    case :persistent_term.get({__MODULE__, :status}, nil) do
+      nil ->
+        status = find()
+        :persistent_term.put({__MODULE__, :status}, status)
+        status
+
+      status ->
+        status
+    end
+  end
+
+  defp find do
+    with path when is_binary(path) <- System.find_executable("nvim"),
+         {out, 0} <- System.cmd(path, ["--version"], stderr_to_stdout: true),
+         [first | _] = String.split(out, "\n"),
+         true <- first == "NVIM " <> @version || {:wrong, first} do
+      :persistent_term.put({__MODULE__, :path}, path)
+      :ok
+    else
+      nil -> {:skip, "no nvim on PATH (the oracle needs Neovim #{@version})"}
+      {:wrong, first} -> {:skip, "the oracle needs Neovim #{@version}; PATH has #{first}"}
+      _ -> {:skip, "nvim on PATH could not be run"}
+    end
+  end
+
+  @doc "Load the fixture into a fresh Neovim, type `keys`, and read the state back."
+  @spec run(String.t() | {[String.t()], {non_neg_integer, non_neg_integer}}, String.t(), keyword) ::
+          map
+  def run(fixture, keys, opts \\ []) do
+    {lines, {l, c}} = fixture(fixture)
+    set = @defaults |> Keyword.merge(opts[:set] || []) |> Keyword.merge(opts[:nvim_set] || [])
+    rows = opts[:rows] || 20
+
+    session(fn nvim ->
+      cols = opts[:cols] || 80
+      # A screen is attached, as one always is when Neovim is used: it then
+      # redraws after every key, and some of what it remembers (the column
+      # the cursor aims for when it stands on a tab) is settled by redrawing.
+      request(nvim, "nvim_ui_attach", [cols, rows + 2, %{"ext_linegrid" => true}])
+      setup = %{set: Map.new(set)}
+      ^rows = request(nvim, "nvim_exec_lua", [@setup, [lines, [l + 1, c + 1], setup]])
+
+      # One key at a time, each taken before the next is sent, as keys come
+      # from a keyboard. Sent all at once they are typeahead, and Neovim
+      # treats typeahead differently in places: a failed `f` throws away a
+      # mapped key that was already waiting behind it.
+      for key <- Keys.parse(keys) do
+        typed = input_key(key)
+        written = request(nvim, "nvim_input", [typed])
+        if written != byte_size(typed), do: raise("Neovim took #{written} bytes of #{typed}")
+        settle(nvim, 20)
+      end
+
+      nvim
+      |> request("nvim_exec_lua", [@snapshot, [opts[:registers] || @registers]])
+      |> snapshot()
+    end)
+  end
+
+  @doc false
+  def fixture({lines, cursor}) when is_list(lines), do: {lines, cursor}
+
+  def fixture(marked) when is_binary(marked) do
+    {text, cursor} = Sim.unmark(marked)
+    {String.split(text, "\n"), cursor}
+  end
+
+  # `nvim_input` reads Vim's key notation, in which a `<` that is typed is `<lt>`.
+  defp input_key("<"), do: "<lt>"
+  defp input_key(key), do: key
+
+  # `nvim_get_mode` answers once the key typed has been taken: Neovim is then
+  # idle, or (`blocking`) waiting for the rest of a command. A prompt that
+  # wants Enter before anything else can happen is given it.
+  defp settle(_nvim, 0), do: raise("Neovim is still at a prompt")
+
+  defp settle(nvim, tries) do
+    case request(nvim, "nvim_get_mode", []) do
+      %{"blocking" => true, "mode" => "r" <> _} ->
+        request(nvim, "nvim_input", ["<CR>"])
+        settle(nvim, tries - 1)
+
+      %{} ->
+        :ok
+    end
+  end
+
+  defp snapshot(%{} = raw) do
+    {l, c} = List.to_tuple(raw["cursor"])
+
+    %{
+      lines: raw["lines"],
+      cursor: {l, c},
+      mode: raw["mode"],
+      top: raw["top"],
+      registers: registers(raw["regs"]),
+      error: raw["errmsg"]
+    }
+  end
+
+  # An empty Lua table arrives as an empty list.
+  defp registers([]), do: %{}
+
+  defp registers(%{} = regs) do
+    Map.new(regs, fn {name, [lines, type]} -> {name, {lines, register_type(type)}} end)
+  end
+
+  defp register_type("v"), do: :char
+  defp register_type("V"), do: :line
+  defp register_type(<<0x16, width::binary>>), do: {:block, String.to_integer(width)}
+
+  # ── one Neovim ──────────────────────────────────────────────────────────
+
+  defp session(fun) do
+    :ok = status()
+    path = :persistent_term.get({__MODULE__, :path})
+    args = ["--headless", "--clean", "-u", "NONE", "--noplugin", "-n", "--embed"]
+    port = Port.open({:spawn_executable, path}, [:binary, :stream, :exit_status, args: args])
+    {:os_pid, os_pid} = Port.info(port, :os_pid)
+    Process.put({__MODULE__, :buffer}, "")
+
+    try do
+      fun.(port)
+    after
+      # closing its channel is how an embedded Neovim is told to go
+      if Port.info(port), do: Port.close(port)
+      # one that did not go is ended by its own process id, never by name
+      System.cmd("kill", ["-9", Integer.to_string(os_pid)], stderr_to_stdout: true)
+      flush(port)
+    end
+  end
+
+  defp flush(port) do
+    receive do
+      {^port, _} -> flush(port)
+    after
+      0 -> :ok
+    end
+  end
+
+  defp request(port, method, params) do
+    id = System.unique_integer([:positive])
+    Port.command(port, Msgpack.encode([0, id, method, params]))
+    await(port, id, method)
+  end
+
+  defp await(port, id, method) do
+    case Msgpack.decode(Process.get({__MODULE__, :buffer})) do
+      {:ok, [1, ^id, nil, result], rest} ->
+        Process.put({__MODULE__, :buffer}, rest)
+        result
+
+      {:ok, [1, ^id, error, _], _rest} ->
+        raise("Neovim refused #{method}: #{inspect(error)}")
+
+      # a notification, or the answer to a request already given up on
+      {:ok, _other, rest} ->
+        Process.put({__MODULE__, :buffer}, rest)
+        await(port, id, method)
+
+      :more ->
+        receive do
+          {^port, {:data, data}} ->
+            Process.put({__MODULE__, :buffer}, Process.get({__MODULE__, :buffer}) <> data)
+            await(port, id, method)
+
+          {^port, {:exit_status, status}} ->
+            raise("Neovim exited with status #{status} during #{method}")
+        after
+          @timeout -> raise("Neovim did not answer #{method} within #{@timeout} ms")
+        end
+    end
+  end
+end

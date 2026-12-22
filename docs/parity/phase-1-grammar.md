@@ -10,46 +10,130 @@ pure code in `VimScenic.Core`, and all of it is checked against the oracle
 
 An audit of the present grammar against Neovim's index (the rows marked
 `partial` in [keys.md](keys.md), with what differs) found these. They are
-fixed first, each with an oracle case, so the base the steps build on is
+fixed first, each with an oracle case
+(`test/oracle/corrections_test.exs`), so the base the steps build on is
 right.
 
-- [ ] **`g_`** goes to the last non-blank character; today it acts as `$`.
-- [ ] **`t` and `T`** stop before an adjacent match as Vim does (`tb` on
-      `ababa`; `;` after `t` skips the adjacent one unless `'cpoptions'`
-      has `;`).
-- [ ] **A count before a text object** is honoured (`d2aw`); today it is
-      ignored.
-- [ ] **A count before `o` and `O`** opens that many lines (`3ox<Esc>`);
-      today the text is repeated on one line.
-- [ ] **`H` and `L`** land `'scrolloff'` lines inside the window, so they
-      never scroll; today every `L` scrolls.
-- [ ] **`{count}%`** goes to that percentage of the file; today it does
-      nothing.
-- [ ] **A text object in Visual mode extends the selection** (`vi(i(`
-      grows); today it replaces it.
-- [ ] **Visual `P`** leaves the unnamed register alone; today it overwrites
-      it as `p` does.
-- [ ] **`/` and `?` take a count** (the Nth match).
-- [ ] **Keys not built yet say so in every mode.** In Visual mode `q`, `@`
-      and `Ctrl-V` are dropped silently and the next key runs (`vqd`
-      deletes); after an operator `dqa` enters Insert mode; `q:`, `q/`,
-      `q?` and `@:` are taken for register names. Until their steps land
-      each answers "not in this version" and cancels the pending command.
-- [ ] **`Ctrl-W` commands work from Visual mode** and, through `Ctrl-O`,
-      from Insert; today they are bound in Normal mode only.
+- [x] **`g_`** goes to the last non-blank character.
+- [x] **`t` and `T`** stop before an adjacent match as Vim does (`tb` on
+      `ababa` stays; `;` after `t` goes on to the next one).
+- [x] **A count before a text object** is honoured (`d2aw`, `d2i(`,
+      `d2ip`, `2i"`).
+- [x] **A count before `o` and `O`** opens that many lines (`3ox<Esc>`).
+- [x] **`H` and `L`** land `'scrolloff'` lines inside the window, so they
+      never scroll; under an operator they go where the count says.
+- [x] **`{count}%`** goes to that percentage of the file.
+- [x] **A text object in Visual mode extends the selection** (`vi(i(`
+      grows, `vawaw` takes two words, `Vipip` two paragraphs).
+- [x] **Visual `P`** leaves the unnamed register alone.
+- [x] **`/` and `?` take a count** (the Nth match).
+- [x] **Keys not built yet say so in Visual mode too.** `q`, `@` and
+      `Ctrl-V` there take the argument they take in Vim and answer "not in
+      this version"; `q:`, `q/`, `q?` and `@:` name what they are. (The
+      audit also listed `dqa` entering Insert mode as a fault. It is what
+      Neovim does: after an operator `q` and `@` call the operator off and
+      the next key is a command of its own. The oracle settled it.)
+- [x] **`Ctrl-W` commands work from Visual mode.** From Insert they wait
+      for `Ctrl-O`, which is step 1.10.
 - [ ] **Every row marked `done` that carries a note** in
-      [keys.md](keys.md) is brought into line: 120 rows today work in the
-      ordinary case and differ at an edge. Among them: counts ignored by
-      `Ctrl-D`, `Ctrl-U`, `Ctrl-F`, `Ctrl-B`, `zt`, `zz`, `zb` and by text
-      objects; `%` knows only `( ) [ ] { }` (no comments, no
-      `'matchpairs'`, brackets in strings count); `*` and `#` are always
-      case-sensitive; `Y` is `yy` where Neovim's default is `y$`; `r<CR>`
-      is refused; `<BS>` and `<Space>` do not cross lines as the default
-      `'whichwrap'` allows; quote objects ignore `'quoteescape'`; `|`
-      counts characters, not screen columns; `gj` and `gk` after an
-      operator take whole lines.
-- [ ] The README's table of supported keys is corrected wherever one of
+      [keys.md](keys.md) is brought into line. Done: counts on text
+      objects; `*` and `#` take the identifier at or after the cursor and
+      follow `'ignorecase'`; `Y` is `y$` by a default binding, as Neovim
+      has it; `<BS>`, `Ctrl-H` and `<Space>` cross lines as the default
+      `'whichwrap'` allows; quote objects honour `'quoteescape'`; `|`
+      counts screen columns. Still to do: counts for `Ctrl-D`, `Ctrl-U`,
+      `Ctrl-F`, `Ctrl-B`, `zt`, `zz`, `zb` (step 1.7); `%` knows only
+      `( ) [ ] { }` (step 1.7); `r<CR>` (step 1.8); `gj` and `gk` as
+      screen-line motions (step 4.1).
+- [x] The README's table of supported keys is corrected wherever one of
       these was claimed.
+
+### What the oracle found beyond the list
+
+Running generated cases in both editors (step 0.1) turned up far more than
+the audit had. All of this is fixed, and covered by
+`test/oracle/corrections_test.exs` and the generated runs:
+
+- **Defaults.** Neovim's `'startofline'` is off: `G`, `gg`, `H`, `M`, `L`,
+  a line number, and linewise `d`, `<<`, `>>` keep the cursor's column.
+  `'ignorecase'` and `'smartcase'` are off. All three are options now, with
+  Neovim's defaults.
+- **The column the cursor aims for** (`curswant`) is a screen column, not a
+  character count, so it is right across tabs; and which commands leave it
+  alone, refresh it, or set it to "end of line" follows Vim command by
+  command, including commands that fail (`2$` on the last line still aims
+  for line ends).
+- **Word motions and word, bracket, quote and paragraph objects** are
+  Vim's own algorithms carried over step for step (`core/scan.ex`,
+  `core/text_object.ex`): `w` on the last word of a text goes to its last
+  character, `dw` at the end of a line stops there, `cw` on white space,
+  `d3b` near the top moves and deletes nothing, a bracket object looks
+  ahead for a pair when the cursor is in none, an escaped bracket does not
+  count, and an object that cannot be completed leaves the cursor where the
+  attempt got to.
+- **Where an operator leaves the cursor**, for each operator and each kind
+  of span, and the exceptions: an exclusive motion ending in column 0, a
+  delete that starts in the indent and ends at white space (it takes whole
+  lines), a count on `dd` that has no line to go down to.
+- **In Visual mode the cursor may rest on the end of a line,** and a
+  selection ending there takes the line break (`v$d` joins lines).
+- **Registers and nothing to take:** `x` on an empty line leaves the
+  register alone, `C` there empties it, `c0` in column 0 touches nothing;
+  after every line has been deleted there is nothing to delete.
+- **Autoindent:** an indent put in automatically and not typed after is
+  taken away again on `<Esc>`, on Enter and on leaving the line; Enter
+  carries the text down without its leading white space; Backspace in an
+  indent goes back a `'shiftwidth'` (`'smarttab'`).
+- **Undo:** a command that changes nothing is still a step `u` takes back
+  (`>>` with no indent to lose, `~` on a digit, a put from an empty
+  register); undo and redo return the cursor to where it was before the
+  command, which for a change to a selection is where the selection began.
+- **`.`:** a count on it re-counts an insert and `r`; a put is what it
+  repeats even when the register was empty; `3J` with two lines left is
+  repeated as `2J`.
+- **`J`** works out its spaces over all the lines at once, as Vim does (two
+  blank lines between do not swallow the space).
+- **`g~`, `gU`, `gu` on a motion that goes nowhere** change the whole line
+  from column 0 (one character on the first line). It is a quirk of Vim's,
+  and it is Neovim's behaviour.
+
+### Differences found and still open
+
+Written down so that they are not found twice. None of these is in the
+generated runs' way: the generator leaves each out, and says so where it
+does (`test/support/oracle/generator.ex`).
+
+- [ ] **The cursor's aim on a tab.** Which screen column the cursor aims
+      for once it rests on a tab (the tab's first cell or its last) depends
+      in Neovim on the mode the screen was last drawn in since the cursor
+      moved. VimScenic uses the last cell in Normal mode and the first in
+      Insert mode and at the near end of a selection, which is right in the
+      ordinary case and not after a failed search or an undo that leaves
+      the cursor on a tab. Generated texts have no tabs for this reason;
+      fixed cases cover tabs. (Step 4.3.)
+- [ ] **How far the window scrolls when the cursor jumps.** Neovim centres
+      the cursor when it lands more than about half a window away;
+      VimScenic scrolls the least distance. `H`, `M` and `L` are right
+      relative to the window, so only the first line shown differs, which
+      is why the oracle compares it only on request. (Steps 1.7 and 4.1.)
+- [ ] **`*` and `#` in Visual mode** are, in Neovim, default mappings that
+      search for the selected text. Here they extend the selection to the
+      next word, as in Vim. (Step 2.5.)
+- [ ] **`.` after a change made to a selection** repeats nothing here.
+      (Step 1.15.) Likewise a Backspace that reached back before where an
+      insert began is typed again for each count of `.`, where Neovim
+      types again only what took effect.
+- [ ] **Sentence motions** `(` and `)`: when a change fails, the text that
+      was to be typed runs as commands, and these two are not built. (Step
+      1.7.)
+- [ ] **`J` and comment leaders** (`'formatoptions'` `j`, on by default in
+      Neovim) are not looked at. (Step 1.11.)
+- [ ] **Numbered and small-delete registers** are not kept, so the oracle
+      compares the unnamed and the named ones only. (Step 1.1.)
+- [ ] **Patterns** are PCRE, not Vim's. (Step 0.5.)
+- [ ] **Option defaults** `tabstop`, `shiftwidth`, `expandtab` and
+      `scrolloff` are still VimScenic's own (4, 2, on, 2); Neovim's are 8,
+      8, off, 0. The oracle gives both editors the same values. (Step 0.2.)
 
 ## 1.1 Registers
 

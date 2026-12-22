@@ -105,11 +105,11 @@ operator, and a motion or text object. Everything in this table composes.
 | | |
 |---|---|
 | Modes | normal, insert, visual (`v`), visual line (`V`), command line |
-| Motions | `h j k l`, `w b e W B E`, `0 ^ $ g_ \|`, `gg G`, `f F t T ; ,`, `{ }`, `%`, `H M L`, `+ - _`, `gj gk`, `n N * #`, `/ ?` |
+| Motions | `h j k l`, `Space` and `Backspace` (which cross lines), `w b e W B E`, `0 ^ $ g_ \|`, `gg G`, `f F t T ; ,`, `{ }`, `%` (with a count: that percentage through the file), `H M L`, `+ - _`, `gj gk`, `n N * #`, `/ ?` |
 | Operators | `d c y`, `> <`, `gu gU g~`, and their doubled forms (`dd`, `yy`, `>>`, …) |
-| Text objects | `iw aw iW aW`, `i" a"` (and `'`, `` ` ``), `i( a(` (and `[ { <`, `b B`), `ip ap` |
+| Text objects | `iw aw iW aW`, `i" a"` (and `'`, `` ` ``), `i( a(` (and `[ { <`, `b B`), `ip ap`; each takes a count (`d2aw`, `d2i(`) |
 | Other edits | `x X s S D C Y`, `p P`, `r`, `~`, `J`, `u`, `Ctrl-r`, `.` |
-| In visual mode | operators act on the selection; `o` goes to its other end, `gv` selects it again, `D Y C S R X` take whole lines, `p` replaces it |
+| In visual mode | operators act on the selection; a text object extends it (`vawaw`, `vi(i(`); `o` goes to its other end, `gv` selects it again, `D Y C S R X` take whole lines, `p` and `P` replace it (`P` leaves the register as it was) |
 | Insert | `i a I A o O`; in insert mode `Ctrl-w`, `Ctrl-u`, `Ctrl-r {register}`, arrows |
 | Registers | unnamed, named (`"a`; `"A` appends to it), the black hole (`"_`), and the system clipboard (`"+`) |
 | Scrolling | `Ctrl-d Ctrl-u Ctrl-f Ctrl-b Ctrl-e Ctrl-y`, `zt zz zb` |
@@ -118,8 +118,13 @@ operator, and a motion or text object. Everything in this table composes.
 One insert, from entering insert mode to `Esc`, is one undo step, and so is
 any other command. `.` repeats the last change, including the text typed.
 
-Searches are regular expressions in Elixir's (PCRE) syntax. A pattern with no
-capital letter ignores case.
+Searches are regular expressions in Elixir's (PCRE) syntax. Case counts, as
+it does in Neovim, until `:set ignorecase` (with `smartcase`, a pattern with
+no capital letter then ignores case). `/` and `?` take a count.
+
+Defaults follow Neovim where VimScenic has the option: `Y` yanks to the end
+of the line, and `G`, `gg`, `dd`, `>>` and their kin leave the cursor in its
+column (`:set startofline` sends it to the first non-blank instead).
 
 The command line is edited with the arrows, `Home`/`End` (or `Ctrl-b`,
 `Ctrl-e`), `Ctrl-u`, `Ctrl-w` and `Ctrl-r {register}`; `Up` and `Down` go
@@ -133,8 +138,9 @@ A file name is the rest of the line, spaces and all (`:e my notes.txt`);
 
 `:set` changes an option for every buffer, open now or opened later:
 `tabstop` (`ts`), `shiftwidth` (`sw`), `expandtab` (`et`), `autoindent`
-(`ai`), `scrolloff` (`so`) and `clipboard=unnamedplus`. `:set` alone lists
-them and `:set sw?` asks for one.
+(`ai`), `startofline` (`sol`), `ignorecase` (`ic`), `smartcase` (`scs`),
+`scrolloff` (`so`) and `clipboard=unnamedplus`. `:set` alone lists them and
+`:set sw?` asks for one.
 
 ### Panes and buffers
 
@@ -853,7 +859,7 @@ entry, is the parity plan in [docs/parity](docs/parity/README.md).
   and insert mode.
 - Edit → Paste in normal mode puts the text before the cursor, as `P` does,
   and leaves the cursor on its last character.
-- Patterns are PCRE, not Vim's dialect, and smartcase is always on.
+- Patterns are PCRE, not Vim's dialect.
 - Visual-mode operations are not repeated by `.`.
 - There is no key timeout: a key that begins a binding waits for the next
   key, so do not bind a sequence that starts with a key you also use alone.

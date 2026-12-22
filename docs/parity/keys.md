@@ -33,7 +33,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `CTRL-G <Up>` | line up, to column where inserting started | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-G u` | start new undoable edit | [1.10](phase-1-grammar.md#110-insert-mode) | today: Ctrl-g is ignored and the u is typed as text |
 | to do | `CTRL-G U` | don't break undo with next cursor movement | [1.10](phase-1-grammar.md#110-insert-mode) |  |
-| done | `<BS>` | delete character before the cursor | [1.10](phase-1-grammar.md#110-insert-mode) | in leading white space under expandtab it deletes back to the previous shiftwidth stop (as Neovim's default 'smarttab' does) |
+| done | `<BS>` | delete character before the cursor | [1.10](phase-1-grammar.md#110-insert-mode) | in a line's indent it goes back to the last multiple of 'shiftwidth', as Neovim's default 'smarttab' does |
 | to do | `{char1}<BS>{char2}` | enter digraph (only when 'digraph' option set) | [1.10](phase-1-grammar.md#110-insert-mode) | digraphs |
 | done | `CTRL-H` | same as &lt;BS> | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | partial | `<Tab>` | insert a &lt;Tab> character | [1.10](phase-1-grammar.md#110-insert-mode) | expandtab is on by default, so it inserts spaces, and only up to the next multiple of shiftwidth wherever the cursor is (Vim: the next tabstop/softtabstop, shiftwidth only in leading white space); under noexpandtab a tab character |
@@ -121,7 +121,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 ## Normal mode
 
-199 entries: 103 done, 14 partial, 81 to do, 1 adapted.
+199 entries: 108 done, 10 partial, 80 to do, 1 adapted.
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -132,8 +132,8 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | done | `CTRL-E` | scroll N lines upwards (N lines Extra) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `CTRL-F` | scroll N screens Forward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | a count is ignored; the cursor moves a page too |
 | done | `CTRL-G` | display current file name and position | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | shows name, [Modified], line count and percentage; normal mode only; a count is ignored |
-| done | `<BS>` | same as "h" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | does not go to the previous line at column 1, which Vim's default 'whichwrap' (b,s) allows (ran: 'a\n\|b' &lt;BS> -> 'a\n\|b') |
-| to do | `CTRL-H` | same as "h" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | today: not a motion here, though &lt;BS> is |
+| done | `<BS>` | same as "h" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
+| done | `CTRL-H` | same as "h" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | as &lt;BS>: at the start of a line it goes to the end of the line before, as the default 'whichwrap' has it |
 | to do | `<Tab>` | go to N newer entry in jump list | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) |  |
 | to do | `CTRL-I` | same as &lt;Tab> | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) |  |
 | done | `<NL>` | same as "j" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | &lt;NL> is Ctrl-j, which arrives as &lt;C-j>; the name &lt;NL> itself is not accepted in key notation (bindings, keys/1) |
@@ -150,7 +150,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `CTRL-T` | jump to N older Tag in tag list | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | done | `CTRL-U` | scroll N lines Upwards (default: half a | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | a count is ignored |
 | to do | `CTRL-V` | start blockwise Visual mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | the key answers "not in this version" |
-| partial | `CTRL-W {char}` | window commands, see \|CTRL-W\| | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | the prefix is bound in normal mode only; 24 of the 75 Ctrl-w commands are bound (see the ctrl_w rows); a count is passed on but no pane command uses it |
+| partial | `CTRL-W {char}` | window commands, see \|CTRL-W\| | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | the prefix is bound in Normal and Visual mode; 24 of the 75 Ctrl-w commands are bound (see the ctrl_w rows); a count is passed on but no pane command uses it; from Insert mode it waits for Ctrl-O (step 1.10) |
 | to do | `CTRL-X` | subtract N from number at/after cursor | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `CTRL-Y` | scroll N lines downwards | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | adapted | `CTRL-Z` | suspend program (or start new shell) | [8.2](phase-8-application.md#82-the-window-fonts-cursor-clipboard) | minimises the window; there is no shell to suspend to |
@@ -159,13 +159,13 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `CTRL-]` | :ta to ident under cursor | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | to do | `CTRL-^` | edit Nth alternate file (equivalent to | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `CTRL-<Tab>` | same as `g&lt;Tab>` : go to last accessed tab | [3.4](phase-3-windows-buffers-tabs.md#34-tab-pages) |  |
-| done | `<Space>` | same as "l" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | does not go on to the next line at the end of one, which Vim's default 'whichwrap' allows (ran: 'ab\|c\nd'   -> 'ab\|c\nd') |
+| done | `<Space>` | same as "l" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `!{motion}{filter}` | 2  filter Nmove text through the {filter} | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | filter through a program; needs step 2.8 |
 | to do | `!!{filter}` | filter N lines through the {filter} command | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | filter through a program; needs step 2.8 |
 | partial | `"{register}` | use {register} for next delete, yank or put | [1.1](phase-1-grammar.md#11-registers) | registers: unnamed, a-z (A-Z append), _ (black hole), + and * (the system clipboard). No numbered registers ("0-"9), no small-delete ("-), no read-only ones (". ": "% "/), no "=: ran: '\|one two' yiww"0P -> 'one \|two' [message: Nothing in register] |
-| done | `#` | search backward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | always case-sensitive and whole-word |
+| done | `#` | search backward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes the identifier at or after the cursor, as Vim does, and follows 'ignorecase' |
 | done | `$` | cursor to the end of Nth next line | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
-| done | `%` | find the next (curly/square) bracket on | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | the pairs ( ) [ ] { } only: no /* */ comments, #if/#endif or 'matchpairs'; brackets inside strings count |
+| done | `%` | find the next (curly/square) bracket on | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | with a count it goes that percentage through the lines. Without one: the pairs ( ) [ ] { } only: no /* */ comments, #if/#endif or 'matchpairs'; brackets inside strings count |
 | to do | `{count}%` | go to N percentage in the file | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | today: the count is handed to the bracket match and nothing moves |
 | to do | `&` | repeat last :s | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `'{a-zA-Z0-9}` | cursor to the first CHAR on the line with | [1.2](phase-1-grammar.md#12-marks) | the key answers "not in this version" |
@@ -180,14 +180,14 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'}` | cursor to the first CHAR on the line of the | [1.2](phase-1-grammar.md#12-marks) | the key answers "not in this version" |
 | to do | `(` | cursor N sentences backward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `)` | cursor N sentences forward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
-| done | `*` | search forward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | always case-sensitive |
+| done | `*` | search forward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes the identifier at or after the cursor, as Vim does, and follows 'ignorecase' |
 | done | `+` | same as &lt;CR> | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `<S-+>` | same as CTRL-F | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `,` | repeat latest f, t, F or T in opposite | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `-` | cursor to the first CHAR N lines higher | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `<S-->` | same as CTRL-B | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
-| partial | `.` | repeat last change with count replaced with | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) | README 'Limits': visual-mode operations are not repeated (ran: '\|one two three four' vld. -> '\|e two three four'); a count replaces the old one for operators, p/P, J and ~ only |
-| partial | `/{pattern}<CR>` | search forward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | README 'Limits': patterns are PCRE, not Vim's dialect, and smartcase is always on. Also no count (ran: '\|a b a b a b' 3/b&lt;CR> -> 'a \|b a b a b') and no search offset (ran: '\|one two' /two/e&lt;CR> -> '\|one two' [message: Pattern not found: two/e]); matches are highlighted as typed |
+| partial | `.` | repeat last change with count replaced with | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) | a count replaces the old one for operators, p/P, J, ~, r and inserts. What is done to a selection is not repeated (step 1.15), and a Backspace that reached back before where the insert began is typed again on each count |
+| partial | `/{pattern}<CR>` | search forward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes a count, and case as 'ignorecase' and 'smartcase' say (both off by default, as in Neovim). Patterns are PCRE, not Vim's dialect (step 0.5), and there is no search offset (/two/e) |
 | done | `/<CR>` | search forward for {pattern} of last search | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | done | `0` | cursor to the first char of the line | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `1` | prepend to command to give a count | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) |  |
@@ -208,7 +208,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `==` | filter N lines through "indent" | [1.12](phase-1-grammar.md#112-indenting) |  |
 | done | `>{motion}` | shift Nmove lines one 'shiftwidth' | [1.12](phase-1-grammar.md#112-indenting) |  |
 | done | `>>` | shift N lines one 'shiftwidth' rightwards | [1.12](phase-1-grammar.md#112-indenting) |  |
-| partial | `?{pattern}<CR>` | search backward for the Nth previous | [1.14](phase-1-grammar.md#114-search-and-substitute) | as for /: PCRE patterns, smartcase always on, no count, no search offset |
+| partial | `?{pattern}<CR>` | search backward for the Nth previous | [1.14](phase-1-grammar.md#114-search-and-substitute) | as for /: a count and 'ignorecase'/'smartcase'; PCRE patterns, no search offset |
 | done | `?<CR>` | search backward for {pattern} of last search | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `@{a-z}` | execute the contents of register {a-z} | [1.4](phase-1-grammar.md#14-macros) | the key answers "not in this version" |
 | to do | `@:` | repeat the previous ":" command N times | [1.4](phase-1-grammar.md#14-macros) | the key answers "not in this version" |
@@ -220,23 +220,23 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | done | `E` | cursor forward to the end of WORD N | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `F{char}` | cursor to the Nth occurrence of {char} to | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `G` | cursor to line N, default last line | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
-| partial | `H` | cursor to line N from top of screen | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | goes to the very first line shown, and the view then scrolls to restore scrolloff (2 by default); Vim stops 'scrolloff' lines short and does not scroll: ran (100 lines, 10 rows): 20&lt;C-e>H -> cursor line 21 col 5, first line shown 19 |
+| done | `H` | cursor to line N from top of screen | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | stays 'scrolloff' lines inside the window, so it does not scroll; with an operator it goes where the count says |
 | done | `I` | insert text before the first CHAR on the | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | done | `J` | Join N lines; default is 2 | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `K` | lookup Keyword under the cursor with | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| partial | `L` | cursor to line N from bottom of screen | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | goes to the very last line shown, and the view then scrolls two lines for scrolloff, so every L scrolls: ran (100 lines, 10 rows): LL -> cursor line 12 col 5, first line shown 5 |
+| done | `L` | cursor to line N from bottom of screen | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | stays 'scrolloff' lines inside the window, so it does not scroll; with an operator it goes where the count says |
 | done | `M` | cursor to middle line of screen | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `N` | repeat the latest '/' or '?' N times in | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
-| done | `O` | begin a new line above the cursor and | [1.10](phase-1-grammar.md#110-insert-mode) | with a count the text is typed that many times on the one new line; Vim opens that many lines: ran: '\|a' 3Ox&lt;Esc> -> 'xx\|x\na' |
+| done | `O` | begin a new line above the cursor and | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | done | `["x]P` | put the text [from register x] before the | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `R` | enter replace mode: overtype existing | [1.6](phase-1-grammar.md#16-replace-modes) | the key answers "not in this version" |
 | done | `["x]S` | delete N lines [into register x] and start | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| partial | `T{char}` | cursor till after Nth occurrence of {char} | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | when {char} is the character right before the cursor Vim stays put; here the search skips it, as ; does: ran: 'abab\|a' Tb -> 'ab\|aba' (Vim: no move), ran: 'abab\|a' 2Tb -> 'abab\|a' (Vim: col 3) |
+| done | `T{char}` | cursor till after Nth occurrence of {char} | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `U` | undo all latest changes on one line | [1.13](phase-1-grammar.md#113-undo-tree) | today: ignored |
 | done | `V` | start linewise Visual mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | done | `W` | cursor N WORDS forward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `["x]X` | delete N characters before the cursor [into | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| done | `["x]Y` | yank N lines [into register x]; synonym for | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | Vim's meaning (yy), not Neovim's default mapping to y$ |
+| done | `["x]Y` | yank N lines [into register x]; synonym for | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | y$ by a default binding (Keymap.default), as Neovim maps it; without the binding it is Vim's yy |
 | done | `ZZ` | write if buffer changed and close window | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | not in the README |
 | done | `ZQ` | close window without writing | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | not in the README |
 | partial | `[{char}` | square bracket command (see \|[\| below) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | only [c is Vim's ([q and [f are the editor's own); see the brackets rows |
@@ -271,7 +271,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | done | `l` | cursor N chars to the right | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `m{A-Za-z}` | set mark {A-Za-z} at cursor position | [1.2](phase-1-grammar.md#12-marks) | the key answers "not in this version" |
 | done | `n` | repeat the latest '/' or '?' N times | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
-| done | `o` | begin a new line below the cursor and | [1.10](phase-1-grammar.md#110-insert-mode) | with a count the text is typed that many times on the one new line; Vim opens that many lines: ran: '\|a' 3ox&lt;Esc> -> 'a\nxx\|x' |
+| done | `o` | begin a new line below the cursor and | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | done | `["x]p` | put the text [from register x] after the | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `q{0-9a-zA-Z"}` | record typed characters into named register | [1.4](phase-1-grammar.md#14-macros) | the key answers "not in this version" |
 | to do | `q` | (while recording) stops recording | [1.4](phase-1-grammar.md#14-macros) | the key answers "not in this version" |
@@ -281,7 +281,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `q?` | edit ? command-line in command-line window | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | the key answers "not in this version" |
 | done | `r{char}` | replace N chars with {char} | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | r&lt;CR> (replace with a line break) is not accepted: ran: 'a\|b' r&lt;CR> -> 'a\|b' |
 | done | `["x]s` | (substitute) delete N characters [into | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| partial | `t{char}` | cursor till before Nth occurrence of {char} | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | when {char} is the very next character Vim stays put; here the search skips it, as ; does: ran: '\|ababa' tb -> 'ab\|aba' (Vim: no move), ran: '\|ababa' 2tb -> '\|ababa' (Vim: col 3), ran: '\|ababa' dtb -> '\|ba' (Vim: 'baba') |
+| done | `t{char}` | cursor till before Nth occurrence of {char} | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `u` | undo changes | [1.13](phase-1-grammar.md#113-undo-tree) | a linear history of 2000 steps; no undo tree |
 | done | `v` | start charwise Visual mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | done | `w` | cursor N words forward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
@@ -290,7 +290,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | done | `["x]yy` | yank N lines [into register x] | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | partial | `z{char}` | commands starting with 'z', see \|z\| below | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | six of the 52 z commands: zt zz zb z&lt;CR> z. z-; see the z rows |
 | done | `{` | cursor N paragraphs backward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
-| done | `\|` | cursor to column N | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | counts graphemes, not screen columns: a tab is one |
+| done | `\|` | cursor to column N | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | counts screen columns: a tab is as wide as it is drawn (double-width characters come with step 4.3) |
 | done | `}` | cursor N paragraphs forward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `~` | 'tildeop' off: switch case of N characters | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `~{motion}` | 'tildeop' on: switch case of Nmove text | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | today: there is no 'tildeop': ~ always switches the case of characters |
@@ -331,44 +331,44 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
-| done | `a"` | double quoted string | [1.9](phase-1-grammar.md#19-text-objects) | no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say "a \" b\|c" end' di" -> 'say "a \" b\|c" end'); a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `a'` | single quoted string | [1.9](phase-1-grammar.md#19-text-objects) | no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say "a \" b\|c" end' di" -> 'say "a \" b\|c" end'); a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `a(` | same as ab | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `a)` | same as ab | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `a<` | "a &lt;>" from '&lt;' to the matching '>' | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `a>` | same as a&lt; | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `aB` | "a Block" from `[{` to `]}` (with brackets) | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `aW` | "a WORD" (with white space) | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `a[` | "a []" from '[' to the matching ']' | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `a]` | same as a[ | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `` a` `` | string in backticks | [1.9](phase-1-grammar.md#19-text-objects) | no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say "a \" b\|c" end' di" -> 'say "a \" b\|c" end'); a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `ab` | "a block" from "[(" to "])" (with braces) | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
+| done | `a"` | double quoted string | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a'` | single quoted string | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a(` | same as ab | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a)` | same as ab | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a<` | "a &lt;>" from '&lt;' to the matching '>' | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a>` | same as a&lt; | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `aB` | "a Block" from `[{` to `]}` (with brackets) | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `aW` | "a WORD" (with white space) | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a[` | "a []" from '[' to the matching ']' | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a]` | same as a[ | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `` a` `` | string in backticks | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `ab` | "a block" from "[(" to "])" (with braces) | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `al` | all lines (entire buffer) | [1.9](phase-1-grammar.md#19-text-objects) |  |
-| done | `ap` | "a paragraph" (with white space) | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
+| done | `ap` | "a paragraph" (with white space) | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `as` | "a sentence" (with white space) | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `at` | "a tag block" (with white space) | [1.9](phase-1-grammar.md#19-text-objects) |  |
-| done | `aw` | "a word" (with white space) | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `a{` | same as aB | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `a}` | same as aB | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `i"` | double quoted string without the quotes | [1.9](phase-1-grammar.md#19-text-objects) | no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say "a \" b\|c" end' di" -> 'say "a \" b\|c" end'); a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `i'` | single quoted string without the quotes | [1.9](phase-1-grammar.md#19-text-objects) | no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say "a \" b\|c" end' di" -> 'say "a \" b\|c" end'); a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `i(` | same as ib | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `i)` | same as ib | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `i<` | "inner &lt;>" from '&lt;' to the matching '>' | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `i>` | same as i&lt; | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `iB` | "inner Block" from `[{` and `]}` | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `iW` | "inner WORD" | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `i[` | "inner []" from '[' to the matching ']' | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `i]` | same as i[ | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `` i` `` | string in backticks without the backticks | [1.9](phase-1-grammar.md#19-text-objects) | no 'quoteescape': quotes are paired from the start of the line, so an escaped quote ends the string (ran: 'say "a \" b\|c" end' di" -> 'say "a \" b\|c" end'); a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `ib` | "inner block" from "[(" to "])" | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
+| done | `aw` | "a word" (with white space) | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a{` | same as aB | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a}` | same as aB | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i"` | double quoted string without the quotes | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i'` | single quoted string without the quotes | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i(` | same as ib | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i)` | same as ib | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i<` | "inner &lt;>" from '&lt;' to the matching '>' | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i>` | same as i&lt; | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `iB` | "inner Block" from `[{` and `]}` | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `iW` | "inner WORD" | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i[` | "inner []" from '[' to the matching ']' | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i]` | same as i[ | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `` i` `` | string in backticks without the backticks | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `ib` | "inner block" from "[(" to "])" | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `il` | inner line (without surrounding whitespace) | [1.9](phase-1-grammar.md#19-text-objects) |  |
-| done | `ip` | "inner paragraph" | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
+| done | `ip` | "inner paragraph" | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `is` | "inner sentence" | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `it` | "inner tag block" | [1.9](phase-1-grammar.md#19-text-objects) |  |
-| done | `iw` | "inner word" | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `i{` | same as iB | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
-| done | `i}` | same as iB | [1.9](phase-1-grammar.md#19-text-objects) | a count is ignored (ran: '\|a b c d' d2aw -> '\|b c d'; Vim: 'c d') |
+| done | `iw` | "inner word" | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i{` | same as iB | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i}` | same as iB | [1.9](phase-1-grammar.md#19-text-objects) |  |
 
 ## Window commands (CTRL-W)
 
@@ -509,7 +509,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 ## Commands starting with g
 
-66 entries: 7 done, 1 partial, 58 to do.
+66 entries: 8 done, 58 to do.
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -546,7 +546,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `gV` | don't reselect the previous Visual area | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | to do | `g]` | :tselect on the tag under the cursor | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | to do | `g^` | when 'wrap' off go to leftmost non-white | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
-| partial | `g_` | cursor to the last CHAR N - 1 lines lower | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | it is $: on a line that ends in white space it lands on the last character, not the last non-blank (ran: '\|one two  ' g_ -> 'one two \| '; Vim: on the o), and j/k afterwards keep to the ends of lines. The README lists g_ as a motion |
+| done | `g_` | cursor to the last CHAR N - 1 lines lower | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `ga` | print ascii value of character under the | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `gd` | go to definition of word under the cursor | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `ge` | go backwards to the end of the previous | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
@@ -651,7 +651,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 ## Visual mode
 
-85 entries: 24 done, 33 partial, 28 to do.
+85 entries: 57 done, 28 to do.
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -679,32 +679,32 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | done | `J` | join the highlighted lines | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `K` | run 'keywordprg' on the highlighted area | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `O` | move horizontally to other corner of area | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | today: ignored |
-| partial | `P` | replace highlighted area with register | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | replaces the selection, but the text replaced goes to the unnamed register as it does for p (after the run above it holds 'two'); in Vim P leaves the registers alone |
+| done | `P` | replace highlighted area with register | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `R` | delete the highlighted lines and start | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `S` | delete the highlighted lines and start | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `U` | make highlighted area uppercase | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `V` | make Visual mode linewise or stop Visual | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | done | `X` | delete the highlighted lines | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `Y` | yank the highlighted lines | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| partial | `a"` | extend highlighted area with a double | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `a'` | extend highlighted area with a single | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `a(` | same as ab | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `a)` | same as ab | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `a<` | extend highlighted area with a &lt;> block | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `a>` | same as a&lt; | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `aB` | extend highlighted area with a {} block | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `aW` | extend highlighted area with "a WORD" | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `a[` | extend highlighted area with a [] block | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `a]` | same as a[ | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `` a` `` | extend highlighted area with a backtick | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `ab` | extend highlighted area with a () block | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
+| done | `a"` | extend highlighted area with a double | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a'` | extend highlighted area with a single | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a(` | same as ab | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a)` | same as ab | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a<` | extend highlighted area with a &lt;> block | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a>` | same as a&lt; | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `aB` | extend highlighted area with a {} block | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `aW` | extend highlighted area with "a WORD" | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a[` | extend highlighted area with a [] block | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a]` | same as a[ | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `` a` `` | extend highlighted area with a backtick | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `ab` | extend highlighted area with a () block | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `al` | extend highlighted area to all lines | [1.9](phase-1-grammar.md#19-text-objects) |  |
-| partial | `ap` | extend highlighted area with a paragraph | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored; the selection becomes linewise but the mode shown stays VISUAL |
+| done | `ap` | extend highlighted area with a paragraph | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `as` | extend highlighted area with a sentence | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `at` | extend highlighted area with a tag block | [1.9](phase-1-grammar.md#19-text-objects) |  |
-| partial | `aw` | extend highlighted area with "a word" | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `a{` | same as aB | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `a}` | same as aB | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
+| done | `aw` | extend highlighted area with "a word" | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a{` | same as aB | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `a}` | same as aB | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | done | `c` | delete highlighted area and start insert | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `d` | delete highlighted area | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `g CTRL-A` | add N to number in highlighted text | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
@@ -712,25 +712,25 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `gJ` | join the highlighted lines without | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `gq` | format the highlighted lines | [1.11](phase-1-grammar.md#111-formatting-text) |  |
 | to do | `gv` | exchange current and previous highlighted | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | today: ignored in visual mode; gv works from normal mode |
-| partial | `i"` | extend highlighted area with a double | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `i'` | extend highlighted area with a single | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `i(` | same as ib | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `i)` | same as ib | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `i<` | extend highlighted area with inner &lt;> block | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `i>` | same as i&lt; | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `iB` | extend highlighted area with inner {} block | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `iW` | extend highlighted area with "inner WORD" | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `i[` | extend highlighted area with inner [] block | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `i]` | same as i[ | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `` i` `` | extend highlighted area with a backtick | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `ib` | extend highlighted area with inner () block | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
+| done | `i"` | extend highlighted area with a double | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i'` | extend highlighted area with a single | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i(` | same as ib | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i)` | same as ib | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i<` | extend highlighted area with inner &lt;> block | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i>` | same as i&lt; | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `iB` | extend highlighted area with inner {} block | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `iW` | extend highlighted area with "inner WORD" | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i[` | extend highlighted area with inner [] block | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i]` | same as i[ | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `` i` `` | extend highlighted area with a backtick | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `ib` | extend highlighted area with inner () block | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `il` | select inner line under cursor | [1.9](phase-1-grammar.md#19-text-objects) |  |
-| partial | `ip` | extend highlighted area with inner paragraph | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored; the selection becomes linewise but the mode shown stays VISUAL |
+| done | `ip` | extend highlighted area with inner paragraph | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `is` | extend highlighted area with inner sentence | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | to do | `it` | extend highlighted area with inner tag block | [1.9](phase-1-grammar.md#19-text-objects) |  |
-| partial | `iw` | extend highlighted area with "inner word" | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `i{` | same as iB | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
-| partial | `i}` | same as iB | [1.9](phase-1-grammar.md#19-text-objects) | selects the object at the cursor in place of the selection; a second object does not extend it: ran: 'a (b (c\|) d) e' vi(i(d -> 'a (b (\|) d) e' (Vim: 'a () e'), ran: '\|one two three four' vawawd -> 'one\| three four' (Vim: 'three four'). A count is ignored |
+| done | `iw` | extend highlighted area with "inner word" | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i{` | same as iB | [1.9](phase-1-grammar.md#19-text-objects) |  |
+| done | `i}` | same as iB | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | done | `o` | move cursor to other corner of area | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | done | `p` | replace highlighted area with register | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `r` | replace highlighted area with a character | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | today: r is dropped and the character after it is read as a command (here x: delete) |
