@@ -18,7 +18,7 @@ defmodule VimScenic.Runtime.Config do
   project never runs code from it.
   """
 
-  alias VimScenic.Runtime.{Eval, Session}
+  alias VimScenic.Runtime.{Eval, Events, Session}
 
   @doc "Where init.exs is looked for."
   def init_file do
@@ -34,8 +34,12 @@ defmodule VimScenic.Runtime.Config do
   def load(%Session{} = s, opts) do
     path = opts[:init] || (Application.get_env(:vim_scenic, :load_user_config, true) && init_file())
 
+    # `VimEnter` is announced when the file has been evaluated, so that a
+    # handler it adds hears of it; with no file, at once.
     if path && File.regular?(path) do
       send(self(), {:workspace, &source(&1, path)})
+    else
+      send(self(), {:workspace, &Events.entered/1})
     end
 
     s
@@ -43,8 +47,8 @@ defmodule VimScenic.Runtime.Config do
 
   defp source(s, path) do
     case File.read(path) do
-      {:ok, code} -> Eval.eval(s, code, path, announce: "", file: path)
-      {:error, _} -> s
+      {:ok, code} -> Eval.eval(s, code, path, announce: "", file: path, then: &Events.entered/1)
+      {:error, _} -> Events.entered(s)
     end
   end
 end

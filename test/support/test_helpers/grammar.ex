@@ -210,7 +210,7 @@ defmodule VimScenic.TestHelpers.Grammar do
     {":s", "|a a\na a", ":s/a/b/<CR>", "|b a\na a"},
     {":%s g", "|a a\na a", ":%s/a/b/g<CR>", "b b\n|b b"},
     {":%s is one undo step", "|a a\na a", ":%s/a/b/g<CR>u", "|a a\na a"},
-    {":s with a group", "|ab", ":s/(a)(b)/\\2\\1/<CR>", "|ba"},
+    {":s with a group", "|ab", ":s/\\(a\\)\\(b\\)/\\2\\1/<CR>", "|ba"},
     {":s with &", "|ab", ":s/a/[&]/<CR>", "|[a]b"},
     {":s with another delimiter", "|a/b", ":s#/#-#<CR>", "|a-b"},
     {":N", "|a\nb\nc", ":3<CR>", "a\nb\n|c"},

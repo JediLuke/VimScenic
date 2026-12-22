@@ -14,7 +14,7 @@ Names are taken from the reference documentation of Neovim v0.13.0 (`vimfn.txt`,
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-459 entries: 322 to do, 137 adapted.
+459 entries: 3 done, 319 to do, 137 adapted.
 
 Every function of Neovim's documented Lua modules, with the step that provides the same thing in Elixir, or the part of Elixir's library that already does.
 
@@ -119,8 +119,8 @@ Every function of Neovim's documented Lua modules, with the step that provides t
 | to do | `TSTree:copy()` | module `TSTree` | [7.1](phase-7-built-in-subsystems.md#71-syntax-trees) |  |
 | to do | `TSTree:root()` | module `TSTree` | [7.1](phase-7-built-in-subsystems.md#71-syntax-trees) |  |
 | adapted | `VersionRange:has()` | module `VersionRange` | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library |
-| to do | `regex:match_line()` | module `regex` | [0.5](phase-0-foundations.md#05-vim-regular-expressions) | Vim patterns for scripts |
-| to do | `regex:match_str()` | module `regex` | [0.5](phase-0-foundations.md#05-vim-regular-expressions) | Vim patterns for scripts |
+| done | `regex:match_line()` | module `regex` | [0.5](phase-0-foundations.md#05-vim-regular-expressions) | as regex_match_line(regex, buffer, line, {from, to}): the line is counted from 1, as everywhere in the API |
+| done | `regex:match_str()` | module `regex` | [0.5](phase-0-foundations.md#05-vim-regular-expressions) | as regex_match(regex, string): {from, to} in bytes, or nil |
 | to do | `vim.call()` | module `vim` | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `vim.cmd()` | module `vim` | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | adapted | `vim.deep_equal()` | module `vim` | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library |
@@ -157,7 +157,7 @@ Every function of Neovim's documented Lua modules, with the step that provides t
 | to do | `vim.paste()` | module `vim` | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | adapted | `vim.pesc()` | module `vim` | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library |
 | to do | `vim.print()` | module `vim` | [6.5](phase-6-plugin-platform.md#65-floating-windows-and-ui-hooks) |  |
-| to do | `vim.regex()` | module `vim` | [0.5](phase-0-foundations.md#05-vim-regular-expressions) | Vim patterns for scripts |
+| done | `vim.regex()` | module `vim` | [0.5](phase-0-foundations.md#05-vim-regular-expressions) | as regex(pattern): {:ok, regex} or {:error, message}; it matches case whatever 'ignorecase' says, as in Neovim |
 | adapted | `vim.ringbuf()` | module `vim` | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library |
 | to do | `vim.rpcnotify()` | module `vim` | [6.9](phase-6-plugin-platform.md#69-remote-control) |  |
 | to do | `vim.rpcrequest()` | module `vim` | [6.9](phase-6-plugin-platform.md#69-remote-control) |  |

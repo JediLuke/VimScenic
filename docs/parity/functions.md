@@ -14,7 +14,7 @@ Names are taken from the reference documentation of Neovim v0.13.0 (`vimfn.txt`,
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-446 entries: 269 to do, 150 adapted, 27 excluded.
+446 entries: 8 partial, 261 to do, 150 adapted, 27 excluded.
 
 Vimscript is not a language here, so each of its built-in functions is either something Elixir's library already does, or a way to reach the editor that the Elixir API must offer (the step named).
 
@@ -140,7 +140,7 @@ Vimscript is not a language here, so each of its built-in functions is either so
 | to do | `getbufinfo()` | get a list with buffer information [Buffers, windows and the argument list] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `getbufline()` | get a list of lines from the specified buffer [Working with text in another buffer] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `getbufoneline()` | get a one line from the specified buffer [Working with text in another buffer] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `getbufvar()` | get a variable value from a specific buffer [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) |  |
+| partial | `getbufvar()` | get a variable value from a specific buffer [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) | as get_var({:b, buffer}, name, default); an option is read with option/2, of the focused window and its buffer only |
 | adapted | `getcellwidths()` | get character cell width overrides [String manipulation] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (String, Regex) |
 | to do | `getchangelist()` | get a list of change list entries [Buffers, windows and the argument list] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `getchar()` | get a character from the user [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
@@ -184,15 +184,15 @@ Vimscript is not a language here, so each of its built-in functions is either so
 | to do | `getscriptinfo()` | get list of sourced Vim scripts [Various] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `getstacktrace()` | get current stack trace of Vim scripts [Various] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `gettabinfo()` | get a list with tab page information [Buffers, windows and the argument list] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `gettabvar()` | get a variable from specific tab page [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) |  |
-| to do | `gettabwinvar()` | get a variable from specific window & tab page [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) |  |
+| partial | `gettabvar()` | get a variable from specific tab page [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) | as get_var(:t, name, default): there is one tab page until step 3.4 |
+| partial | `gettabwinvar()` | get a variable from specific window & tab page [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) | as get_var({:w, winid}, name, default): there is one tab page until step 3.4 |
 | to do | `gettagstack()` | get the tag stack of a window [Tags] | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | adapted | `gettext()` | lookup message translation [String manipulation] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (String, Regex) |
 | to do | `getwininfo()` | get a list with window information [Buffers, windows and the argument list] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `getwinpos()` | position of the Vim window [GUI] | [8.2](phase-8-application.md#82-the-window-fonts-cursor-clipboard) |  |
 | to do | `getwinposx()` | X position of the Vim window [GUI] | [8.2](phase-8-application.md#82-the-window-fonts-cursor-clipboard) |  |
 | to do | `getwinposy()` | Y position of the Vim window [GUI] | [8.2](phase-8-application.md#82-the-window-fonts-cursor-clipboard) |  |
-| to do | `getwinvar()` | get a variable from specific window [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) |  |
+| partial | `getwinvar()` | get a variable from specific window [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) | as get_var({:w, winid}, name, default): the window is named by its id, not its number; a window's options are read for the focused window only |
 | to do | `glob()` | expand wildcards [System functions and manipulation of files] | [6.3](phase-6-plugin-platform.md#63-editor-api) | takes Vim patterns or editor state, so it is API |
 | to do | `glob2regpat()` | convert a glob pattern into a search pattern [System functions and manipulation of files] | [6.3](phase-6-plugin-platform.md#63-editor-api) | takes Vim patterns or editor state, so it is API |
 | to do | `globpath()` | expand wildcards in a number of directories [System functions and manipulation of files] | [6.3](phase-6-plugin-platform.md#63-editor-api) | takes Vim patterns or editor state, so it is API |
@@ -334,7 +334,7 @@ Vimscript is not a language here, so each of its built-in functions is either so
 | to do | `serverstart()` | Opens a socket or named pipe at {address} and listens for | [6.9](phase-6-plugin-platform.md#69-remote-control) |  |
 | to do | `serverstop()` | Closes the pipe or socket at {address}. | [6.9](phase-6-plugin-platform.md#69-remote-control) |  |
 | to do | `setbufline()` | replace a line in the specified buffer [Working with text in another buffer] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `setbufvar()` | set a variable in a specific buffer [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) |  |
+| partial | `setbufvar()` | set a variable in a specific buffer [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) | as set_var({:b, buffer}, name, value); an option is set with set_option/3, for the focused window and its buffer only |
 | adapted | `setcellwidths()` | set character cell width overrides [String manipulation] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (String, Regex) |
 | to do | `setcharpos()` | set character position of cursor, mark, etc. [Cursor and mark position] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `setcharsearch()` | set character search information [Working with text in the current buffer] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
@@ -349,10 +349,10 @@ Vimscript is not a language here, so each of its built-in functions is either so
 | to do | `setpos()` | set position of cursor, mark, etc. [Cursor and mark position] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `setqflist()` | modify a quickfix list [Quickfix and location lists] | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `setreg()` | set contents and type of a register [Registers] | [1.1](phase-1-grammar.md#11-registers) |  |
-| to do | `settabvar()` | set a variable in a specific tab page [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) |  |
-| to do | `settabwinvar()` | set a variable in a specific window & tab page [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) |  |
+| partial | `settabvar()` | set a variable in a specific tab page [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) | as set_var(:t, name, value): there is one tab page until step 3.4 |
+| partial | `settabwinvar()` | set a variable in a specific window & tab page [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) | as set_var({:w, winid}, name, value): there is one tab page until step 3.4 |
 | to do | `settagstack()` | modify the tag stack of a window [Tags] | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
-| to do | `setwinvar()` | set a variable in a specific window [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) |  |
+| partial | `setwinvar()` | set a variable in a specific window [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) | as set_var({:w, winid}, name, value): the window is named by its id, not its number; a window's options are set for the focused window only |
 | adapted | `sha256()` | SHA-256 hash [Other computation] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (Bitwise, :rand, :crypto) |
 | to do | `shellescape()` | escape a string for use with a shell command [String manipulation] | [6.3](phase-6-plugin-platform.md#63-editor-api) | takes Vim patterns or editor state, so it is API |
 | to do | `shiftwidth()` | effective value of 'shiftwidth' [Various] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |

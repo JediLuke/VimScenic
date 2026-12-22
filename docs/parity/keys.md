@@ -163,7 +163,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `!{motion}{filter}` | 2  filter Nmove text through the {filter} | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | filter through a program; needs step 2.8 |
 | to do | `!!{filter}` | filter N lines through the {filter} command | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | filter through a program; needs step 2.8 |
 | partial | `"{register}` | use {register} for next delete, yank or put | [1.1](phase-1-grammar.md#11-registers) | registers: unnamed, a-z (A-Z append), _ (black hole), + and * (the system clipboard). No numbered registers ("0-"9), no small-delete ("-), no read-only ones (". ": "% "/), no "=: ran: '\|one two' yiww"0P -> 'one \|two' [message: Nothing in register] |
-| done | `#` | search backward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes the identifier at or after the cursor, as Vim does, and follows 'ignorecase' |
+| done | `#` | search backward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes the identifier at or after the cursor, as Vim does, as \&lt;word\> with what means something in a pattern escaped; follows 'ignorecase' and never 'smartcase', and so does n after it |
 | done | `$` | cursor to the end of Nth next line | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `%` | find the next (curly/square) bracket on | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | with a count it goes that percentage through the lines. Without one: the pairs ( ) [ ] { } only: no /* */ comments, #if/#endif or 'matchpairs'; brackets inside strings count |
 | done | `{count}%` | go to N percentage in the file | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
@@ -180,14 +180,14 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'}` | cursor to the first CHAR on the line of the | [1.2](phase-1-grammar.md#12-marks) | the key answers "not in this version" |
 | to do | `(` | cursor N sentences backward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `)` | cursor N sentences forward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
-| done | `*` | search forward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes the identifier at or after the cursor, as Vim does, and follows 'ignorecase' |
+| done | `*` | search forward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes the identifier at or after the cursor, as Vim does, as \&lt;word\> with what means something in a pattern escaped; follows 'ignorecase' and never 'smartcase', and so does n after it |
 | done | `+` | same as &lt;CR> | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `<S-+>` | same as CTRL-F | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `,` | repeat latest f, t, F or T in opposite | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `-` | cursor to the first CHAR N lines higher | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `<S-->` | same as CTRL-B | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | partial | `.` | repeat last change with count replaced with | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) | a count replaces the old one for operators, p/P, J, ~, r and inserts. What is done to a selection is not repeated (step 1.15), and a Backspace that reached back before where the insert began is typed again on each count |
-| partial | `/{pattern}<CR>` | search forward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes a count, and case as 'ignorecase' and 'smartcase' say (both off by default, as in Neovim). Patterns are PCRE, not Vim's dialect (step 0.5), and there is no search offset (/two/e) |
+| partial | `/{pattern}<CR>` | search forward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes a count, and case as 'ignorecase' and 'smartcase' say (both off by default, as in Neovim). Patterns are Vim's (step 0.5). There is no search offset (/two/e) |
 | done | `/<CR>` | search forward for {pattern} of last search | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | done | `0` | cursor to the first char of the line | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `1` | prepend to command to give a count | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) |  |
@@ -208,7 +208,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `==` | filter N lines through "indent" | [1.12](phase-1-grammar.md#112-indenting) |  |
 | done | `>{motion}` | shift Nmove lines one 'shiftwidth' | [1.12](phase-1-grammar.md#112-indenting) |  |
 | done | `>>` | shift N lines one 'shiftwidth' rightwards | [1.12](phase-1-grammar.md#112-indenting) |  |
-| partial | `?{pattern}<CR>` | search backward for the Nth previous | [1.14](phase-1-grammar.md#114-search-and-substitute) | as for /: a count and 'ignorecase'/'smartcase'; PCRE patterns, no search offset |
+| partial | `?{pattern}<CR>` | search backward for the Nth previous | [1.14](phase-1-grammar.md#114-search-and-substitute) | as for /: a count, 'ignorecase' and 'smartcase', Vim's patterns (\? is a question mark); no search offset |
 | done | `?<CR>` | search backward for {pattern} of last search | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `@{a-z}` | execute the contents of register {a-z} | [1.4](phase-1-grammar.md#14-macros) | the key answers "not in this version" |
 | to do | `@:` | repeat the previous ":" command N times | [1.4](phase-1-grammar.md#14-macros) | the key answers "not in this version" |

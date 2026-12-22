@@ -213,34 +213,59 @@ window options (3.1, 3.4), and the list and path forms of `:set` (2.4).
 
 Scripts and Ex commands name buffers, windows and tab pages by number.
 
-- [ ] **Buffer numbers** that are never reused in a run (`:ls`, `:b N`,
-      `bufnr()`); the differ's and the tree's buffers get numbers too, and
-      are *unlisted*.
+- [x] **Buffer numbers** that are never reused in a run (`:ls`, `:b N`,
+      `buffers()`); the differ's and the tree's buffers get numbers too, and
+      are *unlisted*, as are the help page and the evaluation log: `:ls`
+      leaves them out and `:bn`/`:bp` pass them by. (`:ls!` and the rest of
+      the buffer list are step 3.2.)
 - [ ] **Window ids** (1000 upward, never reused) as well as window numbers
-      (position in the layout, 1 upward), and **tab page handles**.
-- [ ] **Variables with scope:** a key-value store per buffer (`b:`), window
+      (position in the layout, 1 upward): `winid` and `winnr` of every pane
+      in `panes()`, and `{:w, winid}` wherever a window is named. *Still to
+      do:* **tab page handles**, with tab pages (step 3.4); until then
+      there is one tab page.
+- [x] **Variables with scope:** a key-value store per buffer (`b:`), window
       (`w:`), tab page (`t:`) and one global (`g:`), holding any Elixir
-      term. `b:changedtick` counts changes to a buffer. Read-only editor
-      values (`v:count`, `v:register` and the rest of the 99 `v:` names)
-      are functions on the session, each row of a table in the manual;
-      the writable ones are writable (`v:hlsearch`, `v:errmsg`,
-      `v:warningmsg`, `v:statusmsg`, `v:char`, `v:completed_item`,
-      `v:fcs_choice`, `v:swapchoice`, `v:this_session`, `v:searchforward`).
-      A script can watch a store for changes to a key.
-- [ ] **Buffer-local and window-local things have one home:** keymaps,
-      user commands, autocommands, options and variables that belong to a
-      buffer die with it. `Runtime.Document` owns its buffer's; the
-      workspace owns windows'.
-- [ ] **`changedtick` and change records.** Every edit produces a record
-      (first line, old last line, new last line, byte offsets and lengths)
-      that later feeds change listeners (6.3), tree-sitter (7.1) and the
-      language client (7.2). The record is built in `Core.Buffer.apply/3`,
-      where the edit is known exactly.
+      term (`get_var/3`, `set_var/3`, `del_var/2`, `vars/1`).
+      `b:changedtick` counts changes to a buffer. The editor's own values
+      are the `v:` names, all of Neovim's (held to its own list by
+      `test/oracle/vvars_test.exs`): the ones VimScenic gives a meaning to
+      so far are read from the session (`v:count`, `v:count1`,
+      `v:prevcount`, `v:register`, `v:errmsg`, `v:statusmsg`,
+      `v:searchforward`, `v:echospace`, the constants), the rest read as
+      the value Neovim starts with until their step builds them, and the
+      writable ones are writable (`v:hlsearch`, `v:errmsg`, `v:warningmsg`,
+      `v:statusmsg`, `v:char`, `v:completed_item`, `v:fcs_choice`,
+      `v:swapchoice`, `v:this_session`, `v:searchforward` and the others
+      Neovim lets a script write). A script can watch a store for changes
+      to a key (`watch_var/3`, a name or a prefix with `*`).
+- [x] **Buffer-local and window-local things have one home:** a buffer's
+      options and its variables are in its document, its key bindings
+      (`map(…, buffer: true)`) with its record in the session, and all of
+      them die with it; a window's options and variables are with its pane,
+      go with it from buffer to buffer, and die with it. A watch on a
+      buffer's or a window's variables ends with it. (User commands and
+      autocommands that belong to a buffer come with steps 2.5 and 6.2,
+      and live in the same places.)
+- [x] **`changedtick` and change records.** Every edit produces a record
+      (first line, old last line, new last line, byte offsets and lengths:
+      the numbers Neovim gives `on_bytes` and `on_lines`, and the text that
+      came) that later feeds change listeners (6.3), tree-sitter (7.1) and
+      the language client (7.2). The record is built in `Core.Buffer`,
+      where the edit is known exactly, and only while someone listens
+      (`Buffer.listen/2`, `Document.listen/2`, `listen/1` in the API): with
+      nobody listening an edit costs what it did. Undo, redo and a reload
+      from disk are recorded as the changes they are.
 
-**Where:** `runtime/session.ex`, `runtime/document.ex`, `core/buffer.ex`,
-`core/layout.ex`.
+**Where:** `runtime/session.ex`, `runtime/document.ex`, `runtime/vars.ex`,
+`core/buffer.ex`, `core/text.ex`, `core/vim.ex` (the last count and
+register), the API.
 **Done when:** `:ls` shows stable numbers across opening and closing, and a
 test shows change records replay one buffer into another exactly.
+**Where it stands:** that bar is met (`test/runtime/handles_test.exs`,
+`test/core/changes_test.exs`: a property replays the records of generated
+key sequences, and a listener in the running editor keeps a true copy
+through edits, substitutes, undo, redo and a reload). Tab page handles wait
+for tab pages.
 
 ## 0.4 Event bus
 
@@ -248,39 +273,52 @@ Neovim has 136 autocommand events. The user-facing `:autocmd` is step 6.2;
 this step is the plumbing, so each later step can announce what it does as
 it is built.
 
-- [ ] **`Runtime.Events.emit(event, data)`** from the workspace and from
-      documents, with the data Neovim passes: buffer, file, match, window,
-      and event-specific fields.
-- [ ] **Ordering as in Vim.** Handlers for an event run in the order they
-      were added, on the workspace's own turn, before the next key is read.
-      *Pre* events run before the action and can change or veto it where
-      Vim allows (`BufWritePre` may edit the text; `BufWriteCmd` replaces
-      the write).
-- [ ] **No re-entry by default.** An event raised while handling an event
-      is dropped unless the handler asked for nesting, as `++nested` does;
-      nesting stops at depth 10 (`E218`). The exceptions are Vim's: some
-      events fire even inside a non-nested handler (`Chan*`,
-      `CmdUndefined`, `Signal`, `TermRequest`), some never recurse, and a
-      scroll caused by a handler is announced afterwards, not dropped.
-- [ ] **Locks while a handler runs.** Each event states what its handlers
+- [x] **`Runtime.Events.emit(session, event, fields)`** from the workspace
+      (a document tells the workspace, which announces on its own turn),
+      with the data Neovim passes: buffer, file, match, window, and the
+      event's own fields (`v:event`). The names are Neovim's, old ones
+      among them (`priv/events.exs`, written from the pinned Neovim by
+      `scripts/parity/events_table.py`; `VimScenic.Core.Events`). From
+      Elixir a handler is added with `autocmd(events, opts, fun)`, the form
+      step 6.2 builds on.
+- [x] **Ordering as in Vim.** Handlers for an event run in the order they
+      were added, on the workspace's own turn, before the next key is read:
+      each runs in a process of its own, and the workspace answers what it
+      asks of the API and takes nothing else until it has returned
+      (`Ctrl-C` stops one that does not). *Pre* events run before the
+      action and can change or veto it where Vim allows (`BufWritePre` may
+      edit the text; `BufWriteCmd` replaces the write).
+- [x] **No re-entry by default.** An event raised while handling an event
+      is dropped unless the handler asked for nesting (`nested: true`, as
+      `++nested` does); nesting stops at depth 10 (`E218`). The exceptions
+      are Vim's: some events fire even inside a non-nested handler
+      (`Chan*`, `CmdUndefined`, `FuncUndefined`, `Signal`, `TermRequest`,
+      `TermResponse`), some never give rise to themselves, and a scroll
+      caused by a handler is announced afterwards, not dropped.
+- [x] **Locks while a handler runs.** Each event states what its handlers
       may not do, with Vim's errors: the text lock (no buffer changes, no
-      switching buffers or windows, `E565`/`E523`), the layout lock for
-      window events, "may not change the layout" for `DiffUpdated`. API
-      calls honour the same locks, and the sandbox of step 5.9 is one more
-      of them.
-- [ ] **The handler set is fixed when the event fires:** handlers added
-      during it wait for the next time; buffer-local handlers of a buffer
-      wiped meanwhile are skipped.
-- [ ] **Handlers that decide the outcome** through the value Vim uses:
-      `v:char` (`InsertCharPre`), `v:swapchoice` (`SwapExists`),
-      `v:fcs_choice` (`FileChangedShell`), abort for `CmdlineLeave`; a
+      switching buffers or windows, `E565`), the layout lock for window
+      events (`E1312`), "may not edit another buffer" (`E788`) and "may not
+      change buffer information" (`E811`). API calls honour the same locks:
+      the call that tries is answered with the error and nothing of it is
+      done. The sandbox of step 5.9 is one more of them. *Not yet:* `E201`
+      (a `*ReadPre` handler that changes the current buffer) and `E1546`.
+- [x] **The handler set is fixed when the event fires:** handlers added
+      during it wait for the next time; one taken away meanwhile does not
+      run, and neither do buffer-local handlers of a buffer wiped meanwhile.
+- [x] **Handlers that decide the outcome** through the value Vim uses:
+      `v:char` (`InsertCharPre`), `v:fcs_choice` (`FileChangedShell`),
+      abort for `CmdlineLeave` (`set_var(:v, "event", %{abort: true})`); a
       handler that raises in a `*Pre` event abandons the command and the
-      matching `*Post` event does not fire.
-- [ ] **For some events the current buffer is not the event's buffer**
+      matching `*Post` event does not fire. (`v:swapchoice` has nothing to
+      decide: there are no swap files.)
+- [x] **For some events the current buffer is not the event's buffer**
       (`BufAdd`, `BufDelete`, `BufUnload`, `BufWipeout`); the data says
-      which is which. The search pattern, its highlighting and `.` are
-      saved and restored around handlers.
-- [ ] **The first events,** from what exists today: `BufNew`, `BufAdd`,
+      which is which (`buf`). The search pattern and `.` are saved and
+      restored around handlers. *Not yet:* the highlighting of the pattern,
+      which a handler's search changes until the next search (with
+      `'hlsearch'`, step 2.3).
+- [x] **The first events,** from what exists today: `BufNew`, `BufAdd`,
       `BufReadPre`, `BufReadPost`, `BufNewFile`, `BufEnter`, `BufLeave`,
       `BufWinEnter`, `BufWinLeave`, `BufWritePre`, `BufWritePost`,
       `BufDelete`, `BufUnload`, `BufWipeout`, `WinNew`, `WinEnter`,
@@ -288,17 +326,61 @@ it is built.
       `InsertLeave`, `InsertCharPre`, `ModeChanged`, `CursorMoved`,
       `CursorMovedI`, `TextChanged`, `TextChangedI`, `TextYankPost`,
       `CmdlineEnter`, `CmdlineLeave`, `CmdlineChanged`, `VimEnter`,
-      `VimLeavePre`, `VimLeave`, `VimResized`, `FocusGained`, `FocusLost`,
-      `OptionSet`, `DirChanged`, `FileChangedShell`, `SafeState`.
-- [ ] **`CursorHold`** after `'updatetime'` with no key, by a timer the
-      workspace cancels on input.
-- [ ] **Cost when nobody listens is nothing:** an event with no handler
-      builds no data.
+      `VimLeavePre`, `VimLeave`, `VimResized`, `OptionSet`, `DirChanged`,
+      `FileChangedShell`, `SafeState`; and with them `BufHidden`,
+      `BufWriteCmd`, `CmdlineLeavePre`, `InsertLeavePre`, `DirChangedPre`,
+      `ExitPre` and `FileChangedShellPost`, which come at the same places.
+      *Not yet:* `FocusGained` and `FocusLost`: the window does not say
+      when it gains or loses the keyboard.
+- [x] **`CursorHold`** after `'updatetime'` with no key, by a timer the
+      workspace cancels on input. (`'updatetime'` is built for it.)
+- [x] **Cost when nobody listens is nothing:** an event with no handler
+      builds no data, and with no handler at all nothing is worked out
+      about a key or asked of a document.
+- [x] **In the program:** `:help events` lists every event that fires with
+      what it tells of, `:help BufEnter` goes to one, and one of Vim's that
+      does not fire yet is answered as such. The documentation gate holds
+      the list to the parity tables.
 
-**Where:** new `runtime/events.ex`; calls added in `runtime/workspace.ex`
-and `runtime/document.ex`.
+**Where:** `core/events.ex` (the names and each event's rules),
+`runtime/events.ex` (the bus), calls in `runtime/session.ex` (buffers and
+windows), `runtime/workspace.ex` (keys, modes, the main loop),
+`runtime/commands.ex` (writing, directories), `runtime/options.ex`.
 **Done when:** a test subscribes to every event above and sees them in
 Vim's order for: open a file, edit, write, split, close.
+**Where it stands:** that bar is met, against Neovim itself:
+`test/oracle/events_test.exs` types the same keys into Neovim and into
+VimScenic, listening to every event that fires, and compares what each
+announced after every step, for that scenario and for operators, Insert
+mode, Visual mode, buffers, windows, the command line, options and the
+directory. `test/runtime/events_test.exs` holds the bus to its rules, and
+the spex show a handler in `init.exs` at work.
+
+To match Neovim's order the first file edited now takes the number of the
+empty buffer the editor starts with, as in Vim (a behaviour of step 0.3):
+`a.txt` is buffer 1, not 2.
+
+Differences found on the way, for the steps that own them:
+
+- `:bdelete` takes a buffer away for good, as `:bwipeout` does, so
+  `BufWipeout` follows `BufDelete`; and a buffer with no name that nothing
+  was typed in goes when its last window shows something else, where Vim
+  hides it. (Step 3.2.)
+- `:edit {file}` naming the file already in the window reads it again in
+  Vim; here it does nothing. (Step 3.2.)
+- A change that leaves the text as it was (`rx` on an `x`) counts as a
+  change in Neovim (`TextChanged`, `b:changedtick`); here it is an undo
+  step and nothing more. (Step 1.x, with the rest of `r`.)
+- Neovim announces `OptionSet` for `'modified'` when a buffer first
+  changes and when it is written. `'modified'` is not an option yet.
+  (Step 3.2.)
+- `InsertEnter` handlers see the mode as Insert already, and
+  `v:insertmode` is not set. (Step 1.9, with Replace mode.)
+- `BufFilePre` and `BufFilePost` (`:saveas`, `:file`) are not announced.
+  (Step 3.2.)
+- Commands defined with `define_command/4` still run beside the editor,
+  not on its turn as handlers do: keys typed while one runs are not held
+  back. (Step 2.5; `Runtime.Events.inside/2` is the way.)
 
 ## 0.5 Vim regular expressions
 
@@ -306,58 +388,172 @@ Decided: `/`, `?`, `:s`, `:g`, `:vimgrep`, `:syntax`-like matching and every
 option that holds a pattern take **Vim's** syntax. Elixir's `:re` (PCRE)
 stays the engine; a translator sits in front of it.
 
-- [ ] **`Core.VimRegex.compile(source, opts)`** returning a compiled
-      pattern and the flags found. Pure, and total: a pattern it cannot
-      translate is an error with Vim's message (`E486`, `E54` …), never a
-      crash and never a different match.
-- [ ] **Magic levels:** `\m` (default), `\v`, `\M`, `\V`, switchable inside
+- [x] **`Core.VimRegex.compile(source, opts)`** returning a compiled
+      pattern and the flags found. Pure, and total: a pattern is read as
+      Vim reads it (a port of Vim's own reader, `Core.VimRegex.Parser`) and
+      is either refused with the message Neovim gives or written out for
+      PCRE; never a crash. (Neovim's messages for most mistakes are those
+      of its newer engine, `E866`, `E869`, `E871` and their kin, and those
+      are the ones given.)
+- [x] **Magic levels:** `\m` (default), `\v`, `\M`, `\V`, switchable inside
       the pattern.
-- [ ] **Atoms:** `.`, `^`, `$`, `\<`, `\>`, `\zs`, `\ze`, `\_.`, `\_s` and
+- [x] **Atoms:** `.`, `^`, `$`, `\<`, `\>`, `\zs`, `\ze`, `\_.`, `\_s` and
       the other `\_x` (match across lines), `\n`, `\r`, `\t`, `\e`, `\b`,
       `~` (last substitute string), `\%^`, `\%$`, `\%V` (inside the Visual
-      area), `\%#` (cursor), `\%'m` (mark), `\%23l` `\%<23l` `\%>23l` and
-      the same for `c` and `v` (line, column, virtual column), `\%d123`
-      `\%x2a` `\%u20ac` `\%U…` (code points), `\%[…]` (optional sequence),
-      `\%C` (ignore combining characters).
-- [ ] **Classes:** `\i \I \k \K \f \F \p \P \s \S \d \D \x \X \o \O \w \W
-      \h \H \a \A \l \L \u \U`, each tied to the option that defines it
-      (`'iskeyword'`, `'isident'`, `'isfname'`), `[…]` with `[:alpha:]` and
-      friends, equivalence classes `[[=a=]]`.
-- [ ] **Multis:** `*`, `\+`, `\=`, `\?`, `\{n,m}`, `\{-n,m}` (as few as
-      possible), `\@>`, `\@=`, `\@!`, `\@<=`, `\@<!` (with Vim's limits on
-      look-behind length).
-- [ ] **Groups:** `\(…\)`, `\%(…\)`, `\|`, `\&` (both branches must match
+      area, a block too), `\%#` (cursor), `\%'m` (mark), `\%23l` `\%<23l`
+      `\%>23l` and the same for `c` and `v` (line, column, virtual column,
+      and `.` for the cursor's), `\%d123` `\%x2a` `\%u20ac` `\%U…` (code
+      points), `\%[…]` (optional sequence), `\%C` and `\Z` (combining
+      characters). *Not yet:* a position item in a pattern that also
+      crosses lines is refused.
+- [x] **Classes:** `\i \I \k \K \f \F \p \P \s \S \d \D \x \X \o \O \w \W
+      \h \H \a \A \l \L \u \U`, `[…]` with `[:alpha:]` and friends,
+      equivalence classes `[[=a=]]`. What each takes is asked of Neovim,
+      over all of Unicode, and written down (`priv/regex_classes.exs`, by
+      `scripts/parity/regex_table.py`). *Not yet:* `\i`, `\k` and `\f` are
+      those of the options' defaults: `'iskeyword'`, `'isident'` and
+      `'isfname'` are step 4.3.
+- [x] **Multis:** `*`, `\+`, `\=`, `\?`, `\{n,m}`, `\{-n,m}` (as few as
+      possible), `\@>`, `\@=`, `\@!`, `\@<=`, `\@<!`. A look-behind may be
+      of any length up to 255 characters, or the limit written (`\@3<=`).
+- [x] **Groups:** `\(…\)`, `\%(…\)`, `\|`, `\&` (both branches must match
       at the same place), back references `\1`–`\9`, `\z(…\)` out (syntax
       files only).
-- [ ] **Case:** `\c`, `\C`, with `'ignorecase'` and `'smartcase'` applied
-      when neither is present.
-- [ ] **Match semantics that differ from PCRE** are handled, not ignored:
+- [x] **Case:** `\c`, `\C`, with `'ignorecase'` and `'smartcase'` applied
+      when neither is present. `\l` and `\u` keep to their case and
+      `[a-z]` does not, as in Vim. `*` and `#` never go by `'smartcase'`,
+      and neither does the search they made when `n`, `N` or `/<CR>` makes
+      it again.
+- [x] **Match semantics that differ from PCRE** are handled, not ignored:
       Vim's alternation and `\&`, `\zs` setting the start after the match
-      was found, `$` meaning end of line only at the end of a branch,
-      `\{}` counts, line-crossing atoms working on a buffer that stores
-      lines apart.
-- [ ] **A matcher over the buffer,** not over one string: forward and
-      backward search from a position, wrap-around, with a time budget
-      (`'redrawtime'`, `'maxmempattern'`) so a bad pattern cannot hang the
-      editor; `Ctrl-C` stops it.
-- [ ] **`'regexpengine'`** is accepted and ignored.
-- [ ] **Project search and the pickers keep PCRE** behind a flag, since
-      they are not Vim features; `:vimgrep` uses Vim's syntax.
+      was found (and a later `\zs` cancelling an earlier `\ze`), `$`
+      meaning end of line only at the end of a branch, `\{}` counts (past
+      PCRE's 65535 too), line-crossing atoms working on a buffer that
+      stores lines apart, the start of a line after the last line break,
+      and characters with combining characters: a class takes the
+      character whole, a character written out does not match one that has
+      an accent more, combining characters written in the pattern are
+      looked for in any order, and a match does not end inside a character.
+- [x] **A matcher over the buffer,** not over one string, each a port of
+      Vim's own loop: `search/5` forward and backward from a position with
+      wrap-around (`searchit`: matches found by searching do not overlap),
+      `substitutions/4` for `:s` (`do_sub`: a match of nothing counts once
+      in a place; a match across lines joins them, and what is left of the
+      last line is looked through with the replacement before it; `:s/\n//`
+      is a join) and `highlights/4` for what is shown. One match may take
+      the steps `'maxmempattern'` allows (`E363`), and highlighting gives
+      up after `'redrawtime'`; both options are built for it. *Not yet:*
+      `Ctrl-C` stopping a search (step 0.6).
+- [x] **`'regexpengine'`** is accepted and ignored, and so is `\%#=1` at
+      the start of a pattern.
+- [x] **Project search and the pickers keep PCRE,** since they are not Vim
+      features (`Core.Pattern`); `:vimgrep` (step 5.7) uses Vim's syntax.
+- [x] **For scripts:** `regex/1`, `regex_match/2` and `regex_match_line/4`
+      in `VimScenic.API`, which are Neovim's `vim.regex()`,
+      `regex:match_str()` and `regex:match_line()`.
 
-**Where:** new `core/vim_regex.ex`; `core/pattern.ex` becomes a thin caller;
-`core/buffer.ex` search functions.
+**Where:** `core/vim_regex.ex` and `core/vim_regex/parser.ex`;
+`core/pattern.ex` is what is left for the project search; `core/buffer.ex`
+(`/`, `?`, `n`, `N`, `*`, `#`, `:s`), `core/motion.ex`, `core/frame.ex`
+(highlighting), `core/ex.ex` (where the pattern of `:s` ends: not at a
+delimiter inside a collection), `core/vim.ex` (`\?` after `?`).
 **Done when:** every example in Neovim's `pattern.txt` gives the same
 matches in the oracle, plus 5,000 generated patterns over random text.
+**Where it stands:** that bar is met. `test/oracle/regex_test.exs` gives
+each pattern to Neovim and to VimScenic, searches for it from the top again
+and again, and runs `:s` with the `g` flag over every line: the places
+found, the text left and the message of a pattern refused must be the same.
+It does so for every example of `pattern.txt` and every item of the syntax
+(some 600 patterns written by hand, in
+`test/support/oracle/regex_cases.exs`), and for 5,000 patterns made at
+random from what people write: characters, classes, collections, groups,
+alternatives, multis greedy and not, anchors, `\zs` and `\ze`, optional
+sequences, patterns across lines, text with tabs and accents. All of them
+agree (50,000 did, while this was built). `test/oracle/search_test.exs`
+types searches and substitutes into both editors (141 cases), and
+`test/core/vim_regex_test.exs` and `test/core/search_test.exs` hold the
+same without Neovim at hand.
+
+**Where Vim's answer is its engine's, not its syntax's.** PCRE tries
+alternatives in the order written and goes back; Vim's engine follows all
+of them at once, and where two of its threads meet, which one wins is a
+matter of its insides. A second 5,000 random patterns are made of
+everything at once to find those places (look-arounds and `\&` inside
+repeats, back references, `\zs` inside groups that repeat): about 15 of the
+5,000 differ, and the test holds that number under 50. They are of these
+kinds, and in each VimScenic gives the plain answer:
+
+- A `\ze` inside a look-ahead (`\(a\zeb\)\@=`) ends the match there in Vim
+  when its engine tries the look-ahead before what follows it, and not
+  when it tries it after; which it does is decided by a guess at which is
+  cheaper. Here a `\zs` or `\ze` inside a look-around, in `\@>`, or in a
+  branch before `\&` says nothing.
+- Where an alternative that can match nothing stands beside `^`, `\<` or a
+  look-around (`^a\{-}\|b\=`), Vim may give the longer match, the anchor
+  having held its thread back a step. Here the first alternative that
+  matches is the one.
+- A group that repeats and matches nothing the last time round
+  (`\(\w\=\)\+`) keeps what it took the time before in Vim; here it has
+  taken nothing.
+- `\@>` over an optional sequence, and back references to groups inside
+  look-arounds, in a handful of shapes; and three patterns where Vim's own
+  engine gives up with `E363` and this one answers.
+- In `:s`, a group that lies in a line already replaced (`\(\n\)\zs.`) is
+  read by Vim out of the new text.
+- Text with combining characters: where a character written in the pattern
+  meets a letter that has an accent in the text, Vim's engine starts taking
+  that letter and its accent as two characters, for every part of the
+  pattern at once (`.\=a` then finds the accent alone). Here a class
+  always takes the letter whole.
+
+Other differences, for the steps that own them:
+
+- A pattern PCRE needs more steps for than `'maxmempattern'` allows is
+  given up with `E363` where Vim's engine, which never goes back, would
+  find its match: `.*a.*b` on a line of some thousand characters without a
+  `b`. (Step 8.3.)
+- A search in a file of 200,000 lines takes about 0.2 s, and `:%s` making
+  200,000 replacements 1.6 s; a pattern across lines joins the buffer for
+  each search. (Step 8.3.)
+- Two messages where Vim gives a second after the first: `a\{` is `E554`
+  and then `E870`, a reversed range in `:s` is `E944` and then `E476`;
+  here the first alone.
+- The replacement of `:s` takes `&`, `\0`–`\9`, `\r`, `\n`, `\t` and a
+  backslash before any other character; `\u`, `\U`, `\l`, `\L`, `\e`, `\E`,
+  `~` and `\=` are step 1.14, with the flags `&`, `c`, `p`, `#`, `l`, `r`.
+  `:s` does not make its pattern the one `n` repeats, and what it last put
+  in place (`~` in a pattern) is kept by buffer, not once for the editor.
+  (Step 1.14.)
+- A search offset (`/pat/e+1`, `/pat/;/other/`) is not read: the whole
+  line after `/` is the pattern. (Step 1.14.)
+- A match that takes a line break is highlighted in the characters of each
+  line, not at the line break itself; one that began above the first line
+  shown is not highlighted, as in Vim, and one that runs more than 100
+  lines below the last line shown is followed no further. (Step 1.14.)
 
 ## 0.6 Keys, typeahead and timeouts
 
-- [ ] **Every key name Vim knows** parses and prints: `<F1>`–`<F63>`,
+- [x] **Every key name Vim knows** parses and prints: `<F1>`–`<F63>`,
       `<Help>`, `<Undo>`, `<Find>`, `<Select>`, `<kOrigin>`, `<Char-N>`,
       keypad keys (`<kPlus>`, `<k0>` …), `<Nul>`, `<NL>`, `<Bar>`, `<Bslash>`,
-      `<lt>`, modifiers `<S-…>`, `<C-…>`, `<M-…>`/`<A-…>`, `<D-…>`, combined
-      (`<C-S-…>`), mouse keys (`<LeftMouse>`, `<LeftDrag>`, `<LeftRelease>`,
-      `<2-LeftMouse>` …, wheel keys), and the pseudo-keys `<Nop>`,
-      `<Plug>`, `<Cmd>`, `<Ignore>`, `<Leader>`, `<LocalLeader>`.
+      `<lt>`, modifiers `<S-…>`, `<C-…>`, `<M-…>`/`<A-…>`, `<T-…>`, `<D-…>`,
+      combined (`<C-S-…>`), mouse keys (`<LeftMouse>`, `<LeftDrag>`,
+      `<LeftRelease>`, `<2-LeftMouse>` …, wheel keys), `<t_xx>`, and
+      `<Plug>`, `<Cmd>`, `<Ignore>`, `<Leader>`, `<LocalLeader>`. The names
+      are asked of Neovim (`priv/key_names.exs`, 186 of them with the
+      other names of each key, by `scripts/parity/key_names_table.py`), and
+      `Core.Keys.parse/2` reads what Neovim reads as the same key: Shift
+      with a letter is the capital, Ctrl with `[ i m j @ ?` is `<Esc>`
+      `<Tab>` `<CR>` `<NL>` `<Nul>` and DEL whatever else is held, and a
+      key may be `-` or `>`. `Core.Keys.print/1` spells a key as Neovim
+      does (`<C-W>`, `<M-C-A>`, `<Space>`). `<Nop>` and `<SID>` are no
+      keys, as in Vim: they are read where a mapping is given (step 2.5).
+      `test/oracle/key_names_test.exs` holds reading and printing to
+      Neovim over every name with 24 spellings of the modifiers, and
+      `test/core/keys_test.exs` has the round trip as a property.
+      Ctrl-J is now written `<NL>`, as Vim writes it. *Not yet:* the
+      keypad keys and the mouse keys do not come from the window as these
+      keys (steps 4.9 and below).
 - [ ] **A typeahead buffer** between the window and the interpreter, so
       keys from a mapping, `:normal`, a macro, `feedkeys()` and the keyboard
       queue in the order Vim defines, with "remap or not" carried per key.

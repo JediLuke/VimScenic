@@ -57,7 +57,15 @@ defmodule VimScenic.Core.Options do
       "With 'ignorecase', a pattern that has a capital letter in it matches case after all",
     "scrolloff" => "How many lines are kept in view above and below the cursor",
     "clipboard" =>
-      "With unnamedplus, yanks and deletes also go to the system clipboard and puts come from it"
+      "With unnamedplus, yanks and deletes also go to the system clipboard and puts come from it",
+    "updatetime" =>
+      "How many milliseconds pass without a key in Normal mode before CursorHold is announced",
+    "maxmempattern" =>
+      "How far one match of a pattern may go before it is given up with E363 (in Vim, kilobytes of memory)",
+    "redrawtime" =>
+      "How many milliseconds highlighting what the last search matches may take, before it is left out",
+    "regexpengine" =>
+      "Which of Vim's two pattern engines to use: taken, and ignored (there is one here)"
   }
 
   @file_path Path.expand("../../../priv/options.exs", __DIR__)

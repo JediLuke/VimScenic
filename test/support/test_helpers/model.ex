@@ -19,7 +19,9 @@ defmodule VimScenic.TestHelpers.Model do
       it is the end of whatever line the cursor lands on. A move that cannot
       move leaves the wanted column as it was.
     * `0` goes to the first column, `$` to the last character.
-    * `x` deletes the character under the cursor; nothing on an empty line.
+    * `x` deletes the character under the cursor. On an empty line it has
+      nothing to delete, and the column the cursor is in is the wanted
+      column afterwards all the same (so `$x` there forgets the `$`).
     * `D` deletes from the cursor to the end of the line.
     * `dd` deletes the line; the cursor goes to the wanted column of the
       line that takes its place (Neovim's 'nostartofline'), and that is
@@ -36,9 +38,12 @@ defmodule VimScenic.TestHelpers.Model do
       that was split, or as much of it as lay before the cursor, and the
       text carried down to it loses its own leading spaces.
     * An indent that `o`, `O` or Enter put in is automatic until something
-      is typed after it. While it is, and the cursor is at the end of its
-      line, it is taken away again by Escape, by Up or Down to another line,
-      and (from the line being left) by Enter.
+      is typed after it, the cursor is moved along the line (Left or Right
+      that has nowhere to go moves nothing; Home and End always count), or
+      Delete is pressed, whether or not it had anything to delete. While it
+      is, and the cursor is at the end of its line, it is taken away again
+      by Escape, by Up or Down to another line, and (from the line being
+      left) by Enter.
     * Backspace deletes the character before the cursor; at the start of a
       line it joins the line to the one above. When only spaces lie before
       the cursor, it goes back to the previous indent stop (two columns).
@@ -174,13 +179,21 @@ defmodule VimScenic.TestHelpers.Model do
         lines = m.lines |> List.replace_at(m.line, before <> below) |> List.delete_at(m.line + 1)
         at(%{m | lines: lines, auto: false}, m.line, m.col)
 
+      # nothing to delete, and the indent is automatic no longer all the same
       true ->
-        m
+        %{m | auto: false}
     end
   end
 
-  defp insert(m, :left), do: at(%{m | auto: false}, m.line, max(m.col - 1, 0))
-  defp insert(m, :right), do: at(%{m | auto: false}, m.line, min(m.col + 1, len(m)))
+  # Left or Right that has nowhere to go is no movement: an automatic
+  # indent stays automatic.
+  defp insert(%{col: 0} = m, :left), do: m
+  defp insert(m, :left), do: at(%{m | auto: false}, m.line, m.col - 1)
+
+  defp insert(m, :right) do
+    if m.col < len(m), do: at(%{m | auto: false}, m.line, m.col + 1), else: m
+  end
+
   defp insert(m, :home), do: at(%{m | auto: false}, m.line, 0)
   defp insert(m, :end), do: %{at(%{m | auto: false}, m.line, len(m)) | want: :end}
   defp insert(m, :up), do: leave_line(m, -1)
@@ -222,7 +235,7 @@ defmodule VimScenic.TestHelpers.Model do
 
   defp normal(m, :x) do
     if current(m) == "" do
-      m
+      at(m, m.line, 0)
     else
       {before, rest} = split(m)
       m = put_line(m, before <> String.slice(rest, 1..-1//1))

@@ -19,7 +19,7 @@ defmodule VimScenic.Runtime.Workspace do
   use GenServer
 
   alias VimScenic.Core.{Ex, Keys, Layout, Menu, Vim}
-  alias VimScenic.Runtime.{Commands, Document, MenuBar, Picker, Session, Sources}
+  alias VimScenic.Runtime.{Commands, Document, Events, MenuBar, Picker, Session, Sources}
 
   # ── client ──────────────────────────────────────────────────────────────
 
@@ -157,7 +157,13 @@ defmodule VimScenic.Runtime.Workspace do
   end
 
   def handle_cast({:resize, cols, rows}, s) do
-    change(s, &Session.sync_geometry(%{&1 | size: {max(cols, 10), max(rows, 3)}}))
+    size = {max(cols, 10), max(rows, 3)}
+
+    change(s, fn s ->
+      resized? = size != s.size
+      s = Session.sync_geometry(%{s | size: size})
+      if resized?, do: Events.emit(s, "VimResized"), else: s
+    end)
   end
 
   def handle_cast({:click, x, y}, s), do: change(s, &click_at(&1, x, y))
@@ -205,16 +211,7 @@ defmodule VimScenic.Runtime.Workspace do
     end)
   end
 
-  def handle_call(:snapshot, _from, s) do
-    snapshot = %{
-      layout: layout_snapshot(s),
-      input: input_snapshot(s),
-      picker: Picker.snapshot(s),
-      menu: MenuBar.snapshot(s)
-    }
-
-    {:reply, snapshot, s}
-  end
+  def handle_call(:snapshot, _from, s), do: {:reply, snapshot(s), s}
 
   def handle_call({:update, fun}, _from, s) do
     answer(s, fn s ->
@@ -238,6 +235,61 @@ defmodule VimScenic.Runtime.Workspace do
   defp reply(:ok, _s), do: :ok
   defp reply(:error, s), do: {:error, s.message && s.message.text}
 
+  defp snapshot(s) do
+    %{
+      layout: layout_snapshot(s),
+      input: input_snapshot(s),
+      picker: Picker.snapshot(s),
+      menu: MenuBar.snapshot(s)
+    }
+  end
+
+  @doc false
+  # Answer a request made of the workspace while it is waiting for a
+  # handler of the user's to return (`VimScenic.Runtime.Events.inside/2`):
+  # what `handle_call/3` does with it, without the publishing and the
+  # events of the main loop, which wait until the workspace is back at its
+  # own. `{reply, session}`.
+  #
+  # A handler may be forbidden something (`Events.allow!/2`): the request
+  # that tried it is abandoned whole, and Vim's error is its answer.
+  def serve(request, %Session{} = s) do
+    case request do
+      {:keys, string} ->
+        {:ok, string |> Keys.parse() |> Enum.reduce(s, &key(&2, &1))}
+
+      {:command, name, args} ->
+        {status, s} = command(%{s | message: nil}, name, args)
+        {reply(status, s), s}
+
+      {:ex, text} ->
+        {status, s} = ex(%{s | message: nil}, text)
+        {reply(status, s), s}
+
+      :snapshot ->
+        {snapshot(s), s}
+
+      {:update, fun} ->
+        {s, result} = fun.(s)
+        {result, s}
+
+      {:read, fun} ->
+        {fun.(s), s}
+
+      {:reset, _opts} ->
+        {{:error, "E565: Not allowed to start the editor again from a handler"}, s}
+
+      _other ->
+        {{:error, "Unknown request"}, s}
+    end
+  catch
+    {:locked, message} ->
+      {{:error, message}, Session.error(s, message)}
+
+    :exit, {_, {GenServer, :call, [pid | _]}} when is_pid(pid) ->
+      {{:error, "A buffer stopped unexpectedly"}, reap(s)}
+  end
+
   @impl true
   def handle_info({:doc_event, id, event}, s) when is_map_key(s.docs, id) do
     change(s, &doc_event(&1, id, event))
@@ -251,6 +303,7 @@ defmodule VimScenic.Runtime.Workspace do
   end
 
   def handle_info({:workspace, fun}, s) when is_function(fun, 1), do: change(s, fun)
+  def handle_info({:cursor_hold, token}, s), do: change(s, &Events.held(&1, token))
   def handle_info(_message, s), do: {:noreply, s}
 
   # A change with nothing to report back.
@@ -306,11 +359,129 @@ defmodule VimScenic.Runtime.Workspace do
 
       true ->
         keymaps = keymaps || [elem(Session.doc_of(s), 1).keymap, s.keymap]
+        s = Events.typed(s)
+        was = s.vim
         {vim, cmds} = Vim.feed(s.vim, key, %{keymaps: keymaps, search: s.search})
-        {status, s} = run(%{s | vim: vim}, cmds)
-        %{s | vim: if(status == :ok, do: Vim.succeeded(s.vim), else: Vim.failed(s.vim))}
+
+        # with nobody listening, nothing is worked out about the key
+        if s.events.handlers == [] do
+          taken(%{s | vim: vim}, cmds)
+        else
+          announced(s, key, was, vim, cmds)
+        end
     end
   end
+
+  # Run what the interpreter made of a key, and tell it whether that failed.
+  defp taken(s, cmds) do
+    {status, s} = run(s, cmds)
+    %{s | vim: if(status == :ok, do: Vim.succeeded(s.vim), else: Vim.failed(s.vim))}
+  end
+
+  # The same, with the events of a key announced where Vim announces them:
+  # the command line and Insert mode being left before what the key does,
+  # everything else after.
+  defp announced(s, key, was, vim, cmds) do
+    from = Vim.mode_name(was)
+    to = Vim.mode_name(vim)
+
+    cond do
+      # <CR>, <Esc> or a backspace out of the command line
+      from == "c" and to != "c" ->
+        type = cmdtype(was.cmdline)
+        fields = [file: type, match: type]
+        typed = [abort: key in ["<Esc>", "<C-c>"], cmdtype: type, cmdlevel: 1]
+        s = Events.emit(s, "CmdlineLeavePre", fields ++ [data: Map.new(typed)])
+        {data, s} = Events.ask(s, "CmdlineLeave", fields ++ [data: Map.new(typed)])
+        # a handler may call the command off
+        cmds = if data[:abort] and not typed[:abort], do: [], else: cmds
+        s = mode_changed(%{s | vim: vim}, "c", to)
+        s |> taken(cmds) |> mode_changed(to, nil)
+
+      from == "i" and to != "i" ->
+        s = Events.emit(s, "InsertLeavePre")
+        s = taken(%{s | vim: vim}, cmds)
+        s |> mode_changed("i", nil) |> Events.emit("InsertLeave")
+
+      to == "c" and from != "c" ->
+        type = cmdtype(vim.cmdline)
+        s = taken(%{s | vim: vim}, cmds)
+        fields = [file: type, match: type, data: %{cmdtype: type, cmdlevel: 1}]
+        s |> Events.emit("CmdlineEnter", fields) |> mode_changed(from, nil)
+
+      from == "c" ->
+        s = taken(%{s | vim: vim}, cmds)
+
+        if s.vim.cmdline && was.cmdline && s.vim.cmdline.text != was.cmdline.text do
+          type = cmdtype(s.vim.cmdline)
+
+          Events.emit(s, "CmdlineChanged",
+            file: type,
+            match: type,
+            data: %{cmdtype: type, cmdlevel: 1}
+          )
+        else
+          s
+        end
+
+      true ->
+        # an operator is a moment of Operator-pending mode, even `x`
+        {s, from} =
+          if from == "n" and Enum.any?(cmds, &match?({:buf, {:operate, _, _, _}, _}, &1)),
+            do: {mode_changed(%{s | vim: vim}, "n", "no"), "no"},
+            else: {%{s | vim: vim}, from}
+
+        s = s |> typed_char(from, cmds) |> then(fn {s, cmds} -> taken(s, cmds) end)
+
+        # `i`, `o`, `cw`: the text is changed first and Insert mode entered after
+        s =
+          if from != "i" and Vim.mode_name(s.vim) == "i", do: Events.emit(s, "InsertEnter"), else: s
+
+        mode_changed(s, from, nil)
+    end
+  end
+
+  # `ModeChanged`, from one of Vim's mode names to another (the mode the
+  # interpreter is in now when `to` is nil). Its pattern is `old:new`.
+  defp mode_changed(s, from, to) do
+    to = to || Vim.mode_name(s.vim)
+
+    if from == to do
+      s
+    else
+      match = from <> ":" <> to
+      Events.emit(s, "ModeChanged", file: "", match: match, data: %{old_mode: from, new_mode: to})
+    end
+  end
+
+  # `InsertCharPre`: a character typed in Insert mode is about to go in.
+  # `v:char` is the character, and a handler may make it another text, or
+  # none. It is not announced for text that was not typed (`.`, a register).
+  defp typed_char(s, "i", [{:buf, insert, nil}] = cmds)
+       when insert == :insert_tab or elem(insert, 0) == :insert_text do
+    char = if insert == :insert_tab, do: "\t", else: elem(insert, 1)
+
+    if char != "\n" and Events.any?(s, "InsertCharPre") do
+      s = %{s | v: Map.put(s.v, "char", char)}
+      s = Events.emit(s, "InsertCharPre")
+      {now, v} = Map.pop(s.v, "char", "")
+      s = %{s | v: v}
+
+      cond do
+        now == char -> {s, cmds}
+        now == "" -> {s, []}
+        true -> {s, [{:buf, {:insert_text, now}, nil}]}
+      end
+    else
+      {s, cmds}
+    end
+  end
+
+  defp typed_char(s, _from, cmds), do: {s, cmds}
+
+  # What kind of command line it is, as `v:event.cmdtype` has it.
+  defp cmdtype(%{label: label}) when label in [":", "/", "?"], do: label
+  defp cmdtype(_line), do: "@"
 
   @doc false
   # Type keys as the grammar alone reads them. No keymap is consulted, the
@@ -365,6 +536,9 @@ defmodule VimScenic.Runtime.Workspace do
       %{text: text} -> {:ok, %{s | vim: Vim.type(s.vim, text |> String.split("\n") |> hd())}}
     end
   end
+
+  defp exec(s, {:search, %{source: _} = again, dir}),
+    do: {:ok, %{s | search: Map.put(again, :dir, dir)}}
 
   defp exec(s, {:search, source, dir}), do: {:ok, %{s | search: %{source: source, dir: dir}}}
 
@@ -512,14 +686,40 @@ defmodule VimScenic.Runtime.Workspace do
 
   # ── documents ───────────────────────────────────────────────────────────
 
+  # The file changed under a buffer with unsaved changes. A handler of
+  # `FileChangedShell` decides what happens, by `v:fcs_choice`: "reload" or
+  # "edit" read the file again and the changes are lost; anything else
+  # leaves the buffer alone. With no handler the editor says so and waits.
   defp doc_event(s, id, :changed_on_disk) do
     name = Document.info(s.docs[id].pid).name
-    Session.error(s, "#{name} changed on disk, and this buffer has unsaved changes")
+
+    if Events.any?(s, "FileChangedShell") do
+      s = %{s | v: Map.merge(s.v, %{"fcs_reason" => "conflict", "fcs_choice" => ""})}
+      s = Events.emit(s, "FileChangedShell", buf: id)
+      {choice, v} = Map.pop(s.v, "fcs_choice", "")
+      s = %{s | v: Map.delete(v, "fcs_reason")}
+
+      if choice in ["reload", "edit"] and is_map_key(s.docs, id) do
+        case Document.reload(s.docs[id].pid) do
+          :ok -> s |> Events.reread(id) |> Events.emit("FileChangedShellPost", buf: id)
+          {:error, message} -> Session.error(s, message)
+        end
+      else
+        s
+      end
+    else
+      Session.error(s, "#{name} changed on disk, and this buffer has unsaved changes")
+    end
   end
 
   defp doc_event(s, id, :reloaded) do
     name = Document.info(s.docs[id].pid).name
-    s |> Session.info("#{name} changed on disk: reloaded") |> VimScenic.Runtime.Diff.changed(id)
+
+    s
+    |> Session.info("#{name} changed on disk: reloaded")
+    |> VimScenic.Runtime.Diff.changed(id)
+    |> Events.reread(id)
+    |> Events.emit("FileChangedShellPost", buf: id)
   end
 
   defp doc_event(s, _id, {:effects, effects}), do: Commands.effects(s, effects)
@@ -531,7 +731,7 @@ defmodule VimScenic.Runtime.Workspace do
     panes = for {pane, %{doc: ^id}} <- s.panes, do: pane
     name = (s.docs[id].path && Session.display_name(s, s.docs[id].path)) || "buffer #{id}"
     special = s.special |> Enum.reject(fn {_, v} -> v == id end) |> Map.new()
-    s = %{s | docs: Map.delete(s.docs, id), special: special}
+    s = Events.forget_buffer(%{s | docs: Map.delete(s.docs, id), special: special}, id)
 
     s =
       Enum.reduce(panes, s, fn pane, s ->
@@ -560,6 +760,11 @@ defmodule VimScenic.Runtime.Workspace do
   # After anything that may have changed the session: publish, then act on a
   # quit that was granted.
   defp finish(s) do
+    # a watch on the variables of a buffer or window that is gone is over
+    s = if s.watchers == [], do: s, else: VimScenic.Runtime.Vars.prune(s)
+    # what the editor did is done: the events of the main loop, and those of
+    # leaving when it was told to quit
+    s = if s.quit, do: Events.leaving(s), else: Events.idle(s)
     s = publish(s)
 
     if s.quit do

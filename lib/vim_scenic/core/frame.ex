@@ -12,7 +12,7 @@ defmodule VimScenic.Core.Frame do
   pane: tabs are already expanded and horizontal scroll already applied.
   """
 
-  alias VimScenic.Core.{Buffer, Motion, Text}
+  alias VimScenic.Core.{Buffer, Text, VimRegex}
 
   @type row :: %{
           line: non_neg_integer | nil,
@@ -58,6 +58,7 @@ defmodule VimScenic.Core.Frame do
     tab = Buffer.option(buf, "tabstop")
     total = Text.line_count(buf.text)
     selection = selection(v)
+    found = found(buf, v)
 
     rows =
       buf.text
@@ -66,7 +67,7 @@ defmodule VimScenic.Core.Frame do
       |> Enum.flat_map(fn {text, l} ->
         count = if l > v.top, do: Map.get(v.fill, l, 0), else: min(v.lead, Map.get(v.fill, l, 0))
         fillers = List.duplicate(filler(), count)
-        fillers ++ [row(text, l, v, tab, buf.pattern, selection, decorate)]
+        fillers ++ [row(text, l, v, tab, Map.get(found, l, []), selection, decorate)]
       end)
       |> Enum.take(v.rows)
 
@@ -104,18 +105,22 @@ defmodule VimScenic.Core.Frame do
 
   defp filler, do: %{line: nil, text: "", spans: [], bg: :filler, sel: nil, matches: []}
 
-  defp row(text, l, v, tab, pattern, selection, decorate) do
+  # What the last search matches in the lines shown, by line. Looking is
+  # given up after 'redrawtime', and nothing is highlighted then.
+  defp found(%Buffer{pattern: nil}, _v), do: %{}
+
+  defp found(buf, v) do
+    deadline = System.monotonic_time(:millisecond) + Buffer.option(buf, "redrawtime")
+    context = buf |> Buffer.regex_context(v) |> Map.put(:deadline, deadline)
+    VimRegex.highlights(buf.pattern, buf.text, {v.top, v.top + v.rows - 1}, context)
+  end
+
+  defp row(text, l, v, tab, matches, selection, decorate) do
     {spans, bg} = decorate.(l, text)
     tabs? = String.contains?(text, "\t")
     col = if tabs?, do: &display_col(text, &1, tab), else: & &1
     shown = if tabs?, do: expand_tabs(text, tab), else: text
     len = String.length(text)
-
-    matches =
-      case pattern do
-        nil -> []
-        regex -> for {c, n} <- Motion.matches(regex, text), do: {c, n}
-      end
 
     %{
       line: l,

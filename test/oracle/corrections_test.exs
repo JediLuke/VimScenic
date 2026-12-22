@@ -251,6 +251,56 @@ defmodule VimScenic.Oracle.CorrectionsTest do
        {"|abcdef\nabcdef", "lllvhhohdu"},
        {"|abcdef\nabcdef\nabcdef", "jlVjdu"}
      ]},
+    {"redo puts the cursor back where it was only if that is still by the change",
+     [
+       # the line the command was typed on is gone: the cursor is on the first line that changed
+       {"one two\nthree four\nfive six\nse|ven\neight\nnine", "dku<C-r>"},
+       {"one two\nthree four\nfive six\nse|ven\neight\nnine", "dggu<C-r>"},
+       {"one two\nthree four\nfive six\nse|ven\neight\nnine", "Vkdu<C-r>"},
+       {"\n\n|\n\n\n", "cgg<Esc>u<C-r>"},
+       # it is still there, or the change is beside it: back where it was
+       {"one two\nthree four\nfive six\nse|ven\neight\nnine", "dju<C-r>"},
+       {"one two\nthree four\nfive six\nse|ven\neight\nnine", "dGu<C-r>"},
+       {"one two\nthree four\nfive six\nse|ven\neight\nnine", "ckx<Esc>u<C-r>"},
+       {"\n\n\n|\n\n", "ck<Esc>u<C-r>"},
+       {"one two\nthree four\nfive six\nse|ven\neight\nnine", "yykPu<C-r>"},
+       {"one two\nthree four\nfive six\nse|ven\neight\nnine", "Ox<Esc>u<C-r>"},
+       # a change made from far away
+       {"one two\nthree four\nfive six\nseven\nei|ght\nnine", ":1,2s/e/E/<CR>u"},
+       {"one two\nthree four\nfive six\nseven\nei|ght\nnine", ":1,2s/e/E/<CR>u<C-r>"},
+       {"one two\nthree four\nfive six\nseven\nei|ght\nnine", ":1,2s/e/E/<CR>Gu<C-r>"},
+       {"on|e two\nthree four\nfive six\nseven\neight\nnine", ":5s/e/E/<CR>ggu<C-r>"},
+       {"one two\nthr|ee four\nfive six\nseven\neight\nnine", "ddGu<C-r>"},
+       {"one two\nthr|ee four\nfive six\nseven\neight\nnine", "yyGpggu<C-r>"}
+     ]},
+    {"an automatic indent, and the keys that have nothing to do",
+     [
+       # Left and Right with nowhere to go move nothing: the indent is still automatic
+       {"  |a", "o<Right><Esc>", set: [expandtab: true, shiftwidth: 2]},
+       {"  |a", "o<Down><Esc>", set: [expandtab: true, shiftwidth: 2]},
+       # Home and End count as movement wherever the cursor is, and so does Left that moves
+       {"  |a", "o<End><Esc>", set: [expandtab: true, shiftwidth: 2]},
+       {"  |a", "o<Home><Esc>", set: [expandtab: true, shiftwidth: 2]},
+       {"  |a", "o<Left><Right><Esc>", set: [expandtab: true, shiftwidth: 2]},
+       # Delete ends it whether or not it had anything to delete
+       {"  |a", "o<Del><Esc>", set: [expandtab: true, shiftwidth: 2]},
+       {"  |a", "o<Del><CR>x<Esc>", set: [expandtab: true, shiftwidth: 2]},
+       {"  |a\n  b", "o<Del><Esc>", set: [expandtab: true, shiftwidth: 2]},
+       # and a Delete that had nothing to delete is typed again by `.`
+       {"a\nb\n|c", "Ax<Del><Esc>gg."},
+       {"a\nb\n|c", "A<Del><Esc>gg."},
+       {"a\nb\n|c", "Ax<Del><Esc>ggj."},
+       # a Backspace at the very start is not
+       {"|a\nb", "i<BS>x<Esc>j."}
+     ]},
+    {"x with nothing to delete still makes the cursor's column the wanted one",
+     [
+       {"abcd\n|\nxyzw", "$xj"},
+       {"abcd\n|\nxyzw", "$j"},
+       {"abcd\n|", "$xdd"},
+       {"abcd\n|", "$dd"},
+       {"abcd\n|x\nxyzw", "$xxj"}
+     ]},
     {"what . repeats",
      [
        {"|one", "ra2."},

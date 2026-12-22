@@ -3,8 +3,9 @@ defmodule VimScenic.EvalAndConfigSpex do
   Elixir in the editor: evaluating it, and extending the editor with it.
 
   `:eval` and Alt-: evaluate an expression with the editor's API in scope.
-  `init.exs` is evaluated at startup and can define commands and bind keys;
-  `:source` does the same for any file. What is checked: results and
+  `init.exs` is evaluated at startup and can define commands, bind keys and
+  have functions called on Vim's events; `:source` does the same for any
+  file. What is checked: results and
   errors as the editor shows them, that a command defined this way is a
   command like any other, and that a mistake in a config file costs a
   message and nothing else.
@@ -327,6 +328,91 @@ defmodule VimScenic.EvalAndConfigSpex do
 
       then_ "it moves six columns", context do
         Window.await_all_rows(1, ["      x"])
+        {:ok, context}
+      end
+    end
+  end
+
+  spex "Reacting to what happens",
+    description: "autocmd: a function called on one of Vim's events" do
+    scenario "a handler in init.exs runs before a file is written, and what it changes is written" do
+      given_ "an init.exs that heads every file it writes", context do
+        init = """
+        autocmd("BufWritePre", [], fn _ -> keys("ggOwritten by a handler<Esc>") end)
+        """
+
+        dir = Project.create(%{"init.exs" => init, "a.txt" => "x\n"})
+        Window.start(dir, init: Path.join(dir, "init.exs"))
+        {:ok, Map.put(context, :dir, dir)}
+      end
+
+      when_ "a file is opened and written", context do
+        Window.keys(":e a.txt<CR>")
+        Window.await_all_rows(1, ["x"])
+        Window.keys(":w<CR>")
+        {:ok, context}
+      end
+
+      then_ "the line the handler put in is in the window and in the file", context do
+        Window.await_all_rows(1, ["written by a handler", "x"])
+        assert File.read!(Path.join(context.dir, "a.txt")) == "written by a handler\nx\n"
+        refute Window.status(1) =~ "[+]"
+        {:ok, context}
+      end
+    end
+
+    scenario "a handler decides what a typed character becomes" do
+      given_ "an init.exs that turns a typed q into Q", context do
+        init = """
+        autocmd("InsertCharPre", [], fn _ ->
+          if get_var(:v, "char") == "q", do: set_var(:v, "char", "Q")
+        end)
+        """
+
+        dir = Project.create(%{"init.exs" => init, "a.txt" => "x\n"})
+        Window.start(dir, init: Path.join(dir, "init.exs"))
+        Window.keys(":e a.txt<CR>")
+        Window.await_all_rows(1, ["x"])
+        {:ok, context}
+      end
+
+      when_ "q, u and q are typed in Insert mode", context do
+        Window.keys("iquq<Esc>")
+        {:ok, context}
+      end
+
+      then_ "each q went in as Q, and the u as itself", context do
+        Window.await_all_rows(1, ["QuQx"])
+        {:ok, context}
+      end
+    end
+
+    scenario "a handler that fails is reported, and the editor carries on" do
+      given_ "an init.exs whose handler raises when Insert mode is entered", context do
+        init = """
+        autocmd("InsertEnter", [], fn _ -> raise "no inserting today" end)
+        """
+
+        dir = Project.create(%{"init.exs" => init, "a.txt" => "x\n"})
+        Window.start(dir, init: Path.join(dir, "init.exs"))
+        Window.keys(":e a.txt<CR>")
+        Window.await_all_rows(1, ["x"])
+        {:ok, context}
+      end
+
+      when_ "i is typed", context do
+        Window.keys("i")
+        {:ok, context}
+      end
+
+      then_ "the message line says which handler failed and why, and Insert mode is on all the same",
+            context do
+        Window.await(fn ->
+          (Window.message() || "") == "Error in InsertEnter handler: no inserting today"
+        end)
+
+        Window.keys("ok<Esc>")
+        Window.await_all_rows(1, ["okx"])
         {:ok, context}
       end
     end

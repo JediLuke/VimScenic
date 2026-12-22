@@ -25,7 +25,7 @@ defmodule VimScenic.Runtime.Options do
   """
 
   alias VimScenic.Core.Options
-  alias VimScenic.Runtime.{Document, Session}
+  alias VimScenic.Runtime.{Document, Events, Session}
 
   @type how :: :both | :local | :global
 
@@ -39,8 +39,41 @@ defmodule VimScenic.Runtime.Options do
   def set(%Session{} = s, name, value, how \\ :both) do
     with {:ok, option} <- fetch(name),
          :ok <- Options.check(option, value) do
-      {:ok, put(s, option, value, how)}
+      if Events.any?(s, "OptionSet") do
+        was = {Options.get(option.name, stores(s)), Options.get(option.name, [s.options])}
+        {:ok, s |> put(option, value, how) |> option_set(option, value, how, was)}
+      else
+        {:ok, put(s, option, value, how)}
+      end
     end
+  end
+
+  # `OptionSet`: an option was set (whether or not to another value). Its
+  # pattern is the option's name, and what it was and is are in `v:`:
+  # `v:option_new`, `v:option_old`, `v:option_oldlocal`, `v:option_oldglobal`
+  # (the value here and the global one, each given when the command set
+  # it), `v:option_type` and `v:option_command`. Setting an option in a
+  # handler of it does not announce it again.
+  defp option_set(s, option, value, how, {local, global}) do
+    {old, oldlocal, oldglobal, type, command} =
+      case how do
+        :both -> {local, local, global, "global", "set"}
+        :local -> {local, local, "", "local", "setlocal"}
+        :global -> {global, "", global, "global", "setglobal"}
+      end
+
+    during = %{
+      "option_new" => value,
+      "option_old" => old,
+      "option_oldlocal" => oldlocal,
+      "option_oldglobal" => oldglobal,
+      "option_type" => type,
+      "option_command" => command
+    }
+
+    s = %{s | v: Map.merge(s.v, during)}
+    s = Events.emit(s, "OptionSet", file: "", match: option.name)
+    %{s | v: Map.drop(s.v, Map.keys(during))}
   end
 
   @doc "An option by its name or short name, or the start of Vim's message that there is none."

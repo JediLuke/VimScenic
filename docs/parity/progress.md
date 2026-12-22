@@ -19,12 +19,12 @@ Counts of Neovim v0.13.0 entries by table.
 | Visual mode | 85 | 57 | 0 | 28 | 0 | 0 |
 | Command-line editing | 53 | 17 | 9 | 27 | 0 | 0 |
 | Ex commands | 564 | 34 | 17 | 442 | 15 | 56 |
-| Options | 364 | 8 | 1 | 338 | 0 | 17 |
-| Events | 136 | 0 | 0 | 130 | 5 | 1 |
+| Options | 364 | 10 | 3 | 334 | 0 | 17 |
+| Events | 136 | 0 | 48 | 82 | 5 | 1 |
 | API functions | 171 | 0 | 0 | 137 | 9 | 25 |
-| Vimscript functions | 446 | 0 | 0 | 269 | 150 | 27 |
-| Lua API functions | 459 | 0 | 0 | 322 | 137 | 0 |
-| **All** | **2857** | **314** | **44** | **2055** | **317** | **127** |
+| Vimscript functions | 446 | 0 | 8 | 261 | 150 | 27 |
+| Lua API functions | 459 | 3 | 0 | 319 | 137 | 0 |
+| **All** | **2857** | **319** | **102** | **1992** | **317** | **127** |
 
 Entries each step closes. A step also has work no table row names; its checklist is in the phase file.
 
@@ -32,9 +32,9 @@ Entries each step closes. A step also has work no table row names; its checklist
 |---|---|---|---|---|
 | [0.1](phase-0-foundations.md#01-oracle-and-parity-harness) Oracle and parity harness | 0 | 0 | 0 | 0 |
 | [0.2](phase-0-foundations.md#02-options-system) Options system | 0 | 0 | 0 | 0 |
-| [0.3](phase-0-foundations.md#03-handles-and-scoped-state) Handles and scoped state | 8 | 0 | 0 | 8 |
+| [0.3](phase-0-foundations.md#03-handles-and-scoped-state) Handles and scoped state | 8 | 0 | 8 | 0 |
 | [0.4](phase-0-foundations.md#04-event-bus) Event bus | 0 | 0 | 0 | 0 |
-| [0.5](phase-0-foundations.md#05-vim-regular-expressions) Vim regular expressions | 5 | 0 | 0 | 5 |
+| [0.5](phase-0-foundations.md#05-vim-regular-expressions) Vim regular expressions | 5 | 4 | 1 | 0 |
 | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) Keys, typeahead and timeouts | 15 | 0 | 0 | 15 |
 | [1.1](phase-1-grammar.md#11-registers) Registers | 10 | 2 | 2 | 6 |
 | [1.2](phase-1-grammar.md#12-marks) Marks | 31 | 0 | 0 | 31 |
@@ -75,7 +75,7 @@ Entries each step closes. A step also has work no table row names; its checklist
 | [4.8](phase-4-display.md#48-popup-menu-and-floating-surfaces) Popup menu and floating surfaces | 7 | 0 | 0 | 7 |
 | [4.9](phase-4-display.md#49-mouse) Mouse | 29 | 4 | 0 | 25 |
 | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) Reading and writing files | 36 | 11 | 0 | 25 |
-| [5.2](phase-5-files-persistence-lists.md#52-swap-files-and-recovery) Swap files and recovery | 7 | 0 | 0 | 7 |
+| [5.2](phase-5-files-persistence-lists.md#52-swap-files-and-recovery) Swap files and recovery | 7 | 1 | 0 | 6 |
 | [5.3](phase-5-files-persistence-lists.md#53-persistent-undo) Persistent undo | 5 | 0 | 0 | 5 |
 | [5.4](phase-5-files-persistence-lists.md#54-shada) ShaDa | 5 | 0 | 0 | 5 |
 | [5.5](phase-5-files-persistence-lists.md#55-sessions-and-views) Sessions and views | 8 | 0 | 0 | 8 |
@@ -84,7 +84,7 @@ Entries each step closes. A step also has work no table row names; its checklist
 | [5.8](phase-5-files-persistence-lists.md#58-tags) Tags | 48 | 0 | 0 | 48 |
 | [5.9](phase-5-files-persistence-lists.md#59-modelines-editorconfig-exrc-and-trust) Modelines, EditorConfig, exrc and trust | 9 | 0 | 0 | 9 |
 | [6.1](phase-6-plugin-platform.md#61-runtime-directories-and-startup-order) Runtime directories and startup order | 10 | 0 | 0 | 10 |
-| [6.2](phase-6-plugin-platform.md#62-autocommands) Autocommands | 150 | 0 | 0 | 150 |
+| [6.2](phase-6-plugin-platform.md#62-autocommands) Autocommands | 150 | 0 | 48 | 102 |
 | [6.3](phase-6-plugin-platform.md#63-editor-api) Editor API | 302 | 0 | 0 | 302 |
 | [6.4](phase-6-plugin-platform.md#64-decorations) Decorations | 37 | 0 | 0 | 37 |
 | [6.5](phase-6-plugin-platform.md#65-floating-windows-and-ui-hooks) Floating windows and UI hooks | 21 | 0 | 0 | 21 |
@@ -104,5 +104,5 @@ Entries each step closes. A step also has work no table row names; its checklist
 | [7.9](phase-7-built-in-subsystems.md#79-plugins-in-the-box) Plugins in the box | 3 | 0 | 0 | 3 |
 | [8.1](phase-8-application.md#81-startup-and-command-line-arguments) Startup and command-line arguments | 0 | 0 | 0 | 0 |
 | [8.2](phase-8-application.md#82-the-window-fonts-cursor-clipboard) The window: fonts, cursor, clipboard | 24 | 0 | 0 | 24 |
-| [8.3](phase-8-application.md#83-performance-limits) Performance limits | 4 | 0 | 0 | 4 |
+| [8.3](phase-8-application.md#83-performance-limits) Performance limits | 4 | 0 | 1 | 3 |
 | [8.4](phase-8-application.md#84-health-version-logs-restart) Health, version, logs, restart | 16 | 1 | 0 | 15 |

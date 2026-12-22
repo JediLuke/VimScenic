@@ -73,13 +73,27 @@ defmodule VimScenic.Oracle.Generated do
     end
   end
 
+  # Neovim can end in Normal mode with the cursor after the last character
+  # of a line: deleting a Visual selection that is nothing but the end of
+  # the last line leaves it there. No key is meant to leave that behind and
+  # VimScenic does not; an ending like it is not compared
+  # (docs/parity/phase-1-grammar.md, "Differences found on the way").
+  defp beyond_line?(%{mode: "n", lines: lines, cursor: {l, c}}),
+    do: c > 0 and c >= String.length(Enum.at(lines, l) || "")
+
+  defp beyond_line?(_), do: false
+
   # A case in which either editor falls over, or does not come back, is a
   # case that differs.
   defp compare(fixture, keys, opts) do
     task =
       Task.async(fn ->
         try do
-          Parity.compare(fixture, keys, Keyword.take(opts, [:set, :fields, :rows, :cols]))
+          Parity.compare(
+            fixture,
+            keys,
+            [incomparable: &beyond_line?/1] ++ Keyword.take(opts, [:set, :fields, :rows, :cols])
+          )
         rescue
           error -> {:differ, [{:raised, Exception.message(error), nil}]}
         end

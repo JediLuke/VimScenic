@@ -23,7 +23,7 @@ defmodule VimScenic.Runtime.Commands do
 
   alias VimScenic.Core.Ex.Table
   alias VimScenic.Core.{Layout, Vim}
-  alias VimScenic.Runtime.{Document, Options, Session}
+  alias VimScenic.Runtime.{Document, Events, Options, Session}
 
   @doc "Put every built-in command into a session."
   def install(%Session{} = s) do
@@ -326,8 +326,8 @@ defmodule VimScenic.Runtime.Commands do
     {id, doc} = Session.doc_of(s)
     path = if args.arg != "", do: Session.expand(s, VimScenic.Core.Ex.file_name(args.arg))
 
-    case Document.save(doc.pid, path, args.bang, how) do
-      {:ok, report} ->
+    case write(s, id, path, args.bang, how) do
+      {{:ok, report}, s} ->
         s = Session.refresh_doc(s, id)
         name = Session.display_name(s, report.path)
         if report.named, do: Document.rename(doc.pid, name)
@@ -336,18 +336,77 @@ defmodule VimScenic.Runtime.Commands do
         s
         |> VimScenic.Runtime.Diff.changed(id)
         |> Session.info("\"#{name}\"#{new} #{report.lines}L, #{report.bytes}B written")
+        |> Events.emit("BufWritePost", buf: id, file: name, match: report.path)
 
-      {:error, message} ->
-        {:error, message}
+      # a handler of BufWriteCmd wrote it, or was to
+      {:handled, s} ->
+        s
+
+      {{:error, message}, s} ->
+        {:error, message, s}
+    end
+  end
+
+  # Write a buffer to its file, or to `path`, with the events of writing.
+  # `BufWritePre` comes first: its handlers may change the text that is
+  # written, and an error in one calls the write off. When anything listens
+  # to `BufWriteCmd` it is announced in place of the write, which is then
+  # the handler's to do. `BufWritePost` is the caller's to announce, once
+  # the buffer has its new name.
+  defp write(s, id, path, force?, how) do
+    doc = s.docs[id]
+    target = path || doc.path
+
+    if target == nil or not Events.any?(s, ~w(BufWritePre BufWriteCmd)) do
+      {Document.save(doc.pid, path, force?, how), s}
+    else
+      about = [buf: id, file: Session.display_name(s, target), match: target]
+
+      case Events.attempt(s, "BufWritePre", about) do
+        {:error, s} ->
+          {{:error, (s.message && s.message.text) || "The write was called off"}, s}
+
+        {:ok, s} ->
+          cond do
+            not is_map_key(s.docs, id) ->
+              {{:error, "E203: Autocommands deleted or unloaded buffer to be written"}, s}
+
+            Events.any?(s, "BufWriteCmd") ->
+              {:handled, Events.emit(s, "BufWriteCmd", about)}
+
+            true ->
+              {Document.save(doc.pid, path, force?, how), s}
+          end
+      end
     end
   end
 
   defp save_all(s, _args) do
-    results =
-      for %{dirty: true, id: id, kind: kind, name: name} <- Session.documents(s), kind != :list do
-        {name, s.docs[id].path && Document.save(s.docs[id].pid, nil, false)}
+    {results, s} =
+      for %{dirty: true, id: id, kind: kind, name: name} <- Session.documents(s),
+          kind != :list,
+          reduce: {[], s} do
+        {results, s} ->
+          path = s.docs[id] && s.docs[id].path
+
+          if path do
+            case write(s, id, nil, false, :write) do
+              {{:ok, _} = ok, s} ->
+                {[{name, ok} | results],
+                 Events.emit(s, "BufWritePost", buf: id, file: name, match: path)}
+
+              {:handled, s} ->
+                {[{name, {:ok, :handled}} | results], s}
+
+              {error, s} ->
+                {[{name, error} | results], s}
+            end
+          else
+            {[{name, nil} | results], s}
+          end
       end
 
+    results = Enum.reverse(results)
     failed = for {name, result} <- results, not match?({:ok, _}, result), do: name
     s = Enum.reduce(Map.keys(s.docs), s, &VimScenic.Runtime.Diff.changed(&2, &1))
 
@@ -370,11 +429,15 @@ defmodule VimScenic.Runtime.Commands do
   end
 
   defp edit(s, %{arg: "", bang: true}) do
+    s = Events.allow!(s, :text)
     {id, doc} = Session.doc_of(s)
 
     case Document.reload(doc.pid) do
-      :ok -> s |> VimScenic.Runtime.Diff.changed(id) |> Session.info("Reloaded from disk")
-      {:error, message} -> {:error, message}
+      :ok ->
+        s |> VimScenic.Runtime.Diff.changed(id) |> reread(id) |> Session.info("Reloaded from disk")
+
+      {:error, message} ->
+        {:error, message}
     end
   end
 
@@ -390,6 +453,16 @@ defmodule VimScenic.Runtime.Commands do
     end
   end
 
+  # What Vim announces when the buffer in the window is read again from its
+  # file: it is unloaded, read, and entered anew.
+  defp reread(s, id) do
+    s
+    |> Events.emit("BufUnload", buf: id)
+    |> Events.reread(id)
+    |> Events.emit("BufEnter", buf: id)
+    |> Events.emit("BufWinEnter", buf: id)
+  end
+
   # `:e! name` shows the file as it is on disk, whatever was changed in its
   # buffer since.
   defp discard_changes(s) do
@@ -397,7 +470,7 @@ defmodule VimScenic.Runtime.Commands do
 
     if Document.info(doc.pid).dirty do
       case Document.reload(doc.pid) do
-        :ok -> s |> VimScenic.Runtime.Diff.changed(id) |> announce()
+        :ok -> s |> VimScenic.Runtime.Diff.changed(id) |> Events.reread(id) |> announce()
         # the buffer is shown by now, with its changes: that much did happen
         {:error, message} -> {:error, message, s}
       end
@@ -436,8 +509,10 @@ defmodule VimScenic.Runtime.Commands do
     shown = for {_, %{doc: doc}} <- s.panes, into: MapSet.new(), do: doc
     {current, _} = Session.doc_of(s)
 
+    # the buffers you edit; the tree, the lists and the help page have
+    # numbers too and are not listed
     lines =
-      for doc <- Session.documents(s), doc.kind != :list do
+      for doc <- Session.documents(s), doc.listed do
         flags =
           Enum.join([
             if(doc.id == current, do: "%", else: " "),
@@ -491,7 +566,7 @@ defmodule VimScenic.Runtime.Commands do
   end
 
   defp cycle(s, _args, step) do
-    ids = for doc <- Session.documents(s), doc.kind != :list, do: doc.id
+    ids = for doc <- Session.documents(s), doc.listed, do: doc.id
 
     case ids do
       [] ->
@@ -518,8 +593,9 @@ defmodule VimScenic.Runtime.Commands do
     if info.dirty and not args.bang do
       {:error, "No write since last change for \"#{info.name}\" (add ! to override)"}
     else
+      s = Events.allow!(s, :delete)
       s = if id == elem(Session.doc_of(s), 0), do: Session.leave_mode(s), else: s
-      others = for d <- Session.documents(s), d.kind != :list, d.id != id, do: d.id
+      others = for d <- Session.documents(s), d.listed, d.id != id, do: d.id
 
       {s, replacement} =
         case others do
@@ -540,7 +616,9 @@ defmodule VimScenic.Runtime.Commands do
                {:ok, s} <- Session.close_pane(s, pane) do
             s
           else
-            _ -> Session.show(s, pane, replacement)
+            # (the buffer is not hidden when its last window lets go of it:
+            # it is unloaded)
+            _ -> Session.show(s, pane, replacement, leaving: :delete)
           end
         end)
 
@@ -799,9 +877,26 @@ defmodule VimScenic.Runtime.Commands do
     dir = VimScenic.Core.Ex.file_name(typed)
     path = Session.expand(s, dir)
 
-    if File.dir?(path),
-      do: Session.info(%{s | root: path}, path),
-      else: {:error, "Not a directory: #{dir}"}
+    if File.dir?(path) do
+      about = [file: path, match: "global"]
+
+      s =
+        Events.emit(
+          s,
+          "DirChangedPre",
+          about ++ [data: %{directory: path, scope: "global", changed_window: false}]
+        )
+
+      s = Session.info(%{s | root: path}, path)
+
+      Events.emit(
+        s,
+        "DirChanged",
+        about ++ [data: %{cwd: path, scope: "global", changed_window: false}]
+      )
+    else
+      {:error, "Not a directory: #{dir}"}
+    end
   end
 
   # `:help` opens the page; `:help {subject}` opens it at the subject's entry.

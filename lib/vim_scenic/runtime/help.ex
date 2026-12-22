@@ -11,6 +11,7 @@ defmodule VimScenic.Runtime.Help do
     * an Ex command with its colon, however it is cut short: `:w`, `:Tree`
     * an option in quotes or bare, by either of its names: `'tabstop'`, `ts`
     * one of the editor's commands by name: `buffer.save`
+    * an event by its name, in any case: `BufEnter`
 
   Vim's keys and commands that VimScenic does not have are known by name
   (`VimScenic.Core.Vim.Table`, `VimScenic.Core.Ex.Table`), so asking about
@@ -20,7 +21,7 @@ defmodule VimScenic.Runtime.Help do
   help.
   """
 
-  alias VimScenic.Core.{Keymap, Vim}
+  alias VimScenic.Core.{Events, Keymap, Vim}
   alias VimScenic.Core.Ex.Table, as: ExTable
   alias VimScenic.Runtime.{Commands, Session, Workspace}
 
@@ -41,7 +42,7 @@ defmodule VimScenic.Runtime.Help do
   """
   @spec page(Session.t()) :: {[String.t()], %{String.t() => non_neg_integer}}
   def page(%Session{} = s) do
-    blocks = [intro(), commands(s)] ++ keys() ++ [options(s)]
+    blocks = [intro(), commands(s)] ++ keys() ++ [options(s), events()]
 
     {lines, index, _} =
       Enum.reduce(blocks, {[], %{}, 0}, fn block, {lines, index, at} ->
@@ -72,8 +73,17 @@ defmodule VimScenic.Runtime.Help do
 
     with :error <- Map.fetch(index, subject),
          :error <- command(s, index, subject),
-         :error <- option(index, subject) do
+         :error <- option(index, subject),
+         :error <- event(index, subject) do
       {:error, missing(subject)}
+    end
+  end
+
+  # `BufEnter`, `bufenter`, `BufRead` (which is BufReadPost)
+  defp event(index, subject) do
+    case Events.canonical(subject) do
+      nil -> :error
+      name -> Map.fetch(index, name)
     end
   end
 
@@ -105,9 +115,16 @@ defmodule VimScenic.Runtime.Help do
   end
 
   defp missing(subject) do
-    if Enum.any?(Vim.Table.all(), &(&1.tag == subject)),
-      do: "E149: #{subject} is one of Vim's keys that VimScenic does not have yet",
-      else: "E149: Sorry, no help for #{subject}"
+    cond do
+      Enum.any?(Vim.Table.all(), &(&1.tag == subject)) ->
+        "E149: #{subject} is one of Vim's keys that VimScenic does not have yet"
+
+      event = Events.canonical(subject) ->
+        "E149: #{event} is one of Vim's events that VimScenic does not announce yet"
+
+      true ->
+        "E149: Sorry, no help for #{subject}"
+    end
   end
 
   # ── the page, block by block: {line, subjects found on it} ──────────────
@@ -171,6 +188,21 @@ defmodule VimScenic.Runtime.Help do
       {"OPTIONS", ["options"]},
       {"", []},
       {":set {option} changes one; :set alone lists them.", []},
+      {"", []}
+    ] ++
+      table(rows) ++ [{"", []}]
+  end
+
+  defp events do
+    rows = for name <- Events.fired(), do: {[name, Events.doc(name)], [name]}
+
+    [
+      {"EVENTS", ["events"]},
+      {"", []},
+      {"autocmd(event, [], fn event -> … end) in init.exs has a function called when one of these",
+       []},
+      {"happens. Vim's other events are taken too, and wait for what they are about to be built.",
+       []},
       {"", []}
     ] ++
       table(rows)

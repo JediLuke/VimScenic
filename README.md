@@ -120,9 +120,15 @@ operator, and a motion or text object. Everything in this table composes.
 One insert, from entering insert mode to `Esc`, is one undo step, and so is
 any other command. `.` repeats the last change, including the text typed.
 
-Searches are regular expressions in Elixir's (PCRE) syntax. Case counts, as
-it does in Neovim, until `:set ignorecase` (with `smartcase`, a pattern with
-no capital letter then ignores case). `/` and `?` take a count.
+Patterns are Vim's. `/`, `?`, `*`, `#` and `:s` take what Neovim takes:
+`\(…\)` and `\|`, `\<word\>`, `\v` for the short forms, `\zs` and `\ze`,
+`\{-}` for as few as possible, `\n` for a line break (`:%s/,\n/, /` joins
+lines), `\%V` for the selection, and the rest of `:help pattern`. What is
+not a pattern is refused with Neovim's message. Each of them is compared
+with Neovim itself, see [Testing](#testing). Case counts, as it does in
+Neovim, until `:set ignorecase` (with `smartcase`, a pattern with no
+capital letter then ignores case; `\c` and `\C` in a pattern say so
+there). `/` and `?` take a count.
 
 Defaults follow Neovim where VimScenic has the option: `Y` yanks to the end
 of the line, and `G`, `gg`, `dd`, `>>` and their kin leave the cursor in its
@@ -206,7 +212,8 @@ reaches it and `j`, `k`, `gg`, `G`, `/` and counts move in it.
 
 `:grep pattern` lists every matching line, grouped by file, in a pane below.
 `Enter` jumps to a match; `]q` and `[q` (or `:cn`, `:cp`) walk the results
-from anywhere.
+from anywhere. The patterns here are regular expressions as Elixir takes
+them (PCRE), not Vim's: this search is the editor's own.
 
 `:Replace pattern replacement` lists every matching line as it is and as it
 would become. Nothing is written yet. `dd` dismisses a line, or a whole file
@@ -295,6 +302,70 @@ command bar finds it, a key can be bound to it, a menu can hold it, and its
 `ex:` names work after `:`. `add_menu_item/3` adds to a menu, or makes a new
 one when the title is new. The leader map ships empty; the bindings above
 are suggestions.
+
+A script has Vim's handles and scopes to work with:
+
+```elixir
+buffers()                       # every buffer, by a number that is never given twice
+panes()                         # every window, with its winid (1000 up) and its winnr
+map(:normal, "K", "my.lookup", buffer: true)   # a binding that is this buffer's alone
+
+set_var(:g, "my_plugin", %{on: true})          # g: b: w: t: hold any term
+get_var(:b, "changedtick")                     # how many times this buffer has changed
+get_var(:v, "count1")                          # v: by Vim's names
+watch_var(:g, "my_*", fn change -> … end)      # told when a variable changes
+
+{:ok, tick} = listen()          # then {:buffer_changes, buffer, changes} after every edit
+
+{:ok, word} = regex("\\<\\k\\+\\>")               # a pattern in Vim's syntax, as vim.regex() makes
+regex_match(word, "  über x")                  # {2, 7}: where it matches, in bytes
+regex_match_line("^\\s*def", 3)                 # the same in line 3 of the buffer
+```
+
+What belongs to a buffer (its options, its variables, its key bindings)
+goes when the buffer does, and what belongs to a window goes with the
+window. A change record says which bytes went and what came, in the numbers
+Neovim gives `on_bytes`; applied in order to a copy of the text, the records
+keep the copy the same as the buffer.
+
+### Events
+
+`autocmd/3` has a function called when one of Vim's events happens:
+
+```elixir
+# before a file is written: what the handler changes is what is written
+autocmd("BufWritePre", [], fn _ -> ex("%s/  *$//e") end)
+
+# for one buffer only, and only once
+autocmd("InsertEnter", [buffer: true, once: true], fn event -> message(event.file) end)
+
+# a handler decides, through the value Vim uses
+autocmd("InsertCharPre", [], fn _ ->
+  if get_var(:v, "char") == "\t", do: set_var(:v, "char", "  ")
+end)
+```
+
+The function is given what the event is about: `%{event:, buf:, file:,
+match:, win:, data:}`, where `data` is what Vim puts in `v:event`. Handlers
+of an event run in the order they were added, and the editor waits for
+each: no key is read until the last has returned (`Ctrl-C` stops one that
+does not). The rules are Vim's:
+
+- What a handler does announces nothing, unless it was added with
+  `nested: true`; nested, events go ten deep (`E218`).
+- A handler of a `…Pre` event that raises calls off what was about to
+  happen: the file is not written.
+- Some handlers may not do some things: one of `InsertCharPre` or
+  `TextYankPost` may not change the text, and the call that tries returns
+  `E565`.
+- `CursorMoved`, `TextChanged` and their kind come when the editor has
+  finished with a key, once for keys that arrive together.
+
+`:help events` lists the events that fire, each with what it tells of.
+Their order was checked against Neovim itself, event by event, for opening,
+editing, writing, splitting and closing. The names are all of Neovim's, so
+a handler for an event that does not fire yet is accepted and waits.
+`:autocmd`, patterns and groups are still to come.
 
 The usual editing commands have names too, so they can be bound from any
 mode without spelling out Vim keys: `edit.undo`, `edit.redo`, `edit.cut`,
@@ -439,15 +510,16 @@ VIM_SCENIC_DISPLAY=:79 scripts/spex                   # the spex: every feature,
 VIM_SCENIC_DISPLAY=:79 scripts/spex test/spex/08_*    # some of them
 VIM_SCENIC_DISPLAY=:79 scripts/coverage               # all of the above, as one coverage report
 mix precommit                                         # no warnings, no boundary violations, format, tests
+mix test.oracle                                       # only the comparisons with the real Neovim
 ```
 
-There are 971 unit, adapter and runtime tests (979 with the window tests)
-and 465 spex scenarios in 39 files. Together they reach 98% of the editor's
-lines; what is left is mostly `rescue` clauses and fallbacks for things
-that should not happen. The headless tests take about fifteen seconds and
-the spex under three minutes.
+There are 1,966 unit, adapter, runtime and oracle tests (1,974 with the
+window tests) and 472 spex scenarios in 39 files. Together they reach 96%
+of the editor's lines; what is left is mostly `rescue` clauses and
+fallbacks for things that should not happen. The headless tests take about
+half a minute and the spex about three minutes.
 
-Four layers:
+Five layers:
 
 - **Pure tests** of the core (`test/core`). The Vim grammar is a table: a
   text with the cursor marked, keys, the text expected
@@ -459,6 +531,16 @@ Four layers:
   desktop's clipboard is never touched.
 - **Runtime tests** (`test/runtime`) drive the real workspace and documents
   without a window, through `VimScenic.API`.
+- **Oracle tests** (`test/oracle`) ask the real Neovim. The same keys are
+  typed into a fresh Neovim (the release named in
+  `docs/parity/NVIM_VERSION`) and into VimScenic, and what each ends up
+  with is compared: the text, the cursor, the mode, the registers; for
+  events, what each announced and in what order; for patterns, where each
+  finds them and what `:s` leaves. There are fixed cases and
+  generated ones (`ORACLE_RUNS=10000 mix test.oracle` runs ten thousand of
+  each kind; a case that ever differed is kept in `test/oracle/regressions`).
+  They are left out, with a line saying so, when that Neovim is not on
+  `PATH`.
 - **Spex** (`test/spex`): the editor as a user meets it. Keys, clicks and
   the wheel go into a real window through the driver, and results are read
   back from what Scenic was given to draw, or from the screen itself. They
@@ -856,8 +938,9 @@ not structure. Still to come:
 - **Packages:** named in `init.exs`, fetched from Git or Hex, pinned by a
   lock file, checked for updates, listed in a pane, and loaded on first use
   (a command, a key, a file type, an event).
-- **Events** to act on: a buffer opened, saved or closed, text changed or
-  yanked, the mode changed, the cursor at rest, a file type recognised.
+- **Events:** the bus is there (see [Events](#events)); `:autocmd` with
+  patterns and groups is not, nor are the events of what is not built yet
+  (a file type recognised, completion, a terminal).
 - **Decorations:** signs, highlights, and text drawn beside or between
   lines that is not in the buffer.
 - **Sources and parts:** a plugin's own picker source, completion source,
@@ -890,7 +973,16 @@ entry, is the parity plan in [docs/parity](docs/parity/README.md).
   and insert mode.
 - Edit → Paste in normal mode puts the text before the cursor, as `P` does,
   and leaves the cursor on its last character.
-- Patterns are PCRE, not Vim's dialect.
+- Patterns are Vim's, with PCRE doing the matching underneath. A pattern
+  that sends PCRE back over its steps too often on one line is given up
+  with `E363` where Vim would get there (`'maxmempattern'` sets how soon).
+  Where Vim's answer comes from the order its engine tries things in (a
+  `\ze` inside a look-ahead, an alternative that can match nothing beside
+  `^`) the answer here is the plain one:
+  [the list](docs/parity/phase-0-foundations.md#05-vim-regular-expressions).
+  `:s` has no `c`, `&`, `p`, `#`, `l` or `r` flag, and its replacement no
+  `\u`, `~` or `\=` yet; a search takes no offset (`/pat/e`). The project
+  search and the pickers take PCRE.
 - Visual-mode operations are not repeated by `.`.
 - There is no key timeout: a key that begins a binding waits for the next
   key, so do not bind a sequence that starts with a key you also use alone.

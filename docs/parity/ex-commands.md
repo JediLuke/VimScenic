@@ -418,7 +418,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | excluded | `:rubyf[ile]` | execute Ruby script file |  | other-language hosts are not planned; Elixir is the scripting language |
 | to do | `:rund[o]` | read undo information from a file | [5.3](phase-5-files-persistence-lists.md#53-persistent-undo) |  |
 | to do | `:ru[ntime]` | source vim scripts in 'runtimepath' | [6.1](phase-6-plugin-platform.md#61-runtime-directories-and-startup-order) |  |
-| partial | `:s[ubstitute]` | find and replace text | [1.14](phase-1-grammar.md#114-search-and-substitute) | patterns are PCRE, not Vim's dialect (step 0.5). Flags g i I n e; the others (& c p # l r) and a count are refused by name, never dropped; :s alone and :s with only flags (repeat the last substitute) say they are not in this version |
+| partial | `:s[ubstitute]` | find and replace text | [1.14](phase-1-grammar.md#114-search-and-substitute) | patterns are Vim's (step 0.5), across lines too; :s/\n// joins, and the pattern ends where Vim ends it (not at a delimiter inside [...]). Flags g i I n e; the others (& c p # l r) and a count are refused by name, never dropped; the replacement takes & \0-\9 \r \n \t, not \u \U \l \L \e \E ~ or \=; :s alone and :s with only flags (repeat the last substitute) say they are not in this version |
 | to do | `:sN[ext]` | split window and go to previous file in argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
 | to do | `:san[dbox]` | execute a command in the sandbox | [5.9](phase-5-files-persistence-lists.md#59-modelines-editorconfig-exrc-and-trust) |  |
 | to do | `:sa[rgument]` | split window and go to specific file in argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |

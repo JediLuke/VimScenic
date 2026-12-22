@@ -60,6 +60,17 @@ define_command(
   ex: ["Todo"]
 )
 
+# ── events ──────────────────────────────────────────────────────────────
+# A function called when one of Vim's events happens (`:help events` lists
+# them). It is given %{event:, buf:, file:, match:, win:, data:}, and the
+# editor waits for it.
+
+# Take trailing spaces off before a file is written.
+autocmd("BufWritePre", [], fn _event -> ex("%s/  *$//e") end)
+
+# Say which file was written.
+autocmd("BufWritePost", [], fn event -> message("wrote " <> event.file) end)
+
 # ── menus ───────────────────────────────────────────────────────────────
 # A command of your own can sit in a menu beside the built-in ones. A title
 # there is no menu for makes a new menu.

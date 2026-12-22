@@ -15,6 +15,7 @@ defmodule VimScenic.Runtime.Session do
 
   alias VimScenic.Adapters.Clipboard
   alias VimScenic.Core.{Keymap, Layout, Menu, Vim}
+  alias VimScenic.Runtime.Events
   alias VimScenic.Runtime.{Document, Sources}
 
   defstruct root: nil,
@@ -35,6 +36,8 @@ defmodule VimScenic.Runtime.Session do
             picker: nil,
             menu: nil,
             special: %{},
+            # buffers whose going has been announced and that are not gone yet
+            unloaded: [],
             diff: nil,
             results: nil,
             quit: false,
@@ -44,6 +47,18 @@ defmodule VimScenic.Runtime.Session do
             # with its pane, a buffer's in its document
             options: %{},
             dock_width: 32,
+            # variables with a scope (see `VimScenic.Runtime.Vars`): the
+            # editor's (`g:`), the tab page's (`t:`), what has been written
+            # to `v:`, and who is watching; a window's are kept with its
+            # pane and a buffer's in its document
+            vars: %{},
+            tab_vars: %{},
+            v: %{},
+            watchers: [],
+            started: 0,
+            # the event bus: who listens to what, and what is being
+            # announced now (see `VimScenic.Runtime.Events`)
+            events: %VimScenic.Runtime.Events{},
             user: %{}
 
   @type t :: %__MODULE__{}
@@ -60,6 +75,7 @@ defmodule VimScenic.Runtime.Session do
       # application embedding the editor configures (`config :vim_scenic,
       # options: %{"shiftwidth" => 2}`); an init.exs sets its own after that
       options: Map.new(opts[:options] || Application.get_env(:vim_scenic, :options, %{})),
+      started: System.monotonic_time(:nanosecond),
       free: Sources.view_slots(),
       vim: Vim.new(),
       keymap: Keymap.default(),
@@ -99,8 +115,20 @@ defmodule VimScenic.Runtime.Session do
   def documents(%__MODULE__{} = s) do
     s.docs
     |> Enum.sort()
-    |> Enum.map(fn {id, doc} -> Map.merge(Document.info(doc.pid), %{id: id, role: doc.role}) end)
+    |> Enum.map(fn {id, doc} ->
+      info = Document.info(doc.pid)
+      Map.merge(info, %{id: id, role: doc.role, listed: listed?(doc)})
+    end)
   end
+
+  # A buffer is *listed* when it is one you edit: a file, or a buffer of
+  # your own. The tree, the lists of results and changes, the base side of a
+  # comparison, the help page and the evaluation log have numbers like any
+  # buffer and are left out of `:ls`, as Vim leaves out its help buffers.
+  defp listed?(doc), do: doc.kind != :list and not doc.transient and doc.role == nil
+
+  @doc "Whether `:ls` shows the buffer with that number."
+  def listed?(%__MODULE__{} = s, id), do: is_map_key(s.docs, id) and listed?(s.docs[id])
 
   def dirty_documents(s), do: Enum.filter(documents(s), & &1.dirty)
 
@@ -118,8 +146,41 @@ defmodule VimScenic.Runtime.Session do
 
   # ── messages ────────────────────────────────────────────────────────────
 
-  def info(%__MODULE__{} = s, text), do: %{s | message: %{text: text, kind: :info}}
-  def error(%__MODULE__{} = s, text), do: %{s | message: %{text: text, kind: :error}}
+  # What is said is also what `v:statusmsg` and `v:errmsg` then hold.
+  def info(%__MODULE__{} = s, text),
+    do: %{s | message: %{text: text, kind: :info}, v: Map.put(s.v, "statusmsg", text)}
+
+  def error(%__MODULE__{} = s, text),
+    do: %{s | message: %{text: text, kind: :error}, v: Map.put(s.v, "errmsg", text)}
+
+  # ── handles ─────────────────────────────────────────────────────────────
+  #
+  # Scripts and Ex commands name windows by number, in two ways, as in Vim.
+  # A window *id* is the window's for as long as it lives and is never
+  # given to another: 1000 upward. A window *number* is its place among the
+  # windows now, 1 upward in the order of the layout, and changes as
+  # windows open and close. Buffer numbers are the documents' ids: 1
+  # upward, never given twice in a run.
+
+  @doc "The window id of a pane."
+  def winid(pane) when is_integer(pane), do: pane + 999
+
+  @doc "The pane a window id names (which may no longer be there)."
+  def pane_of_winid(winid) when is_integer(winid), do: winid - 999
+
+  @doc "The window number of a pane: its place in the layout, from 1, or `nil`."
+  def winnr(%__MODULE__{layout: layout}, pane) do
+    case Enum.find_index(Layout.panes(layout), &(&1 == pane)) do
+      nil -> nil
+      index -> index + 1
+    end
+  end
+
+  @doc "The pane with a window number, or `nil`."
+  def pane_of_winnr(%__MODULE__{layout: layout}, number) when is_integer(number) and number > 0,
+    do: Enum.at(Layout.panes(layout), number - 1)
+
+  def pane_of_winnr(_s, _number), do: nil
 
   # ── documents ───────────────────────────────────────────────────────────
 
@@ -129,11 +190,15 @@ defmodule VimScenic.Runtime.Session do
 
     # a new buffer starts from the global values of the options
     start = [id: id, globals: s.options] ++ Keyword.drop(opts, [:role, :transient])
+    # (asked before it is read: whether there is a file to read)
+    file = if is_binary(opts[:path]), do: (File.regular?(opts[:path]) && :read) || :new_file
 
     case Document.start(start) do
       {:ok, pid} ->
         ref = Process.monitor(pid)
         info = Document.info(pid)
+        # its file is announced as read when the buffer is first entered
+        s = if file && info.kind == :file, do: Events.unread(s, id, file), else: s
 
         doc = %{
           pid: pid,
@@ -197,11 +262,46 @@ defmodule VimScenic.Runtime.Session do
       nil ->
         s
 
-      doc ->
-        Process.demonitor(doc.ref, [:flush])
-        if Process.alive?(doc.pid), do: Document.stop(doc.pid)
-        special = s.special |> Enum.reject(fn {_, v} -> v == id end) |> Map.new()
-        %{s | docs: Map.delete(s.docs, id), special: special}
+      _doc ->
+        # told while the buffer can still be read
+        s = unload(s, id)
+
+        case s.docs[id] do
+          nil ->
+            s
+
+          doc ->
+            Process.demonitor(doc.ref, [:flush])
+            if Process.alive?(doc.pid), do: Document.stop(doc.pid)
+            special = s.special |> Enum.reject(fn {_, v} -> v == id end) |> Map.new()
+
+            s = %{
+              s
+              | docs: Map.delete(s.docs, id),
+                special: special,
+                unloaded: List.delete(s.unloaded, id)
+            }
+
+            Events.forget_buffer(s, id)
+        end
+    end
+  end
+
+  @doc """
+  Announce that a buffer is going for good, once: `BufUnload`, `BufDelete`
+  when it was listed, `BufWipeout`. (Until the buffer list of step 3.2,
+  `:bdelete` is Vim's `:bwipeout`: the buffer does not stay behind unlisted.)
+  """
+  def unload(%__MODULE__{} = s, id) do
+    if id in s.unloaded or not is_map_key(s.docs, id) or
+         not Events.any?(s, ~w(BufUnload BufDelete BufWipeout)) do
+      s
+    else
+      listed = listed?(s.docs[id])
+      s = %{s | unloaded: [id | s.unloaded]}
+      s = Events.emit(s, "BufUnload", buf: id)
+      s = if listed, do: Events.emit(s, "BufDelete", buf: id), else: s
+      Events.emit(s, "BufWipeout", buf: id)
     end
   end
 
@@ -222,13 +322,110 @@ defmodule VimScenic.Runtime.Session do
           pos -> elem(buf(s, {:goto, pos, :center}, pane: pane), 1)
         end
 
-      _ ->
+      record ->
+        s = Events.allow!(s, :switch)
+        had = record != nil
+        old = record && record.source && record.doc
+        focused? = pane == focus(s)
+        reuse = reusable(s, pane, doc_id)
+        leaving = opts[:leaving]
+        opts = Keyword.delete(opts, :leaving)
         opts = Keyword.put_new(opts, :cursor, s.docs[doc_id].last)
         opts = if opts[:cursor], do: opts, else: Keyword.delete(opts, :cursor)
-        s = s |> detach(pane) |> attach(pane, doc_id, opts)
-        if opts[:cursor], do: elem(buf(s, {:scroll_cursor, :center}, pane: pane), 1), else: s
+
+        # Vim's order: the new buffer is made, the old one is left, the new
+        # one is read and entered. A buffer nothing was ever typed in is
+        # not left: it is given up, and the new buffer has its number.
+        s =
+          if reuse do
+            s
+          else
+            s = Events.new_buffer(s, doc_id)
+            s = if focused? and old, do: Events.emit(s, "BufLeave", buf: old), else: s
+            last_window(s, pane, old)
+          end
+
+        if (not had or is_map_key(s.panes, pane)) and is_map_key(s.docs, doc_id) do
+          s = s |> detach(pane) |> hidden(old, leaving)
+          s = attach(s, pane, doc_id, opts)
+
+          {s, id} =
+            if reuse && not is_map_key(s.docs, reuse),
+              do: {renumber(s, doc_id, reuse), reuse},
+              else: {s, doc_id}
+
+          s = s |> Events.new_buffer(id) |> Events.read(id)
+          s = if focused?, do: Events.emit(s, "BufEnter", buf: id), else: s
+          s = Events.emit(s, "BufWinEnter", buf: id, win: winid(pane))
+
+          if opts[:cursor] && is_map_key(s.panes, pane),
+            do: elem(buf(s, {:scroll_cursor, :center}, pane: pane), 1),
+            else: s
+        else
+          # a handler closed the window or deleted the buffer
+          s
+        end
     end
   end
+
+  # The number of the buffer a pane shows, when Vim would give that number
+  # to `new` instead of a new one: the pane shows a buffer with no name
+  # that nothing was ever typed in, no other pane shows it, and `new` is a
+  # buffer just made, to be edited, that has not been shown anywhere.
+  defp reusable(s, pane, new) do
+    with %{doc: old, source: source} when old != new and source != nil <- s.panes[pane],
+         true <- new == s.next_doc - 1,
+         %{role: nil, transient: false, kind: kind} when kind != :list <- s.docs[new],
+         %{kind: :scratch, role: nil, transient: false} = doc <- s.docs[old],
+         [^pane] <- for({p, r} <- s.panes, r.doc == old, r.source != nil, do: p),
+         %{name: @no_name, dirty: false, lines: 1} <- Document.info(doc.pid),
+         %{views: []} <- Document.info(s.docs[new].pid) do
+      old
+    else
+      _ -> nil
+    end
+  end
+
+  # Give a buffer another number: the one a buffer it takes the place of had.
+  defp renumber(s, from, to) do
+    {doc, docs} = Map.pop(s.docs, from)
+    Document.renumber(doc.pid, to)
+
+    panes =
+      Map.new(s.panes, fn {pane, record} ->
+        {pane, if(record[:doc] == from, do: %{record | doc: to}, else: record)}
+      end)
+
+    special = Map.new(s.special, fn {name, id} -> {name, if(id == from, do: to, else: id)} end)
+    next = if s.next_doc == from + 1, do: from, else: s.next_doc
+    s = %{s | docs: Map.put(docs, to, doc), panes: panes, special: special, next_doc: next}
+    Events.renumbered(s, from, to)
+  end
+
+  # `BufWinLeave`: a buffer is about to leave the last window that shows it.
+  defp last_window(s, _pane, nil), do: s
+
+  defp last_window(s, pane, doc) do
+    if is_map_key(s.docs, doc) and shown_in(s, doc) == [pane],
+      do: Events.emit(s, "BufWinLeave", buf: doc, win: winid(pane)),
+      else: s
+  end
+
+  # `BufHidden`: a buffer no window shows any more is still there. One
+  # that is being deleted is unloaded instead.
+  defp hidden(s, nil, _leaving), do: s
+
+  defp hidden(s, doc, leaving) do
+    cond do
+      not is_map_key(s.docs, doc) or shown_in(s, doc) != [] -> s
+      leaving == :delete -> unload(s, doc)
+      true -> Events.emit(s, "BufHidden", buf: doc)
+    end
+  end
+
+  # The panes that show a buffer.
+  defp shown_in(s, doc),
+    do: for({pane, %{doc: ^doc, source: source}} <- s.panes, source != nil, do: pane)
 
   @doc "Open a file in a pane."
   def open(%__MODULE__{} = s, path, opts \\ []) do
@@ -266,34 +463,109 @@ defmodule VimScenic.Runtime.Session do
   defp dock_reserve(_s), do: 0
 
   defp split_into(s, pane, direction, opts) do
+    s = Events.allow!(s, :layout)
     new = s.next_pane
     {same, _} = doc_of(s, pane)
     doc = opts[:doc] || same
+    was = focus(s)
+    {current, _} = doc_of(s)
     s = leave_mode(s)
+    s = Events.emit(s, "WinLeave", win: winid(was))
     layout = Layout.split(s.layout, pane, direction, new, opts[:ratio] || 0.5)
     s = %{s | layout: layout, next_pane: new + 1}
     from = if doc == same, do: [from: pane], else: []
     # a window made from another starts with that window's options
     s = %{s | panes: Map.put(s.panes, new, %{gen: 0, options: pane_options(s, pane)})}
-    {:ok, s |> attach(new, doc, from) |> sync_geometry()}
+    s = s |> attach(new, doc, from) |> sync_geometry()
+
+    # Vim's order: the window is made and entered on the buffer it was
+    # split from, and then the other buffer is edited in it.
+    s =
+      s
+      |> Events.emit("WinNew", win: winid(new), buf: current)
+      |> Events.emit("WinEnter", win: winid(new), buf: current)
+
+    s =
+      if doc != current do
+        s
+        |> Events.new_buffer(doc)
+        |> Events.emit("BufLeave", buf: current)
+        |> Events.read(doc)
+        |> Events.emit("BufEnter", buf: doc)
+        |> Events.emit("BufWinEnter", buf: doc, win: winid(new))
+      else
+        s
+      end
+
+    {:ok, s}
   end
 
   @doc "Close a pane. The document stays open. Closing the last pane is refused with `:last`."
   def close_pane(%__MODULE__{} = s, pane) do
     case Layout.close(s.layout, pane) do
       {:ok, layout} ->
-        s = if pane == focus(s), do: leave_mode(s), else: s
-        s = detach(s, pane)
-        {:ok, sync_geometry(%{s | layout: layout, panes: Map.delete(s.panes, pane)})}
+        s = Events.allow!(s, :layout)
+        focused? = pane == focus(s)
+        s = if focused?, do: leave_mode(s), else: s
+        doc = s.panes[pane].doc
+        # the window the focus goes to, and whether it shows another buffer
+        next = layout.focus
+        other? = focused? and s.panes[next].doc != doc
+
+        # Vim's order: the buffer and the window are left, the window is
+        # closed, its buffer leaves it, and the next window is entered.
+        s = if other?, do: Events.emit(s, "BufLeave", buf: doc), else: s
+        s = if focused?, do: Events.emit(s, "WinLeave", win: winid(pane), buf: doc), else: s
+        s = closed(s, pane, doc)
+
+        if is_map_key(s.panes, pane) and Layout.member?(s.layout, pane) do
+          s = s |> detach(pane) |> hidden(doc, nil)
+          {:ok, layout} = Layout.close(s.layout, pane)
+          s = sync_geometry(%{s | layout: layout, panes: Map.delete(s.panes, pane)})
+
+          s =
+            if focused? and is_map_key(s.panes, next) do
+              to = s.panes[next].doc
+              s = Events.emit(s, "WinEnter", win: winid(next), buf: to)
+              if other?, do: Events.emit(s, "BufEnter", buf: to), else: s
+            else
+              s
+            end
+
+          {:ok, s}
+        else
+          # a handler closed it already
+          {:ok, s}
+        end
 
       {:error, reason} ->
         {:error, reason}
     end
   end
 
+  # `WinClosed`, then `BufWinLeave` when the window was the buffer's last.
+  defp closed(s, pane, doc) do
+    id = to_string(winid(pane))
+    s = Events.emit(s, "WinClosed", win: winid(pane), buf: doc, file: id, match: id)
+    last_window(s, pane, doc)
+  end
+
   def only(%__MODULE__{} = s, pane) do
+    s = Events.allow!(s, :layout)
     closing = Layout.main_panes(s.layout) -- [pane]
-    s = Enum.reduce(closing, s, fn p, s -> %{detach(s, p) | panes: Map.delete(s.panes, p)} end)
+
+    s =
+      Enum.reduce(closing, s, fn p, s ->
+        case s.panes[p] do
+          %{doc: doc} ->
+            s = s |> closed(p, doc) |> detach(p) |> hidden(doc, nil)
+            %{s | panes: Map.delete(s.panes, p)}
+
+          nil ->
+            s
+        end
+      end)
+
     sync_geometry(%{s | layout: Layout.only(s.layout, pane)})
   end
 
@@ -302,17 +574,43 @@ defmodule VimScenic.Runtime.Session do
     if pane == focus(s) or not Layout.member?(s.layout, pane) do
       s
     else
+      s = Events.allow!(s, :switch)
       s = leave_mode(s)
-      %{s | layout: Layout.focus(s.layout, pane)}
+      was = focus(s)
+      {from, _} = doc_of(s, was)
+      {to, _} = doc_of(s, pane)
+
+      # Vim's order: the buffer is left before the window, and the window
+      # is entered before the buffer.
+      s = if from != to, do: Events.emit(s, "BufLeave", buf: from), else: s
+      s = Events.emit(s, "WinLeave", win: winid(was), buf: from)
+
+      if Layout.member?(s.layout, pane) do
+        s = %{s | layout: Layout.focus(s.layout, pane)}
+        {to, _} = doc_of(s, pane)
+        s = Events.emit(s, "WinEnter", win: winid(pane), buf: to)
+        if from != to, do: Events.emit(s, "BufEnter", buf: to), else: s
+      else
+        # a handler closed the window that was to be entered
+        s
+      end
     end
   end
 
   @doc "Put a pane in the dock on the left, showing `doc`."
   def open_dock(%__MODULE__{} = s, doc) do
+    s = Events.allow!(s, :layout)
     pane = s.next_pane
     layout = Layout.open_dock(s.layout, pane, s.dock_width)
     s = %{s | layout: layout, next_pane: pane + 1}
-    {s |> attach(pane, doc, []) |> sync_geometry(), pane}
+    s = s |> Events.new_buffer(doc) |> attach(pane, doc, []) |> sync_geometry()
+
+    s =
+      s
+      |> Events.emit("WinNew", win: winid(pane))
+      |> Events.emit("BufWinEnter", buf: doc, win: winid(pane))
+
+    {s, pane}
   end
 
   @doc "End an insert or a selection in the focused pane and go back to normal mode."
@@ -356,7 +654,9 @@ defmodule VimScenic.Runtime.Session do
 
     case Document.attach(s.docs[doc_id].pid, pane, slot, {pane, gen}, size, opts) do
       :ok ->
-        record = %{doc: doc_id, source: slot, gen: gen, size: size, options: options}
+        # the window's variables stay with it too
+        vars = Map.get(s.panes[pane] || %{}, :vars, %{})
+        record = %{doc: doc_id, source: slot, gen: gen, size: size, options: options, vars: vars}
         %{s | free: free, panes: Map.put(s.panes, pane, record)}
 
       # A slot that was thought free still has a writer. It is left out of
@@ -426,11 +726,34 @@ defmodule VimScenic.Runtime.Session do
   def buf(%__MODULE__{} = s, cmd, opts \\ []) do
     pane = opts[:pane] || focus(s)
     %{doc: doc_id} = s.panes[pane]
-    {receipt, summary} = Document.command(s.docs[doc_id].pid, pane, cmd)
+    # (while a handler runs that may not change text, the document refuses to)
+    {receipt, summary} = Document.command(s.docs[doc_id].pid, pane, cmd, Events.refusal(s, :text))
     s = receipt(s, receipt, opts[:register])
+    s = yanked(s, doc_id, receipt, opts[:register])
     s = VimScenic.Runtime.Diff.after_command(s, pane, summary)
     {if(receipt.error, do: :error, else: :ok), s}
   end
+
+  # `TextYankPost`: text went to a register (not to the black hole).
+  defp yanked(s, doc, %{register: %{text: text, linewise: linewise}} = receipt, register)
+       when register != "_" do
+    Events.emit(s, "TextYankPost", fn ->
+      how = receipt.yank || %{operator: "d", visual: false, inclusive: false}
+
+      data = %{
+        operator: how.operator,
+        regcontents: String.split(text, "\n"),
+        regname: register || "",
+        regtype: if(linewise, do: "V", else: "v"),
+        inclusive: how.inclusive,
+        visual: how.visual
+      }
+
+      [buf: doc, data: data]
+    end)
+  end
+
+  defp yanked(s, _doc, _receipt, _register), do: s
 
   defp receipt(s, receipt, register) do
     s = if receipt.register, do: put_register(s, register, receipt.register), else: s

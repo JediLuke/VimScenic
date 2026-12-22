@@ -18,6 +18,8 @@ defmodule VimScenic.Core.Vim do
     * `{:paste, :after | :before, register, count}`
     * `{:insert_register, register}` — insert a register's text at the cursor
     * `{:search, source, direction}` — remember this as the last search
+      (`source` is `%{source:, no_scs: true}` for a search `*` or `#` made,
+      being made again)
     * `{:prompt, tag, text}` — a command line was accepted; `tag` is `:ex` for
       `:` and whatever `prompt/4` was given otherwise
     * `{:command, name, args, count}` — a key bound to a named command
@@ -57,13 +59,25 @@ defmodule VimScenic.Core.Vim do
             insert_count: 1,
             cmdline: nil,
             history: %{},
-            recording: false
+            recording: false,
+            # the count and the register typed for the last command that
+            # was completed, and the count of the one before it (Vim's
+            # v:count, v:register and v:prevcount)
+            count: 0,
+            prev_count: 0,
+            register: nil
 
   @type mode :: :normal | :insert | :visual | :visual_line | :cmdline
   @type t :: %__MODULE__{}
   @type ctx :: %{
           optional(:keymaps) => [Keymap.t() | nil],
-          optional(:search) => %{source: String.t(), dir: :forward | :backward} | nil
+          optional(:search) =>
+            %{
+              required(:source) => String.t(),
+              required(:dir) => :forward | :backward,
+              optional(:no_scs) => true
+            }
+            | nil
         }
 
   @motions %{
@@ -76,7 +90,7 @@ defmodule VimScenic.Core.Vim do
     " " => :space,
     "j" => :down,
     "<Down>" => :down,
-    "<C-j>" => :down,
+    "<NL>" => :down,
     "<C-n>" => :down,
     "k" => :up,
     "<Up>" => :up,
@@ -141,8 +155,23 @@ defmodule VimScenic.Core.Vim do
     case command(st, keys, ctx) do
       :wait -> {%{st | keys: keys}, []}
       :invalid -> {%{st | keys: []}, []}
-      {%__MODULE__{} = st, cmds} -> {%{st | keys: []}, cmds}
+      {%__MODULE__{} = st, cmds} -> {remember_prefix(%{st | keys: []}, keys), cmds}
     end
+  end
+
+  # What was typed before the command just completed: its register, and its
+  # count (for an operator, its own count times its motion's: `2d3w` is 6).
+  defp remember_prefix(st, keys) do
+    {register, rest} = take_register(keys)
+    {count, rest} = take_count(rest)
+
+    inner =
+      case split_operator(rest) do
+        {:operator, _op, _keys, after_op} -> elem(take_count(after_op), 0)
+        :none -> nil
+      end
+
+    %{st | prev_count: st.count, count: times(count, inner) || 0, register: register}
   end
 
   @doc "The commands just returned all applied."
@@ -236,6 +265,28 @@ defmodule VimScenic.Core.Vim do
         }
     }
   end
+
+  @doc """
+  The mode by the name Vim's `mode()` gives it: `n`, `no` (an operator is
+  waiting for its motion), `i`, `v`, `V` or `c`.
+  """
+  @spec mode_name(t) :: String.t()
+  def mode_name(%__MODULE__{mode: :normal, keys: []}), do: "n"
+
+  def mode_name(%__MODULE__{mode: :normal, keys: keys}) do
+    with {_register, rest} <- take_register(keys),
+         {_count, rest} = take_count(rest),
+         {:operator, _op, _keys, _after} <- split_operator(rest) do
+      "no"
+    else
+      _ -> "n"
+    end
+  end
+
+  def mode_name(%__MODULE__{mode: :insert}), do: "i"
+  def mode_name(%__MODULE__{mode: :visual}), do: "v"
+  def mode_name(%__MODULE__{mode: :visual_line}), do: "V"
+  def mode_name(%__MODULE__{mode: :cmdline}), do: "c"
 
   @doc "The mode as shown in the status line."
   @spec label(t) :: String.t()
@@ -694,8 +745,8 @@ defmodule VimScenic.Core.Vim do
 
       [k] when k in ["n", "N"] ->
         case ctx[:search] do
-          %{source: source, dir: dir} ->
-            {:ok, {:search, source, if(k == "n", do: dir, else: opposite(dir))}, st}
+          %{dir: dir} = search ->
+            {:ok, {:search, again(search), if(k == "n", do: dir, else: opposite(dir))}, st}
 
           # nothing has been searched for: the buffer says so
           _ ->
@@ -917,7 +968,7 @@ defmodule VimScenic.Core.Vim do
         finish_insert(st)
 
       # (Ctrl-J and Ctrl-M are Enter, and Ctrl-I is Tab, as in Vim)
-      k when k in ["<CR>", "<C-j>", "<C-m>"] ->
+      k when k in ["<CR>", "<NL>"] ->
         typed(st, {:buf, {:insert_text, "\n"}, nil})
 
       k when k in ["<Tab>", "<C-i>"] ->
@@ -1014,7 +1065,7 @@ defmodule VimScenic.Core.Vim do
         cancel_cmdline(st)
 
       # (Ctrl-J and Ctrl-M are Enter, and Ctrl-I is Tab, as in Vim)
-      {_, k} when k in ["<CR>", "<C-j>", "<C-m>"] ->
+      {_, k} when k in ["<CR>", "<NL>"] ->
         accept_cmdline(st, ctx)
 
       {_, k} when k in ["<BS>", "<C-h>"] ->
@@ -1108,8 +1159,16 @@ defmodule VimScenic.Core.Vim do
 
     case line.tag do
       {:search, dir} ->
-        source = if line.text == "", do: ctx[:search] && ctx[:search].source, else: line.text
-        search(st, source, dir, line.op, line.count)
+        # with nothing typed, the last search again
+        what =
+          cond do
+            line.text == "" -> ctx[:search] && again(ctx[:search])
+            # after `?` a question mark is typed `\?`, and is one in the pattern
+            dir == :backward -> unescape(line.text, "?")
+            true -> line.text
+          end
+
+        search(st, what, dir, line.op, line.count)
 
       tag ->
         {st, [{:prompt, tag, line.text}]}
@@ -1118,14 +1177,29 @@ defmodule VimScenic.Core.Vim do
 
   defp search(st, nil, _dir, _op, _count), do: {st, [{:incsearch, nil}]}
 
-  defp search(st, source, dir, nil, count) do
-    {st, [{:search, source, dir}, {:buf, {:move, {:typed_search, source, dir}, count}, nil}]}
+  defp search(st, what, dir, nil, count) do
+    {st, [{:search, what, dir}, {:buf, {:move, {:typed_search, what, dir}, count}, nil}]}
   end
 
-  defp search(st, source, dir, {op, count, register}, _count) do
-    {st, cmds} = operate(st, register, op, {:motion, {:typed_search, source, dir}}, count)
-    {st, [{:search, source, dir} | cmds]}
+  defp search(st, what, dir, {op, count, register}, _count) do
+    {st, cmds} = operate(st, register, op, {:motion, {:typed_search, what, dir}}, count)
+    {st, [{:search, what, dir} | cmds]}
   end
+
+  # `\?` as `?`, where the backslash is not itself after a backslash.
+  defp unescape("\\" <> <<c::utf8, rest::binary>>, char) do
+    if <<c::utf8>> == char,
+      do: char <> unescape(rest, char),
+      else: "\\" <> <<c::utf8>> <> unescape(rest, char)
+  end
+
+  defp unescape(<<c::utf8, rest::binary>>, char), do: <<c::utf8>> <> unescape(rest, char)
+  defp unescape("", _char), do: ""
+
+  # The last search, to be made again: its pattern, and with it that it was
+  # `*` or `#` that made it, which never go by 'smartcase' (Vim's no_scs).
+  defp again(%{source: source, no_scs: true}), do: %{source: source, no_scs: true}
+  defp again(%{source: source}), do: source
 
   defp remember(history, %{text: ""}), do: history
 

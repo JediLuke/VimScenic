@@ -96,7 +96,7 @@ defmodule VimScenic.ProjectFindSpex do
       end
 
       when_ "the cursor is put on a line of another file and Enter pressed", context do
-        Window.keys("/Cart\\.total\\(items<CR>")
+        Window.keys("/Cart\\.total(items<CR>")
         Window.keys("<CR>")
         {:ok, context}
       end

@@ -1,12 +1,12 @@
 defmodule VimScenic.Core.Pattern do
   @moduledoc """
-  Search patterns.
+  Patterns for what is not Vim's: the project search and the pickers.
 
-  Patterns are PCRE, as Elixir's `Regex` takes them, not Vim's dialect
-  (step 0.5 of the parity plan brings that). How case is taken is the
-  caller's to say: `:sensitive`, `:insensitive`, or `:smart`, where a
-  pattern with no capital letter matches either case. The buffer chooses
-  from 'ignorecase' and 'smartcase'.
+  They are PCRE, as Elixir's `Regex` takes them. What Vim itself matches
+  with (`/`, `?`, `*`, `:s`) takes Vim's syntax: `VimScenic.Core.VimRegex`.
+
+  How case is taken is the caller's to say: `:sensitive`, `:insensitive`,
+  or `:smart`, where a pattern with no capital letter matches either case.
   """
 
   @type opts :: [case: :smart | :sensitive | :insensitive, literal: boolean]
@@ -27,17 +27,6 @@ defmodule VimScenic.Core.Pattern do
       {:error, {reason, at}} -> {:error, "invalid pattern: #{reason} at #{at}"}
       {:error, reason} -> {:error, "invalid pattern: #{inspect(reason)}"}
     end
-  end
-
-  @doc """
-  The pattern `*` makes of the text under the cursor: the text itself, held
-  to a word boundary at whichever ends are word characters.
-  """
-  @spec word(String.t()) :: String.t()
-  def word(word) do
-    first = if String.first(word) =~ ~r/^\w$/u, do: "\\b", else: ""
-    last = if String.last(word) =~ ~r/^\w$/u, do: "\\b", else: ""
-    first <> Regex.escape(word) <> last
   end
 
   @doc """

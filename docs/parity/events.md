@@ -14,41 +14,41 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-136 entries: 130 to do, 5 adapted, 1 excluded.
+136 entries: 48 partial, 82 to do, 5 adapted, 1 excluded.
 
 Every event is delivered by step 6.2; the note says which step makes it fire. Events documented outside `autocmd.txt` (`LspAttach`, `DiagnosticChanged`, `PackChanged` and so on) are listed in step 6.2 of the plan.
 
 | Status | Event | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
-| to do | `BufAdd` | After adding a new buffer or existing unlisted | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufDelete` | Before deleting a buffer from the buffer list. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufEnter` | After entering (visiting, switching-to) a new | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
+| partial | `BufAdd` | After adding a new buffer or existing unlisted | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `BufDelete` | Before deleting a buffer from the buffer list. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; :bdelete takes the buffer away for good until step 3.2, so BufWipeout follows |
+| partial | `BufEnter` | After entering (visiting, switching-to) a new | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `BufFilePost` | After changing the name of the current buffer | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
 | to do | `BufFilePre` | Before changing the name of the current buffer | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufHidden` | Before a buffer becomes hidden: when there are | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufLeave` | Before leaving to another buffer.  Also when | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufNew` | After creating a new buffer (except during | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufNewFile` | When starting to edit a file that doesn't | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
+| partial | `BufHidden` | Before a buffer becomes hidden: when there are | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; a buffer with no name that nothing was typed in is not hidden when its window lets go of it: it goes |
+| partial | `BufLeave` | Before leaving to another buffer.  Also when | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `BufNew` | After creating a new buffer (except during | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `BufNewFile` | When starting to edit a file that doesn't | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `BufRead` | When starting to edit a new buffer, after | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufReadPost` | When starting to edit a new buffer, after | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
+| partial | `BufReadPost` | When starting to edit a new buffer, after | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `BufReadCmd` | Before starting to edit a new buffer.  Should | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufReadPre` | When starting to edit a new buffer, before | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufUnload` | Before unloading a buffer, when the text in | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufWinEnter` | After a buffer is displayed in a window.  This | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufWinLeave` | Before a buffer is removed from a window. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufWipeout` | Before completely deleting a buffer.  The | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
+| partial | `BufReadPre` | When starting to edit a new buffer, before | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; announced when the buffer is first entered, with the file already read |
+| partial | `BufUnload` | Before unloading a buffer, when the text in | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; not announced for a buffer that is only hidden, as in Vim |
+| partial | `BufWinEnter` | After a buffer is displayed in a window.  This | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `BufWinLeave` | Before a buffer is removed from a window. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `BufWipeout` | Before completely deleting a buffer.  The | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; also follows :bdelete, which is :bwipeout until step 3.2 |
 | to do | `BufWrite` | Before writing the whole buffer to a file. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufWritePre` | Before writing the whole buffer to a file. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufWriteCmd` | Before writing the whole buffer to a file. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
-| to do | `BufWritePost` | After writing the whole buffer to a file | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.2 |
+| partial | `BufWritePre` | Before writing the whole buffer to a file. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `BufWriteCmd` | Before writing the whole buffer to a file. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; the handler writes in place of the editor |
+| partial | `BufWritePost` | After writing the whole buffer to a file | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `ChanClose` | After a channel was closed, before it is removed. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 6.6 |
 | to do | `ChanInfo` | State of channel changed, for instance the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 6.6 |
 | to do | `ChanOpen` | Just after a channel was opened. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 6.6 |
 | to do | `CmdAtom` | After a user action (an "atom" of input): any | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.15 |
-| to do | `CmdlineChanged` | After EVERY change inside command line. Also | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.3 |
-| to do | `CmdlineEnter` | After entering the command-line (including | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.3 |
-| to do | `CmdlineLeave` | Before leaving the command-line (including | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.3 |
-| to do | `CmdlineLeavePre` | Just before leaving the command line, and | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.3 |
+| partial | `CmdlineChanged` | After EVERY change inside command line. Also | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `CmdlineEnter` | After entering the command-line (including | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; cmdlevel is always 1; a prompt of the editor own (eval:) is cmdtype @ |
+| partial | `CmdlineLeave` | Before leaving the command-line (including | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `CmdlineLeavePre` | Just before leaving the command line, and | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `CmdUndefined` | When a user command is used but it isn't | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.5 |
 | to do | `CmdwinEnter` | After entering the command-line window. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.3 |
 | to do | `CmdwinLeave` | Before leaving the command-line window. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.3 |
@@ -57,21 +57,21 @@ Every event is delivered by step 6.2; the note says which step makes it fire. Ev
 | to do | `CompleteChanged` | After each time the Insert mode completion | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 7.4 |
 | to do | `CompleteDone` | After Insert mode completion is done.  Either | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 7.4 |
 | to do | `CompleteDonePre` | After Insert mode completion is done.  Either | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 7.4 |
-| to do | `CursorHold` | When there is no user input for 'updatetime' | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
+| partial | `CursorHold` | When there is no user input for 'updatetime' | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; after 'updatetime'; CursorHoldI is not announced yet |
 | to do | `CursorHoldI` | Like CursorHold, but in Insert mode. Not | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
-| to do | `CursorMoved` | After the cursor was moved in Normal or Visual | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
+| partial | `CursorMoved` | After the cursor was moved in Normal or Visual | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `CursorMovedC` | After the cursor was moved in the command | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
-| to do | `CursorMovedI` | After the cursor was moved in Insert mode. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
+| partial | `CursorMovedI` | After the cursor was moved in Insert mode. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `DiffUpdated` | After diffs have been updated.  Depending on | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 7.6 |
-| to do | `DirChanged` | After the \|current-directory\| was changed. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.8 |
-| to do | `DirChangedPre` | When the \|current-directory\| is going to be | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.8 |
-| to do | `ExitPre` | When using `:quit`, `:wq` in a way it makes | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 8.1 |
+| partial | `DirChanged` | After the \|current-directory\| was changed. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; the scope is always global until windows and tab pages have directories (3.x) |
+| partial | `DirChangedPre` | When the \|current-directory\| is going to be | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; the scope is always global |
+| partial | `ExitPre` | When using `:quit`, `:wq` in a way it makes | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `FileAppendCmd` | Before appending to a file.  Should do the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.1 |
 | to do | `FileAppendPost` | After appending to a file. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.1 |
 | to do | `FileAppendPre` | Before appending to a file.  Use the '[ and '] | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.1 |
 | to do | `FileChangedRO` | Before making the first change to a read-only | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.1 |
-| to do | `FileChangedShell` | When Vim notices that the modification time of | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.1 |
-| to do | `FileChangedShellPost` | After handling a file that was changed outside | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.1 |
+| partial | `FileChangedShell` | When Vim notices that the modification time of | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; for a file changed under unsaved changes (v:fcs_reason is "conflict"); v:fcs_choice "reload" or "edit" reads it again |
+| partial | `FileChangedShellPost` | After handling a file that was changed outside | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `FileReadCmd` | Before reading a file with a ":read" command. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.1 |
 | to do | `FileReadPost` | After reading a file with a ":read" command. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.1 |
 | to do | `FileReadPre` | Before reading a file with a ":read" command. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.1 |
@@ -87,14 +87,14 @@ Every event is delivered by step 6.2; the note says which step makes it fire. Ev
 | to do | `FocusLost` | Nvim lost focus.  Also (potentially) when | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 8.2 |
 | excluded | `FuncUndefined` | When a user function is used but it isn't |  | Vimscript autoload; Elixir modules load on first call |
 | to do | `InsertChange` | When typing &lt;Insert> while in Insert or | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.10 |
-| to do | `InsertCharPre` | When a character is typed in Insert mode, | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.10 |
-| to do | `InsertEnter` | Just before starting Insert mode.  Also for | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.10 |
-| to do | `InsertLeavePre` | Just before leaving Insert mode.  Also when | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.10 |
-| to do | `InsertLeave` | Just after leaving Insert mode.  Also when | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.10 |
+| partial | `InsertCharPre` | When a character is typed in Insert mode, | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `InsertEnter` | Just before starting Insert mode.  Also for | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; v:insertmode and keeping the cursor through v:char come with Replace mode (1.9) |
+| partial | `InsertLeavePre` | Just before leaving Insert mode.  Also when | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `InsertLeave` | Just after leaving Insert mode.  Also when | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `MarkSet` | After a \|mark\| is set by \|m\|, \|:mark\|, and | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.2 |
 | to do | `MenuPopup` | Just before showing the popup menu (under the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.5 |
-| to do | `ModeChanged` | After changing the mode.  The pattern is | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
-| to do | `OptionSet` | After setting an option (except during | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.2 |
+| partial | `ModeChanged` | After changing the mode.  The pattern is | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; the modes there are: n, no, i, v, V, c |
+| partial | `OptionSet` | After setting an option (except during | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; not for 'modified', which is not an option yet |
 | to do | `Progress` | After a \|progress-message\| is created or updated via | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.6 |
 | to do | `QuickFixCmdPre` | Before a quickfix command is run (\|:make\|, | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.6 |
 | to do | `QuickFixCmdPost` | Like QuickFixCmdPre, but after a quickfix | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.6 |
@@ -102,7 +102,7 @@ Every event is delivered by step 6.2; the note says which step makes it fire. Ev
 | to do | `RecordingEnter` | When a macro starts recording. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.4 |
 | to do | `RecordingLeave` | When a macro stops recording. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.4 |
 | to do | `RemoteReply` | When a reply from a Vim that functions as | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 6.9 |
-| to do | `SafeState` | When nothing is pending, going to wait for the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
+| partial | `SafeState` | When nothing is pending, going to wait for the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `SearchWrapped` | After making a search with \|n\| or \|N\| if the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.14 |
 | to do | `SessionLoadPre` | Before loading the session file created using | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.5 |
 | to do | `SessionLoadPost` | After loading the session file created using | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.5 |
@@ -132,27 +132,27 @@ Every event is delivered by step 6.2; the note says which step makes it fire. Ev
 | to do | `TermOpen` | When a \|terminal\| job is starting.  Can be | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 7.5 |
 | to do | `TermRequest` | When a \|:terminal\| child process emits an OSC, | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 7.5 |
 | adapted | `TermResponse` | When Nvim receives an OSC, DCS, APC, or recognized | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires for the one built-in window (start, minimise, restore); no terminal replies |
-| to do | `TextChanged` | After a change was made to the text in the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
-| to do | `TextChangedI` | After a change was made to the text in the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
+| partial | `TextChanged` | After a change was made to the text in the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; a change that leaves the text as it was (rx on an x) is not told of |
+| partial | `TextChangedI` | After a change was made to the text in the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; there is no popup menu yet for it to keep quiet under |
 | to do | `TextChangedP` | After a change was made to the text in the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
 | to do | `TextChangedT` | After a change was made to the text in the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
 | to do | `TextPutPost` | After text has been put in the current buffer. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
 | to do | `TextPutPre` | Before text has been put in the current buffer. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
-| to do | `TextYankPost` | Just after a \|yank\| or \|deleting\| command, but not | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 0.4 |
+| partial | `TextYankPost` | Just after a \|yank\| or \|deleting\| command, but not | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; inclusive is false for a yank of lines |
 | adapted | `UIEnter` | After a UI connects via \|nvim_ui_attach()\|, or | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires for the one built-in window (start, minimise, restore); no terminal replies |
 | adapted | `UILeave` | After a UI disconnects from Nvim, or after | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires for the one built-in window (start, minimise, restore); no terminal replies |
 | to do | `User` | Not executed automatically.  Use \|:doautocmd\| | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 6.2 |
 | to do | `UserGettingBored` | When the user presses the same key 42 times. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 6.2 |
-| to do | `VimEnter` | After doing all the startup stuff, including | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 8.1 |
-| to do | `VimLeave` | Before exiting Vim, just after writing the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 8.1 |
-| to do | `VimLeavePre` | Before exiting Vim, just before writing the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 8.1 |
-| to do | `VimResized` | After Nvim itself was resized: 'lines' and/or | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 8.1 |
+| partial | `VimEnter` | After doing all the startup stuff, including | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `VimLeave` | Before exiting Vim, just after writing the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; v:exiting is not set yet |
+| partial | `VimLeavePre` | Before exiting Vim, just before writing the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `VimResized` | After Nvim itself was resized: 'lines' and/or | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | adapted | `VimResume` | After Nvim resumes from \|suspend\| state. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires for the one built-in window (start, minimise, restore); no terminal replies |
 | adapted | `VimSuspend` | Before Nvim enters \|suspend\| state. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires for the one built-in window (start, minimise, restore); no terminal replies |
-| to do | `WinClosed` | When closing a window, just before it is | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.1 |
-| to do | `WinEnter` | After entering another window.  Not done for | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.1 |
-| to do | `WinLeave` | Before leaving a window.  If the window to be | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.1 |
+| partial | `WinClosed` | When closing a window, just before it is | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `WinEnter` | After entering another window.  Not done for | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `WinLeave` | Before leaving a window.  If the window to be | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `WinNewPre` | Before creating a new window.  Triggered | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.1 |
-| to do | `WinNew` | When a new window was created.  Not done for | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.1 |
-| to do | `WinResized` | After a window in the current tabpage changed | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.1 |
-| to do | `WinScrolled` | After any window in the current tabpage | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 3.1 |
+| partial | `WinNew` | When a new window was created.  Not done for | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `WinResized` | After a window in the current tabpage changed | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
+| partial | `WinScrolled` | After any window in the current tabpage | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; skipcol and topfill are always 0 |

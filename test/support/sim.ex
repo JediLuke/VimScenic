@@ -101,6 +101,9 @@ defmodule VimScenic.Sim do
     end
   end
 
+  defp exec(sim, {:search, %{source: _} = again, dir}),
+    do: {:ok, %{sim | search: Map.put(again, :dir, dir)}}
+
   defp exec(sim, {:search, source, dir}), do: {:ok, %{sim | search: %{source: source, dir: dir}}}
 
   defp exec(sim, {:prompt, :ex, text}) do

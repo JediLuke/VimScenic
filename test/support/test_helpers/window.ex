@@ -414,7 +414,31 @@ defmodule VimScenic.TestHelpers.Window do
     :sys.get_state(Process.whereis(@viewport))
     Process.sleep(20)
     API.mode()
-    :ok
+    await_focus_drawn(System.monotonic_time(:millisecond) + 500)
+  end
+
+  # The workspace has handled the input by now; each pane draws what it
+  # published in its own time. Wait, though not for long, until the pane
+  # drawn as focused is the one the workspace gives the keys to (none while
+  # the command line or the command bar has them), so that a spex which
+  # reads the focus straight after typing reads this state and not the one
+  # before it. When the two never agree this gives up and says nothing: the
+  # spex's own assertion is what fails.
+  defp await_focus_drawn(deadline) do
+    wanted =
+      case state(workspace_pid()) do
+        %{picker: picker, vim: %{mode: mode}} when picker != nil or mode == :cmdline -> []
+        %{} -> for %{id: id, focused: true} <- API.panes(), do: id
+        nil -> :unknown
+      end
+
+    drawn = Enum.filter(pane_ids(), fn id -> (pane(id) || %{})[:focused] end)
+
+    cond do
+      wanted == :unknown or drawn == wanted -> :ok
+      System.monotonic_time(:millisecond) > deadline -> :ok
+      true -> Process.sleep(5) && await_focus_drawn(deadline)
+    end
   end
 
   defp split(string), do: do_split(string, [])

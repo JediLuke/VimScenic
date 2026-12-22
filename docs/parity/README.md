@@ -39,7 +39,7 @@ adaptation and no stated exclusion.
 
 1. **Patterns are Vim's.** `/`, `:s`, `:g` and every pattern option take
    Vim's regular-expression syntax, translated for Elixir's regex engine
-   (step 0.5). Today they take PCRE.
+   (step 0.5, which is built: `/`, `?`, `*`, `#` and `:s` take it).
 2. **Scripting is Elixir.** `init.exs` and `.exs` files for configuration;
    compiled Elixir packages for plugins. There is no Lua and no Vimscript
    engine.

@@ -157,7 +157,13 @@ defmodule VimScenic.Runtime.Eval do
   @doc false
   # A file that loaded cleanly says so in one line, or says nothing at all
   # (init.exs at startup); an expression shows its value.
-  def done(s, code, {:ok, value, binding}, output, opts) do
+  def done(s, code, result, output, opts) do
+    s = finished(s, code, result, output, opts)
+    # what was to follow the evaluation (the editor's start, after init.exs)
+    if opts[:then], do: opts[:then].(s), else: s
+  end
+
+  defp finished(s, code, {:ok, value, binding}, output, opts) do
     s = remember(s, binding)
 
     case {opts[:announce], output} do
@@ -167,7 +173,7 @@ defmodule VimScenic.Runtime.Eval do
     end
   end
 
-  def done(s, code, {:error, message}, output, opts) do
+  defp finished(s, code, {:error, message}, output, opts) do
     s = show(s, code, output <> String.trim_trailing(message), :error)
 
     # A file that failed to load is named, with the first line of what went

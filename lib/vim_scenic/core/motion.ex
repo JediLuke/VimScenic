@@ -10,7 +10,7 @@ defmodule VimScenic.Core.Motion do
   `resolve(text, pos, :word_fwd, 3, ctx)`.
   """
 
-  alias VimScenic.Core.{Cells, Scan, Text}
+  alias VimScenic.Core.{Cells, Scan, Text, VimRegex}
 
   @type kind :: :exclusive | :inclusive | :linewise
   @type result :: %{pos: Text.pos(), kind: kind, want: non_neg_integer | :eol | nil}
@@ -231,25 +231,25 @@ defmodule VimScenic.Core.Motion do
 
   # A search that starts somewhere other than the cursor: `*` and `#` look
   # from the start of the word they took.
-  def resolve(text, _pos, {:search, %Regex{} = regex, dir, from}, count, ctx),
+  def resolve(text, _pos, {:search, %VimRegex{} = regex, dir, from}, count, ctx),
     do: resolve(text, from, {:search, regex, dir}, count, ctx)
 
-  def resolve(text, pos, {:search, %Regex{} = regex, dir}, count, _ctx) do
-    {target, _} =
-      repeat(pos, n(count), fn p ->
-        case search(text, p, regex, dir) do
-          {:ok, found, _wrapped} -> found
-          :error -> p
+  def resolve(text, pos, {:search, %VimRegex{} = regex, dir}, count, ctx) do
+    # (what `\%#` and its like are measured against stays the cursor the
+    # search began at)
+    search = fn p -> VimRegex.search(regex, text, p, dir, context: ctx[:regex] || %{}) end
+
+    {target, found?} =
+      Enum.reduce_while(1..n(count), {pos, false}, fn _, {p, _} ->
+        case search.(p) do
+          {:ok, found, _wrapped} -> {:cont, {found, true}}
+          _ -> {:halt, {p, false}}
         end
       end)
 
     # A search that finds nothing leaves the cursor where it is, aiming
     # for the column it is in.
-    if target == pos and search(text, pos, regex, dir) == :error do
-      result(pos, :exclusive, :hard)
-    else
-      ok(target, :exclusive)
-    end
+    if found?, do: ok(target, :exclusive), else: result(pos, :exclusive, :hard)
   end
 
   # `H`, `M` and `L`. On their own they stay 'scrolloff' lines inside the
@@ -356,38 +356,11 @@ defmodule VimScenic.Core.Motion do
 
   defp narrow(low, high, _above, _below, _above_wanted, _below_wanted), do: {low, high}
 
-  @doc "The next match of `regex` from `pos`, wrapping around the text."
-  @spec search(Text.t(), Text.pos(), Regex.t(), :forward | :backward) ::
-          {:ok, Text.pos(), boolean} | :error
-  def search(text, {l, c}, regex, :forward) do
-    last = Text.last_line(text)
-
-    with nil <- scan_fwd(text, regex, l, l, &(&1 > c)),
-         nil <- scan_fwd(text, regex, l + 1, last, fn _ -> true end) do
-      case scan_fwd(text, regex, 0, l, fn _ -> true end) do
-        nil -> :error
-        found -> {:ok, found, true}
-      end
-    else
-      found -> {:ok, found, false}
-    end
-  end
-
-  def search(text, {l, c}, regex, :backward) do
-    last = Text.last_line(text)
-
-    with nil <- scan_back(text, regex, l, l, &(&1 < c)),
-         nil <- scan_back(text, regex, l - 1, 0, fn _ -> true end) do
-      case scan_back(text, regex, last, l, fn _ -> true end) do
-        nil -> :error
-        found -> {:ok, found, true}
-      end
-    else
-      found -> {:ok, found, false}
-    end
-  end
-
-  @doc "Every match on one line, as `{col, length}` in graphemes."
+  @doc """
+  Every match of a PCRE pattern on one line, as `{col, length}` in
+  graphemes: what the project search shows. (Patterns in Vim's syntax are
+  `VimScenic.Core.VimRegex`'s.)
+  """
   @spec matches(Regex.t(), String.t()) :: [{non_neg_integer, pos_integer}]
   def matches(regex, line) do
     regex
@@ -448,19 +421,6 @@ defmodule VimScenic.Core.Motion do
       want = Map.get(ctx, :want) || 0
       col = want_col(text, line, want, Map.get(ctx, :past_end, false), tab(ctx))
       {:ok, %{pos: {line, col}, kind: :linewise, want: want}}
-    end
-  end
-
-  # Apply `step` up to `times` times, stopping when it no longer moves.
-  # Returns the final position and the one before it.
-  defp repeat(pos, times, step), do: do_repeat(pos, pos, times, step)
-
-  defp do_repeat(pos, prev, 0, _step), do: {pos, prev}
-
-  defp do_repeat(pos, prev, times, step) do
-    case step.(pos) do
-      ^pos -> {pos, prev}
-      next -> do_repeat(next, pos, times - 1, step)
     end
   end
 
@@ -679,52 +639,6 @@ defmodule VimScenic.Core.Motion do
 
       true ->
         scan_pair(text, l, line, i + step, same, other, depth, step, lines)
-    end
-  end
-
-  @batch 256
-
-  # First match in lines `from..to` (ascending) whose column passes `keep`.
-  defp scan_fwd(_text, _regex, from, to, _keep) when from > to, do: nil
-
-  defp scan_fwd(text, regex, from, to, keep) do
-    count = min(@batch, to - from + 1)
-
-    text
-    |> Text.slice(from, count)
-    |> Enum.with_index(from)
-    |> Enum.find_value(fn {line, l} ->
-      case Enum.find(matches(regex, line), fn {col, _} -> keep.(col) end) do
-        nil -> nil
-        {col, _} -> {l, col}
-      end
-    end)
-    |> case do
-      nil -> scan_fwd(text, regex, from + count, to, keep)
-      found -> found
-    end
-  end
-
-  # Last match in lines `from..to` (descending) whose column passes `keep`.
-  defp scan_back(_text, _regex, from, to, _keep) when from < to, do: nil
-
-  defp scan_back(text, regex, from, to, keep) do
-    count = min(@batch, from - to + 1)
-    first = from - count + 1
-
-    text
-    |> Text.slice(first, count)
-    |> Enum.with_index(first)
-    |> Enum.reverse()
-    |> Enum.find_value(fn {line, l} ->
-      case regex |> matches(line) |> Enum.filter(fn {col, _} -> keep.(col) end) |> List.last() do
-        nil -> nil
-        {col, _} -> {l, col}
-      end
-    end)
-    |> case do
-      nil -> scan_back(text, regex, first - 1, to, keep)
-      found -> found
     end
   end
 end

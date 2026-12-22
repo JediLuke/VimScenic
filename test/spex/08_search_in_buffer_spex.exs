@@ -172,7 +172,7 @@ defmodule VimScenic.SearchInBufferSpex do
     end
   end
 
-  spex "Patterns", description: "Case, regular expressions and bad patterns" do
+  spex "Patterns", description: "Case, Vim's regular expressions and bad patterns" do
     scenario "case counts, as in Neovim, until 'ignorecase' says it does not" do
       given_ "words in mixed case", context do
         Window.start_marked("|x word Word WORD")
@@ -207,14 +207,14 @@ defmodule VimScenic.SearchInBufferSpex do
       end
     end
 
-    scenario "patterns are regular expressions" do
+    scenario "patterns are regular expressions, in Vim's syntax" do
       given_ "a line with numbers", context do
         Window.start_marked("|item 12, item 345, item x")
         {:ok, context}
       end
 
-      then_ "a digit class matches the numbers", context do
-        Window.keys("/\\d+<CR>")
+      then_ "a digit class, one or more times, matches the numbers", context do
+        Window.keys("/\\d\\+<CR>")
         Window.await(fn -> matches(1) == [{0, [{5, 6}, {14, 16}]}] end)
         {:ok, context}
       end
@@ -226,8 +226,47 @@ defmodule VimScenic.SearchInBufferSpex do
       end
 
       and_ "alternation matches either", context do
-        Window.keys("/12|x$<CR>")
+        Window.keys("/12\\|x$<CR>")
         Window.await(fn -> matches(1) == [{0, [{5, 6}, {24, 24}]}] end)
+        {:ok, context}
+      end
+
+      and_ "after \\v the short forms do the same", context do
+        Window.keys("/\\v\\d+|x$<CR>")
+        Window.await(fn -> matches(1) == [{0, [{5, 6}, {14, 16}, {24, 24}]}] end)
+        {:ok, context}
+      end
+
+      and_ "a whole word is asked for with \\< and \\>", context do
+        Window.keys("/\\<item\\><CR>")
+        Window.await(fn -> matches(1) == [{0, [{0, 3}, {9, 12}, {19, 22}]}] end)
+        {:ok, context}
+      end
+
+      and_ "characters that mean something elsewhere are themselves here", context do
+        Window.keys("/12, item 345+<CR>")
+        Window.await(fn -> Window.error?() end)
+        Window.keys("/(12|x)<CR>")
+        Window.await(fn -> Window.error?() end)
+        {:ok, context}
+      end
+    end
+
+    scenario "a pattern can go across the end of a line" do
+      given_ "two lines", context do
+        Window.start_marked("|one\ntwo\nthree")
+        {:ok, context}
+      end
+
+      when_ "the pattern has a line break in it", context do
+        Window.keys("/e\\nt<CR>")
+        {:ok, context}
+      end
+
+      then_ "the cursor goes where the match begins, and it is highlighted in both lines",
+            context do
+        Window.await_cursor(1, {0, 2})
+        Window.await(fn -> matches(1) == [{0, [{2, 2}]}, {1, [{0, 0}]}] end)
         {:ok, context}
       end
     end
@@ -238,8 +277,8 @@ defmodule VimScenic.SearchInBufferSpex do
         {:ok, context}
       end
 
-      when_ "an unclosed bracket is searched for", context do
-        Window.keys("/(<CR>")
+      when_ "a group that is not closed is searched for", context do
+        Window.keys("/\\(text<CR>")
         {:ok, context}
       end
 

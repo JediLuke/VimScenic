@@ -145,7 +145,8 @@ defmodule VimScenic.Core.MiscTest do
       assert Ex.substitute("/a/b/g") == {:ok, {"a", "b", ["g"]}}
       assert Ex.substitute("/a/b") == {:ok, {"a", "b", []}}
       assert Ex.substitute("#a/b#c#") == {:ok, {"a/b", "c", []}}
-      assert Ex.substitute("/a\\/b/c/") == {:ok, {"a/b", "c", []}}
+      # (the backslash stays: it is the pattern's to read)
+      assert Ex.substitute("/a\\/b/c/") == {:ok, {"a\\/b", "c", []}}
       assert Ex.substitute("/\\d+/n/gi") == {:ok, {"\\d+", "n", ["g", "i"]}}
       assert {:error, _} = Ex.substitute("xaxbx")
     end

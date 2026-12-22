@@ -115,6 +115,17 @@ defmodule VimScenic.Runtime.DocumentationTest do
       assert missing == []
     end
 
+    test "every event, and the tables call an event built exactly when the editor fires it" do
+      built = for {"events", tag} <- @built, do: tag
+      assert Enum.sort(built) == VimScenic.Core.Events.fired()
+
+      {lines, index} = page()
+
+      for event <- built do
+        assert Enum.at(lines, Map.fetch!(index, event)) =~ VimScenic.Core.Events.doc(event)
+      end
+    end
+
     test "every entry of the page is found by its subject, on a line that says what it does" do
       {lines, index} = page()
 
@@ -191,7 +202,26 @@ defmodule VimScenic.Runtime.DocumentationTest do
 
       assert ex("help xyzzy") == {:error, "E149: Sorry, no help for xyzzy"}
       assert ex("help :Zzz") == {:error, "E149: Sorry, no help for :Zzz"}
+
+      assert ex("help FileType") ==
+               {:error,
+                "E149: FileType is one of Vim's events that VimScenic does not announce yet"}
+
       assert length(panes()) == 1
+    end
+
+    test "with an event's name, in any case or by an old name, opens it at that event" do
+      assert :ok = ex("help bufenter")
+      {line, _} = cursor()
+      assert Enum.at(lines(1, :all), line - 1) =~ ~r/^BufEnter\s+A buffer was entered/
+      ex("q")
+      assert :ok = ex("help BufRead")
+      {line, _} = cursor()
+      assert Enum.at(lines(1, :all), line - 1) =~ ~r/^BufReadPost\s/
+      ex("q")
+      assert :ok = ex("help events")
+      {line, _} = cursor()
+      assert Enum.at(lines(1, :all), line - 1) == "EVENTS"
     end
 
     test "while a menu is open, the message line says what the selected item does" do

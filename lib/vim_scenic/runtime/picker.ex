@@ -153,7 +153,7 @@ defmodule VimScenic.Runtime.Picker do
       "<CR>" ->
         accept(s)
 
-      k when k in ["<Down>", "<C-n>", "<C-j>", "<Tab>"] ->
+      k when k in ["<Down>", "<C-n>", "<NL>", "<Tab>"] ->
         move(s, 1)
 
       k when k in ["<Up>", "<C-p>", "<C-k>", "<S-Tab>"] ->

@@ -73,15 +73,19 @@ defmodule VimScenic.Parity do
   @doc """
   Run a case in both editors. `:same`, or `{:differ, fields}` with each
   differing field as `{field, ours, neovims}`.
+
+  `opts[:incomparable]` is a test of Neovim's ending for one that is not to
+  be compared (see `VimScenic.Oracle.Generated`): such a case is `:same`.
   """
   def compare(fixture, keys, opts \\ []) do
     ours = run(fixture, keys, opts)
     theirs = Oracle.run(fixture, keys, opts)
     fields = @fields ++ (opts[:fields] || [])
+    incomparable = opts[:incomparable] || fn _ -> false end
 
     case for f <- fields, ours[f] != theirs[f], do: {f, ours[f], theirs[f]} do
       [] -> :same
-      differing -> {:differ, differing}
+      differing -> if incomparable.(theirs), do: :same, else: {:differ, differing}
     end
   end
 

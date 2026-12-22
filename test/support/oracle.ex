@@ -184,6 +184,48 @@ defmodule VimScenic.Oracle do
   @spec lua(String.t(), [term]) :: term
   def lua(code, args \\ []), do: session(&request(&1, "nvim_exec_lua", [code, args]))
 
+  @doc """
+  A fresh Neovim with a screen, taken through `steps` in order, each
+  finished before the next: `{:keys, "…"}` typed one key at a time,
+  `{:ex, "…"}` run as a command line, `{:lua, code}` or `{:lua, code, args}`.
+  Returns what the last step returned (keys return `:ok`).
+
+  `opts[:args]` are added to Neovim's command line (`["--cmd", "…"]` runs
+  before anything is loaded); `opts[:cd]` is the directory it starts in.
+  """
+  @spec script([tuple], keyword) :: term
+  def script(steps, opts \\ []) do
+    session(
+      fn nvim ->
+        request(nvim, "nvim_ui_attach", [
+          opts[:cols] || 80,
+          (opts[:rows] || 20) + 2,
+          %{"ext_linegrid" => true}
+        ])
+
+        Enum.reduce(steps, nil, fn
+          {:keys, keys}, _ ->
+            for key <- Keys.parse(keys) do
+              request(nvim, "nvim_input", [input_key(key)])
+              settle(nvim, 20)
+            end
+
+            :ok
+
+          {:ex, line}, _ ->
+            request(nvim, "nvim_command", [line])
+
+          {:lua, code}, _ ->
+            request(nvim, "nvim_exec_lua", [code, []])
+
+          {:lua, code, args}, _ ->
+            request(nvim, "nvim_exec_lua", [code, args])
+        end)
+      end,
+      opts
+    )
+  end
+
   @doc false
   def fixture({lines, cursor}) when is_list(lines), do: {lines, cursor}
 
@@ -238,11 +280,18 @@ defmodule VimScenic.Oracle do
 
   # ── one Neovim ──────────────────────────────────────────────────────────
 
-  defp session(fun) do
+  defp session(fun, opts \\ []) do
     :ok = status()
     path = :persistent_term.get({__MODULE__, :path})
-    args = ["--headless", "--clean", "-u", "NONE", "--noplugin", "-n", "--embed"]
-    port = Port.open({:spawn_executable, path}, [:binary, :stream, :exit_status, args: args])
+
+    args =
+      ["--headless", "--clean", "-u", "NONE", "--noplugin", "-n", "--embed"] ++ (opts[:args] || [])
+
+    where = if opts[:cd], do: [cd: opts[:cd]], else: []
+
+    port =
+      Port.open({:spawn_executable, path}, [:binary, :stream, :exit_status, args: args] ++ where)
+
     {:os_pid, os_pid} = Port.info(port, :os_pid)
     Process.put({__MODULE__, :buffer}, "")
 

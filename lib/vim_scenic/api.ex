@@ -16,8 +16,8 @@ defmodule VimScenic.API do
       text() |> String.length()
   """
 
-  alias VimScenic.Core.Keymap
-  alias VimScenic.Runtime.{Commands, Document, Options, Session, Workspace}
+  alias VimScenic.Core.{Keymap, VimRegex}
+  alias VimScenic.Runtime.{Commands, Document, Events, Options, Session, Vars, Workspace}
 
   # ── doing things ────────────────────────────────────────────────────────
 
@@ -60,7 +60,15 @@ defmodule VimScenic.API do
   @doc "The focused pane's id."
   def focused, do: Workspace.read(&Session.focus/1)
 
-  @doc "Every pane: `%{id:, focused:, rect:, buffer:, name:, path:, kind:, cursor:}`."
+  @doc """
+  Every pane: `%{id:, winid:, winnr:, focused:, rect:, buffer:, name:, path:,
+  kind:, cursor:}`.
+
+  A window has two numbers, as in Vim. `winid` is its own for as long as it
+  lives and is never given to another window (1000 upward); `winnr` is its
+  place among the windows now, from 1, and changes as windows open and
+  close. `buffer` is the number of the buffer it shows.
+  """
   def panes do
     Workspace.read(fn s ->
       rects = Session.rects(s)
@@ -73,6 +81,8 @@ defmodule VimScenic.API do
 
         %{
           id: pane,
+          winid: Session.winid(pane),
+          winnr: Session.winnr(s, pane),
           focused: pane == Session.focus(s),
           rect: rects[pane],
           buffer: doc_id,
@@ -93,7 +103,15 @@ defmodule VimScenic.API do
     Enum.find(panes(), &(&1.id == id))
   end
 
-  @doc "Every open buffer: `%{id:, name:, path:, kind:, dirty:, lines:}`."
+  @doc """
+  Every buffer: `%{id:, name:, path:, kind:, dirty:, lines:, listed:,
+  changedtick:}`, the tree and the lists among them.
+
+  `id` is the buffer's number, which no other buffer is given in the same
+  run. `listed` is whether `:ls` shows it: the buffers you edit are, the
+  tree, the lists and the help page are not. `changedtick` counts the
+  changes to its text.
+  """
   def buffers, do: Workspace.read(&Session.documents/1)
 
   @doc "The whole text of the buffer in a pane, lines joined with newlines."
@@ -120,6 +138,241 @@ defmodule VimScenic.API do
       end
     end)
   end
+
+  @doc """
+  Have a function called when one of Vim's events happens: an autocommand.
+
+      autocmd("BufWritePre", [], fn event -> message("writing " <> event.file) end)
+      autocmd(["InsertEnter", "InsertLeave"], [], fn %{event: event} -> … end)
+      autocmd("TextChanged", [buffer: true], fn _ -> … end)
+
+  `events` is an event's name or a list of names, any of Neovim's (an event
+  VimScenic does not fire yet is accepted and waits for the step that
+  builds what it is about; `:help` lists the ones that fire). `opts`:
+
+    * `buffer: number` or `buffer: true` (the current buffer): only that
+      buffer's events, and the handler goes when the buffer does
+    * `nested: true`: what the handler does announces its own events, as
+      Vim's `++nested`; otherwise it announces nothing
+    * `once: true`: the handler is taken away when it has run once
+
+  The function is given `%{id:, event:, group:, buf:, file:, match:, win:,
+  data:}`: the buffer the event is about, its name, what a pattern would be
+  matched against, a window id, and the fields Vim puts in `v:event`. It may
+  call the API. Returning `:delete` takes it away. Handlers of an event run
+  in the order they were added, and the editor waits for each: no key is
+  read until the last has returned (`Ctrl-C` stops one that does not).
+
+  Some handlers decide what happens next, through the value Vim uses:
+  `set_var(:v, "char", "X")` in a handler of `InsertCharPre` is what gets
+  typed, `set_var(:v, "event", %{abort: true})` in one of `CmdlineLeave`
+  calls the command off, `set_var(:v, "fcs_choice", "reload")` in one of
+  `FileChangedShell` reads the file again. A handler of a `…Pre` event that
+  raises calls off what was about to happen. And some may not do some
+  things (`InsertCharPre` and `TextYankPost` may not change the text): the
+  call that tries returns Vim's error.
+
+  Returns `{:ok, id}`; `del_autocmd(id)` takes the handler away.
+  (`:autocmd`, patterns and groups are step 6.2 of the parity plan.)
+  """
+  @spec autocmd(String.t() | [String.t()], keyword, (map -> term)) ::
+          {:ok, pos_integer} | {:error, String.t()}
+  def autocmd(events, opts \\ [], fun) when is_function(fun, 1) do
+    Workspace.update(fn s ->
+      case Events.add(s, events, opts, fun) do
+        {:ok, s, id} -> {s, {:ok, id}}
+        {:error, message} -> {s, {:error, message}}
+      end
+    end)
+  end
+
+  @doc "Take away a handler `autocmd/3` added."
+  @spec del_autocmd(pos_integer) :: :ok
+  def del_autocmd(id), do: Workspace.update(fn s -> {Events.remove(s, id), :ok} end)
+
+  @doc """
+  The handlers there are, in the order they run, for one event or for all:
+  `%{id:, event:, buffer:, nested:, once:}`.
+  """
+  @spec autocmds(String.t() | nil) :: [map]
+  def autocmds(event \\ nil), do: Workspace.read(&Events.list(&1, event))
+
+  @doc """
+  Have the calling process told of every change to a buffer's text (the
+  focused one, or the buffer with that number). After each change it is sent
+  `{:buffer_changes, buffer, changes}`: the bytes that went and what came,
+  in the numbers Neovim gives `on_bytes` and `on_lines` (see
+  `t:VimScenic.Core.Buffer.change/0`). Applied in order to a copy of the
+  text, the changes keep the copy the same as the buffer.
+
+  Returns `{:ok, changedtick}`: the tick the text was at, which the first
+  change told of will be one more than. `unlisten/1` stops it, and so does
+  the process ending.
+  """
+  @spec listen(pos_integer | nil) :: {:ok, pos_integer} | {:error, String.t()}
+  def listen(buffer \\ nil), do: with_buffer(buffer, &Document.listen/1)
+
+  @doc "Stop what `listen/1` started."
+  @spec unlisten(pos_integer | nil) :: :ok | {:error, String.t()}
+  def unlisten(buffer \\ nil), do: with_buffer(buffer, &Document.unlisten/1)
+
+  # Call the document of a buffer from this process, which is the one that
+  # listens.
+  defp with_buffer(buffer, fun) do
+    found =
+      Workspace.read(fn s ->
+        id = buffer || elem(Session.doc_of(s), 0)
+        s.docs[id] || {:error, "E86: Buffer #{id} does not exist"}
+      end)
+
+    case found do
+      %{pid: pid} -> fun.(pid)
+      error -> error
+    end
+  end
+
+  # ── patterns ────────────────────────────────────────────────────────────
+
+  @doc """
+  A pattern in Vim's syntax, made ready to match with: what `vim.regex()`
+  is in Neovim. As there, it matches case whatever `'ignorecase'` says
+  (write `\\c` in it for either case).
+
+      {:ok, word} = regex("\\<\\k\\+\\>")
+      regex_match(word, "  über x")
+      #=> {2, 7}
+
+  A pattern that is not one is `{:error, message}`, with Vim's message.
+  """
+  @spec regex(String.t()) :: {:ok, VimRegex.t()} | {:error, String.t()}
+  def regex(pattern), do: VimRegex.compile(pattern)
+
+  @doc """
+  Where a pattern first matches in a string: `{from, to}` in bytes, from 0,
+  `to` being the byte after the match (as `regex:match_str()` gives them),
+  or nil when it does not match. The pattern is one `regex/1` made, or its
+  text. To match the whole string, begin the pattern with `^` and end it
+  with `$`.
+  """
+  @spec regex_match(VimRegex.t() | String.t(), String.t()) ::
+          {non_neg_integer, non_neg_integer} | nil | {:error, String.t()}
+  def regex_match(pattern, string) when is_binary(pattern) do
+    with {:ok, regex} <- regex(pattern), do: regex_match(regex, string)
+  end
+
+  def regex_match(%VimRegex{} = regex, string), do: VimRegex.match_bytes(regex, string)
+
+  @doc """
+  Where a pattern first matches in a line of a buffer (the focused one, or
+  the one with that number), as `regex_match/2`. With `{from, to}`, bytes
+  of the line from 0, only that part of the line is looked at, and what
+  comes back counts from `from` (as `regex:match_line()` does).
+  """
+  @spec regex_match_line(
+          VimRegex.t() | String.t(),
+          pos_integer | nil,
+          pos_integer,
+          {non_neg_integer, non_neg_integer} | nil
+        ) ::
+          {non_neg_integer, non_neg_integer} | nil | {:error, String.t()}
+  def regex_match_line(pattern, buffer \\ nil, line, part \\ nil) do
+    case with_buffer(buffer, &Document.lines(&1, line - 1, 1)) do
+      [text] ->
+        text =
+          case part do
+            nil ->
+              text
+
+            {from, to} ->
+              binary_part(text, min(from, byte_size(text)), max(min(to, byte_size(text)) - from, 0))
+          end
+
+        regex_match(pattern, text)
+
+      [] ->
+        {:error, "E966: Invalid line number: #{line}"}
+
+      error ->
+        error
+    end
+  end
+
+  @doc """
+  The value of a variable, or `default` when there is none by that name.
+
+  A scope is `:g` (the editor), `:b` and `:w` (the focused window and its
+  buffer), `:t` (the tab page), `:v` (the editor's own values, by Vim's
+  names), `{:b, buffer_number}` or `{:w, window_id}`.
+
+      get_var(:g, "my_plugin_enabled", true)
+      get_var(:b, "changedtick")
+      get_var(:v, "count1")
+  """
+  @spec get_var(Vars.scope(), String.t(), term) :: term
+  def get_var(scope, name, default \\ nil) do
+    Workspace.read(fn s ->
+      case Vars.fetch(s, scope, name) do
+        {:ok, value} -> value
+        :error -> default
+      end
+    end)
+  end
+
+  @doc "Every variable of a scope, as a map from name to value."
+  @spec vars(Vars.scope()) :: map
+  def vars(scope), do: Workspace.read(&Vars.all(&1, scope))
+
+  @doc """
+  Set a variable to any term. A buffer's variables go when the buffer does,
+  and a window's with the window.
+
+      set_var(:g, "my_plugin_enabled", false)
+      set_var({:b, 3}, "formatter", &MyFormatter.run/1)
+  """
+  @spec set_var(Vars.scope(), String.t(), term) :: :ok | {:error, String.t()}
+  def set_var(scope, name, value) do
+    Workspace.update(fn s ->
+      case Vars.put(s, scope, name, value) do
+        {:ok, s} -> {s, :ok}
+        {:error, message} -> {s, {:error, message}}
+      end
+    end)
+  end
+
+  @doc "Take a variable away."
+  @spec del_var(Vars.scope(), String.t()) :: :ok | {:error, String.t()}
+  def del_var(scope, name) do
+    Workspace.update(fn s ->
+      case Vars.delete(s, scope, name) do
+        {:ok, s} -> {s, :ok}
+        {:error, message} -> {s, {:error, message}}
+      end
+    end)
+  end
+
+  @doc """
+  Call `fun` whenever a variable of a scope is set, changed or deleted.
+  `key` is a name, or a name ending in `*` for every name that begins so.
+  The function is given `%{scope:, key:, old:, new:}`, with `old` and `new`
+  as `{:ok, value}` or `:error` when there was or is no such variable.
+  Returns `{:ok, ref}`; `unwatch_var(ref)` stops it.
+
+      {:ok, ref} = watch_var(:g, "theme*", fn change -> message(inspect(change.new)) end)
+  """
+  @spec watch_var(Vars.scope(), String.t(), (map -> term)) ::
+          {:ok, reference} | {:error, String.t()}
+  def watch_var(scope, key, fun) when is_function(fun, 1) do
+    Workspace.update(fn s ->
+      case Vars.watch(s, scope, key, fun) do
+        {:ok, s, ref} -> {s, {:ok, ref}}
+        {:error, message} -> {s, {:error, message}}
+      end
+    end)
+  end
+
+  @doc "Stop a watch started with `watch_var/3`."
+  @spec unwatch_var(reference) :: :ok
+  def unwatch_var(ref), do: Workspace.update(fn s -> {Vars.unwatch(s, ref), :ok} end)
 
   @doc """
   The value of an option, by its name or short name: as the focused window
@@ -204,10 +457,32 @@ defmodule VimScenic.API do
 
       map(:normal, "<Space>w", "buffer.save")
       map(:insert, "jk", {:keys, "<Esc>"})
+
+  With `buffer: true` (this buffer) or `buffer: number` the binding is that
+  buffer's alone: it is looked up before the editor's, as Vim's `<buffer>`
+  mappings are, and it goes when the buffer does.
+
+      map(:normal, "K", "my.lookup", buffer: true)
   """
-  @spec map(atom, String.t(), String.t() | {:keys, String.t()}) :: :ok
-  def map(mode, keys, binding) do
-    Workspace.update(fn s -> {%{s | keymap: Keymap.put(s.keymap, mode, keys, binding)}, :ok} end)
+  @spec map(atom, String.t(), String.t() | {:keys, String.t()}, keyword) ::
+          :ok | {:error, String.t()}
+  def map(mode, keys, binding, opts \\ []) do
+    Workspace.update(fn s ->
+      case opts[:buffer] do
+        nil -> {%{s | keymap: Keymap.put(s.keymap, mode, keys, binding)}, :ok}
+        buffer -> buffer_keymap(s, buffer, &Keymap.put(&1, mode, keys, binding))
+      end
+    end)
+  end
+
+  # Change the keymap that belongs to one buffer.
+  defp buffer_keymap(s, buffer, fun) do
+    id = if buffer == true, do: elem(Session.doc_of(s), 0), else: buffer
+
+    case s.docs[id] do
+      nil -> {s, {:error, "E86: Buffer #{id} does not exist"}}
+      doc -> {put_in(s.docs[id], %{doc | keymap: fun.(doc.keymap || Keymap.new())}), :ok}
+    end
   end
 
   @doc """
@@ -224,10 +499,15 @@ defmodule VimScenic.API do
     end)
   end
 
-  @doc "Remove a key binding."
-  @spec unmap(atom, String.t()) :: :ok
-  def unmap(mode, keys) do
-    Workspace.update(fn s -> {%{s | keymap: Keymap.delete(s.keymap, mode, keys)}, :ok} end)
+  @doc "Remove a key binding; with `buffer:`, one that belongs to a buffer."
+  @spec unmap(atom, String.t(), keyword) :: :ok | {:error, String.t()}
+  def unmap(mode, keys, opts \\ []) do
+    Workspace.update(fn s ->
+      case opts[:buffer] do
+        nil -> {%{s | keymap: Keymap.delete(s.keymap, mode, keys)}, :ok}
+        buffer -> buffer_keymap(s, buffer, &Keymap.delete(&1, mode, keys))
+      end
+    end)
   end
 
   @doc """

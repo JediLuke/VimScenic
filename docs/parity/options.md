@@ -14,7 +14,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-364 entries: 8 done, 1 partial, 338 to do, 17 excluded.
+364 entries: 10 done, 3 partial, 334 to do, 17 excluded.
 
 | Status | Option | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -151,7 +151,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'hlsearch'` | highlight matches with last search pattern (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | today: not an option here: the last search is always highlighted until :noh or Ctrl-l |
 | to do | `'icon'` | let Vim set the text of the window icon (boolean, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'iconstring'` | string to use for the Vim icon text (string, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
-| done | `'ignorecase'` | ignore case in search patterns (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | a pattern's own \c and \C come with step 0.5 |
+| done | `'ignorecase'` | ignore case in search patterns (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | \c and \C in a pattern override it |
 | to do | `'imcmdline'` | use IM when starting to edit a command line | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
 | to do | `'imdisable'` | do not use the IM in any mode | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
 | to do | `'iminsert'` | use :lmap or IM in Insert mode (number, local to buffer) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
@@ -194,7 +194,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'maxcombine'` | maximum nr of combining characters displayed | [4.3](phase-4-display.md#43-characters-and-cells) |  |
 | excluded | `'maxfuncdepth'` | maximum recursive depth for user functions (number, global) |  | a Vimscript limit |
 | to do | `'maxmapdepth'` | maximum recursive depth for mapping (number, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
-| to do | `'maxmempattern'` | maximum memory (in Kbyte) used for pattern search (number, global) | [0.5](phase-0-foundations.md#05-vim-regular-expressions) |  |
+| partial | `'maxmempattern'` | maximum memory (in Kbyte) used for pattern search (number, global) | [0.5](phase-0-foundations.md#05-vim-regular-expressions) | a match that goes too far is given up with E363, as in Vim; here the measure is steps of matching (2000 for each kilobyte), not memory |
 | to do | `'maxsearchcount'` | (number, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `'menuitems'` | maximum number of items in a menu (number, global) | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `'messagesopt'` | (string, global) | [2.6](phase-2-command-line.md#26-messages) |  |
@@ -239,8 +239,8 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'quoteescape'` | escape characters used in a string (string, local to buffer) | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `'readonly'` | disallow writing the buffer (boolean, local to buffer) | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `'redrawdebug'` | (string, global) | [8.3](phase-8-application.md#83-performance-limits) |  |
-| to do | `'redrawtime'` | timeout for 'hlsearch' and \|:match\| highlighting (number, global) | [8.3](phase-8-application.md#83-performance-limits) |  |
-| to do | `'regexpengine'` | default regexp engine to use (number, global) | [0.5](phase-0-foundations.md#05-vim-regular-expressions) |  |
+| partial | `'redrawtime'` | timeout for 'hlsearch' and \|:match\| highlighting (number, global) | [8.3](phase-8-application.md#83-performance-limits) | the time highlighting the last search may take for one frame, after which nothing is highlighted in it; there is no syntax highlighting of Vim's for it to stop (step 7.1) |
+| done | `'regexpengine'` | default regexp engine to use (number, global) | [0.5](phase-0-foundations.md#05-vim-regular-expressions) | taken and ignored: there is one engine, and \%#=1 at the start of a pattern is read and ignored too |
 | to do | `'relativenumber'` | show relative line number in front of each line (boolean, local to window) | [4.2](phase-4-display.md#42-columns-beside-the-text) |  |
 | to do | `'report'` | threshold for reporting nr. of lines changed (number, global) | [2.6](phase-2-command-line.md#26-messages) |  |
 | excluded | `'revins'` | inserting characters will work backwards (boolean, global) |  | right-to-left and Arabic shaping are not planned |
@@ -343,7 +343,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'undolevels'` | maximum number of changes that can be undone (number, global or local to buffer) | [1.13](phase-1-grammar.md#113-undo-tree) | today: not an option here: fixed at 2000 steps a buffer |
 | to do | `'undoreload'` | max nr of lines to save for undo on a buffer reload (number, global) | [5.3](phase-5-files-persistence-lists.md#53-persistent-undo) |  |
 | to do | `'updatecount'` | after this many characters flush swap file (number, global) | [5.2](phase-5-files-persistence-lists.md#52-swap-files-and-recovery) |  |
-| to do | `'updatetime'` | after this many milliseconds flush swap file (number, global) | [5.2](phase-5-files-persistence-lists.md#52-swap-files-and-recovery) |  |
+| done | `'updatetime'` | after this many milliseconds flush swap file (number, global) | [5.2](phase-5-files-persistence-lists.md#52-swap-files-and-recovery) | times CursorHold; there is no swap file for it to write (excluded) |
 | to do | `'varsofttabstop'` | a list of number of columns between soft tab stops (string, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) |  |
 | to do | `'vartabstop'` | a list of number of columns between tab stops (string, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) |  |
 | to do | `'verbose'` | give informative messages (number, global) | [2.6](phase-2-command-line.md#26-messages) |  |

@@ -73,13 +73,29 @@ defmodule VimScenic.SubstituteSpex do
         {:ok, context}
       end
 
-      then_ "the pattern is a regular expression", context do
-        assert after_ex("|id 42 and id 7", "s/\\d+/N/g") == ["id N and id N"]
+      then_ "the pattern is a regular expression, in Vim's syntax", context do
+        assert after_ex("|id 42 and id 7", "s/\\d\\+/N/g") == ["id N and id N"]
         {:ok, context}
       end
 
       and_ "groups can be reused in the replacement", context do
-        assert after_ex("|john smith", "s/(\\w+) (\\w+)/\\2, \\1/") == ["smith, john"]
+        assert after_ex("|john smith", "s/\\(\\w\\+\\) \\(\\w\\+\\)/\\2, \\1/") == ["smith, john"]
+        assert after_ex("|john smith", "s/\\v(\\w+) (\\w+)/\\2, \\1/") == ["smith, john"]
+        {:ok, context}
+      end
+
+      and_ "a pattern with a line break in it joins lines", context do
+        assert after_ex("|one,\ntwo,\nthree", "%s/,\\n/, /") == ["one, two, three"]
+        {:ok, context}
+      end
+
+      and_ "a line break in the replacement breaks a line", context do
+        assert after_ex("|one two", "s/ /\\r/") == ["one", "two"]
+        {:ok, context}
+      end
+
+      and_ "a slash inside square brackets is part of the pattern", context do
+        assert after_ex("|a/b.c", "s/[/.]/-/g") == ["a-b-c"]
         {:ok, context}
       end
 
@@ -183,8 +199,8 @@ defmodule VimScenic.SubstituteSpex do
         {:ok, context}
       end
 
-      when_ "the pattern is an unclosed bracket", context do
-        Window.keys(":s/(/x/<CR>")
+      when_ "the pattern is a group that is not closed", context do
+        Window.keys(":s/\\(b/x/<CR>")
         {:ok, context}
       end
 

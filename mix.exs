@@ -12,7 +12,12 @@ defmodule VimScenic.MixProject do
       spex: [pattern: "test/spex/**/*_spex.exs", boundary: VimScenic.Spex],
       # `mix test` warns about files under test/ that it will not run. Spex are
       # run by `mix spex`, and test/support is compiled, not collected.
-      test_ignore_filters: [~r/_spex\.exs$/, ~r/test\/support\//],
+      test_ignore_filters: [
+        ~r/_spex\.exs$/,
+        ~r/test\/support\//,
+        # cases the generated oracle runs saved; regressions_test.exs reads them
+        ~r/test\/oracle\/regressions\//
+      ],
       # `scripts/coverage` merges the tests, the window tests and the spex
       # into one report. The helpers under test/support are compiled with the
       # test build but are not the editor, so they are left out of it.
@@ -20,8 +25,12 @@ defmodule VimScenic.MixProject do
         summary: [threshold: 0],
         ignore_modules: [
           VimScenic.EditorCase,
+          VimScenic.House,
+          VimScenic.OracleCase,
+          VimScenic.Parity,
           VimScenic.Sim,
           VimScenic.Spex,
+          ~r/^VimScenic\.Oracle/,
           ~r/^VimScenic\.TestHelpers/
         ]
       ],
@@ -44,6 +53,9 @@ defmodule VimScenic.MixProject do
         "cmd python3 scripts/parity/ex_table.py",
         "cmd python3 scripts/parity/key_table.py",
         "cmd python3 scripts/parity/options_table.py",
+        "cmd python3 scripts/parity/events_table.py",
+        "cmd python3 scripts/parity/regex_table.py",
+        "cmd python3 scripts/parity/key_names_table.py",
         "cmd python3 scripts/parity/render.py --steps"
       ]
     ]

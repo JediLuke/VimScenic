@@ -7,33 +7,37 @@ defmodule VimScenic.Core.Keys do
   notation is used by keymaps, by tests and by the driver, and `parse/1` turns
   a string of it (`"ciwfoo<Esc>"`) into a list of keys.
 
+  `parse/1` takes every name Vim has for a key, whatever its case
+  (`<Return>`, `<kPlus>`, `<F63>`, `<ScrollWheelUp>`: `priv/key_names.exs`,
+  from Neovim itself), `<Char-65>`, `<t_xx>`, and the modifiers `S-`, `C-`,
+  `M-` or `A-`, `T-`, `D-` and `2-` to `4-` in any order. One key has one
+  spelling here, so two ways of writing it give the same string; it is the
+  spelling the editor has always used (`<C-w>`, `" "`). `print/1` gives a
+  key as Neovim itself prints it (`<C-W>`, `<Space>`), which `parse/1`
+  reads back.
+
   `from_input/1` produces these keys from Scenic input events. Printable text
   arrives as codepoints; chords and keys that type nothing arrive as key
   events. A printable key press is ignored here because its codepoint follows.
   """
 
-  @named %{
-    "esc" => "<Esc>",
-    "cr" => "<CR>",
-    "enter" => "<CR>",
-    "return" => "<CR>",
-    "tab" => "<Tab>",
-    "bs" => "<BS>",
-    "del" => "<Del>",
-    "up" => "<Up>",
-    "down" => "<Down>",
-    "left" => "<Left>",
-    "right" => "<Right>",
-    "home" => "<Home>",
-    "end" => "<End>",
-    "pageup" => "<PageUp>",
-    "pagedown" => "<PageDown>",
-    "insert" => "<Insert>",
-    "space" => " ",
-    "lt" => "<",
-    "bar" => "|",
-    "bslash" => "\\"
-  }
+  # every name for a key, in lower case, with the name Neovim prints it by
+  @names_file Path.join(:code.priv_dir(:vim_scenic), "key_names.exs")
+  @external_resource @names_file
+  @names @names_file |> Code.eval_file() |> elem(0) |> Map.new()
+
+  # the keys that are written here without their name: a character that
+  # types itself
+  @plain %{"Space" => " ", "lt" => "<", "Bar" => "|", "Bslash" => "\\"}
+  @named_plain Map.new(@plain, fn {name, char} -> {char, name} end)
+
+  # the character Vim calls DEL (Ctrl-?), which is written ^? after a modifier
+  @del <<127>>
+
+  # the modifiers, in the order a key is written with them here, and in the
+  # order Neovim prints them
+  @mods ~w(C M T S 2 3 4 D)
+  @printed ~w(M T C S 2 3 4 D)
 
   @special_keys %{
     key_esc: "Esc",
@@ -80,28 +84,43 @@ defmodule VimScenic.Core.Keys do
 
   @type key :: String.t()
 
-  @doc "Split a string of Vim notation into keys."
-  @spec parse(String.t()) :: [key]
-  def parse(string) when is_binary(string), do: do_parse(string, [])
+  @doc """
+  Split a string of Vim notation into keys. What is between `<` and `>` and
+  is not a key stays as the characters it is (`<Nop>` is five keys, as it is
+  to Vim: it means nothing only where a mapping is given).
 
-  defp do_parse("", acc), do: Enum.reverse(acc)
+  `<Leader>` and `<LocalLeader>` are the keys `opts[:leader]` and
+  `opts[:localleader]` say, a backslash unless said.
+  """
+  @spec parse(String.t(), keyword) :: [key]
+  def parse(string, opts \\ []) when is_binary(string), do: do_parse(string, opts, [])
 
-  defp do_parse("<" <> rest, acc) do
+  defp do_parse("", _opts, acc), do: Enum.reverse(acc)
+
+  defp do_parse("<" <> rest, opts, acc) do
     with [name, tail] <- String.split(rest, ">", parts: 2),
-         {:ok, key} <- named(name) do
-      do_parse(tail, [key | acc])
+         {name, tail} = closing(name, tail),
+         {:ok, keys} <- named(name, opts) do
+      do_parse(tail, opts, Enum.reverse(List.wrap(keys)) ++ acc)
     else
-      _ -> do_parse(rest, ["<" | acc])
+      _ -> do_parse(rest, opts, ["<" | acc])
     end
   end
 
-  defp do_parse(string, acc) do
+  defp do_parse(string, opts, acc) do
     {g, rest} = String.next_grapheme(string)
-    do_parse(rest, [g | acc])
+    do_parse(rest, opts, [g | acc])
   end
 
-  # `<Esc>`, `<C-w>`, `<M-x>`, `<C-S-Tab>`, `<F5>`
-  defp named(name) do
+  # the key itself may be a `>`: <C->>
+  defp closing(name, ">" <> tail) when name != "" do
+    if String.ends_with?(name, "-"), do: {name <> ">", tail}, else: {name, ">" <> tail}
+  end
+
+  defp closing(name, tail), do: {name, tail}
+
+  # `<Esc>`, `<C-w>`, `<M-x>`, `<C-S-Tab>`, `<F5>`, `<Char-65>`, `<t_ku>`
+  defp named(name, opts) do
     {mods, base} = split_mods(name, [])
     lower = String.downcase(base)
 
@@ -109,23 +128,66 @@ defmodule VimScenic.Core.Keys do
       base == "" ->
         :error
 
-      mods == [] and is_map_key(@named, lower) ->
-        {:ok, @named[lower]}
+      # the leader is a key, or several, of the user's choosing
+      mods == [] and lower == "leader" ->
+        {:ok, parse(Keyword.get(opts, :leader, "\\"))}
 
-      mods == [] and lower =~ ~r/^f\d{1,2}$/ ->
-        {:ok, "<F" <> String.slice(lower, 1..-1//1) <> ">"}
+      mods == [] and lower == "localleader" ->
+        {:ok, parse(Keyword.get(opts, :localleader, "\\"))}
 
-      mods == [] ->
-        :error
+      is_map_key(@names, lower) ->
+        {:ok, chord(mods, @names[lower])}
+
+      base == "^?" ->
+        {:ok, chord(mods, @del)}
+
+      match?("char-" <> _, lower) ->
+        with {:ok, char} <- by_number(lower), do: {:ok, chord(mods, char)}
+
+      lower =~ ~r/^t_..$/u and mods == [] ->
+        {:ok, "<t_" <> String.slice(base, 2, 2) <> ">"}
+
+      # a character alone between < and > is not a key: with a modifier it is
+      mods != [] and String.length(base) == 1 ->
+        {:ok, chord(mods, base)}
 
       true ->
-        {:ok, chord(mods, canonical_base(base))}
+        :error
     end
   end
 
-  defp split_mods(<<m, "-", rest::binary>>, acc) when m in ~c"CcMmAaSsDd" and rest != "" do
+  # <Char-65>, <Char-0x41>, <Char-0101>: a character by its number
+  defp by_number("char-" <> digits) do
+    parsed =
+      case digits do
+        "0x" <> hex -> Integer.parse(hex, 16)
+        "0" <> octal when octal != "" -> Integer.parse(octal, 8)
+        decimal -> Integer.parse(decimal)
+      end
+
+    case parsed do
+      {n, ""} when n > 0 and n <= 0x10FFFF -> {:ok, of_code(n)}
+      _ -> :error
+    end
+  end
+
+  # the key that types a character: the control characters are keys of
+  # their own
+  defp of_code(9), do: "Tab"
+  defp of_code(10), do: "NL"
+  defp of_code(13), do: "CR"
+  defp of_code(27), do: "Esc"
+  defp of_code(32), do: "Space"
+  defp of_code(n) when n < 27, do: {:ctrl, <<n + ?a - 1>>}
+  defp of_code(n) when n in 28..31, do: {:ctrl, <<n + ?@>>}
+  defp of_code(127), do: @del
+  defp of_code(n), do: <<n::utf8>>
+
+  # S- C- M- (or A-) T- D- and 2- 3- 4-, in either case, before the name;
+  # what is left is the name, which may itself be a - or have one in it
+  defp split_mods(<<m, "-", rest::binary>>, acc) when m in ~c"CcMmAaSsDdTt234" and rest != "" do
     mod =
-      case <<m>> |> String.upcase() do
+      case String.upcase(<<m>>) do
         "A" -> "M"
         other -> other
       end
@@ -135,37 +197,87 @@ defmodule VimScenic.Core.Keys do
 
   defp split_mods(base, acc), do: {Enum.reverse(acc), base}
 
-  defp canonical_base(base) do
-    lower = String.downcase(base)
+  # A key from its modifiers and its name (or the character it types), as
+  # it is written here. What Vim folds, this folds: Shift with a letter is
+  # the capital; Ctrl with a letter ignores its case (`<C-W>` and `<C-w>`
+  # are one key); Ctrl with `[`, `i`, `m`, `j`, `@` and `?` are <Esc>,
+  # <Tab>, <CR>, <NL>, <Nul> and DEL, whatever else is held.
+  @folded %{"[" => "Esc", "i" => "Tab", "m" => "CR", "j" => "NL", "@" => "Nul", "?" => @del}
 
-    cond do
-      lower == "space" ->
-        "Space"
+  defp chord(mods, {:ctrl, char}), do: chord(Enum.uniq(["C" | mods]), char)
 
-      is_map_key(@named, lower) ->
-        @named[lower] |> String.trim_leading("<") |> String.trim_trailing(">")
-
-      lower =~ ~r/^f\d{1,2}$/ ->
-        "F" <> String.slice(lower, 1..-1//1)
-
-      true ->
-        base
-    end
-  end
-
-  # Build a chord in canonical order. Ctrl with a letter ignores case, as in
-  # Vim: `<C-W>` and `<C-w>` are the same key.
   defp chord(mods, base) do
-    base = if "C" in mods and String.length(base) == 1, do: String.downcase(base), else: base
-    ordered = Enum.filter(["C", "M", "S", "D"], &(&1 in mods))
+    base = Map.get(@plain, base, base)
+    letter? = base =~ ~r/^[A-Za-z]$/
 
-    case {ordered, base} do
-      {["C"], "["} -> "<Esc>"
-      {["C"], "m"} -> "<CR>"
-      {["C"], "i"} -> "<Tab>"
-      _ -> "<" <> Enum.map_join(ordered, &(&1 <> "-")) <> base <> ">"
+    {mods, base} =
+      cond do
+        "C" in mods and is_map_key(@folded, String.downcase(base)) ->
+          {mods -- ["C"], @folded[String.downcase(base)]}
+
+        "C" in mods and letter? ->
+          {mods, String.downcase(base)}
+
+        "S" in mods and letter? ->
+          {mods -- ["S"], String.upcase(base)}
+
+        true ->
+          {mods, base}
+      end
+
+    case Enum.filter(@mods, &(&1 in mods)) do
+      [] -> if String.length(base) == 1, do: base, else: "<" <> base <> ">"
+      ordered -> "<" <> Enum.map_join(ordered, &(&1 <> "-")) <> written(base) <> ">"
     end
   end
+
+  # a character that types itself, as it is written after a modifier
+  defp written(" "), do: "Space"
+  defp written(@del), do: "^?"
+  defp written(base), do: base
+
+  @doc """
+  A key as Neovim prints it (`keytrans()`, the listing of `:map`):
+  `<Space>`, `<lt>`, `<C-W>`, `<M-C-A>`, `<NL>`. `parse/1` reads it back as
+  the same key.
+
+      iex> VimScenic.Core.Keys.print("<C-w>")
+      "<C-W>"
+      iex> VimScenic.Core.Keys.print(" ")
+      "<Space>"
+      iex> VimScenic.Core.Keys.parse("<C-j>")
+      ["<NL>"]
+      iex> VimScenic.Core.Keys.parse("<M-C-A>") == VimScenic.Core.Keys.parse("<C-M-a>")
+      true
+  """
+  @spec print(key) :: String.t()
+  def print(key) when is_map_key(@named_plain, key), do: "<" <> @named_plain[key] <> ">"
+
+  def print("<" <> _ = key) do
+    case Regex.run(~r/^<((?:[CMTSD234]-)*)(.+)>$/u, key) do
+      [_, mods, base] ->
+        mods = for <<m <- String.replace(mods, "-", "")>>, do: <<m>>
+
+        {mods, base} =
+          cond do
+            "C" in mods and base =~ ~r/^[a-z]$/ -> {mods, String.upcase(base)}
+            # after Ctrl a backslash is written as itself
+            "C" in mods and base == "\\" -> {mods, base}
+            true -> {mods, Map.get(@named_plain, base, base)}
+          end
+
+        "<" <> Enum.map_join(Enum.filter(@printed, &(&1 in mods)), &(&1 <> "-")) <> base <> ">"
+
+      nil ->
+        key
+    end
+  end
+
+  def print(key), do: key
+
+  @doc "Every name Vim has for a key, in lower case, with the name Neovim prints the key by."
+  @spec names() :: %{String.t() => String.t()}
+  def names, do: @names
 
   @doc "Join keys back into notation, for display."
   @spec format([key]) :: String.t()
@@ -194,13 +306,22 @@ defmodule VimScenic.Core.Keys do
     |> elem(0)
   end
 
-  @mod_names %{?C => "Ctrl", ?M => "Alt", ?S => "Shift", ?D => "Super"}
+  @mod_names %{
+    ?C => "Ctrl",
+    ?M => "Alt",
+    ?T => "Meta",
+    ?S => "Shift",
+    ?D => "Super",
+    ?2 => "Double",
+    ?3 => "Triple",
+    ?4 => "Quadruple"
+  }
   @key_names %{"CR" => "Enter", "lt" => "<", "BS" => "Backspace", "Del" => "Delete"}
 
   defp spoken(" "), do: {"Space", false}
 
   defp spoken(key) do
-    case Regex.run(~r/^<((?:[CMSD]-)*)(.+)>$/u, key) do
+    case Regex.run(~r/^<((?:[CMTSD234]-)*)(.+)>$/u, key) do
       [_, mods, base] ->
         mods = for <<m <- String.replace(mods, "-", "")>>, do: @mod_names[m]
         {Enum.join(mods ++ [Map.get(@key_names, base, base)], "-"), false}

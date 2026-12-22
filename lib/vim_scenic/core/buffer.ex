@@ -16,7 +16,7 @@ defmodule VimScenic.Core.Buffer do
   This module is pure. `VimScenic.Runtime.Document` hosts one in a process.
   """
 
-  alias VimScenic.Core.{Cells, Edit, Motion, Options, Pattern, Text, TextObject}
+  alias VimScenic.Core.{Cells, Edit, Motion, Options, Text, TextObject, VimRegex}
 
   defmodule View do
     @moduledoc """
@@ -57,7 +57,13 @@ defmodule VimScenic.Core.Buffer do
             saved_id: 0,
             views: %{},
             read_only: false,
+            # the last pattern searched for here, compiled: what is highlighted;
+            # and how it took case, where that was not as the options say
+            # (`*`, the i and I flags of `:s`)
             pattern: nil,
+            pattern_how: [],
+            # what the last `:s` here put in place of its matches: `~` in a pattern
+            last_sub: nil,
             # an indent was put in for the line being typed and nothing has
             # been typed after it yet (Vim's did_ai): it goes again if the
             # line is left that way
@@ -65,6 +71,14 @@ defmodule VimScenic.Core.Buffer do
             # every line was deleted, and what is left is the one empty line
             # a text always has (Vim's ML_EMPTY): there is nothing to delete
             no_lines: false,
+            # Change records (see `listen/2`): whether they are kept, and
+            # those made since they were last taken, newest first.
+            listening: false,
+            changes: [],
+            # the first and last line changed since this was last asked
+            # (`take_touched/1`), or nil: what `CursorMoved` needs to know
+            # that the line under the cursor is not the text it was
+            touched: nil,
             # Options (see `VimScenic.Core.Options`). `options` holds the
             # values this buffer has of options that are local to a buffer;
             # `globals` is the global values as the buffer was last told
@@ -74,11 +88,49 @@ defmodule VimScenic.Core.Buffer do
             globals: %{}
 
   @type t :: %__MODULE__{}
+  @typedoc """
+  One change to the text, as a listener is told of it: the bytes at
+  `offset` that were replaced, and what replaced them.
+
+    * `tick` — the buffer's `changedtick/1` after the change
+    * `start` — `{line, byte column}` where the change begins
+    * `offset` — how many bytes of the text come before `start`
+    * `old_end`, `old_bytes` — how far the replaced text ran from `start`, as
+      `{lines, byte column}` (the column is counted from `start`'s when the
+      text ran over no line ending), and its length in bytes
+    * `new_end`, `new_bytes` — the same for the text now there
+    * `first`, `last`, `new_last` — the lines changed: `first` up to but not
+      including `last` before the change, and up to `new_last` after it
+    * `text` — the text now there
+
+  A line ending counts as one byte. These are the numbers Neovim gives a
+  buffer's `on_bytes` and `on_lines` listeners.
+  """
+  @type change :: %{
+          tick: pos_integer,
+          start: {non_neg_integer, non_neg_integer},
+          offset: non_neg_integer,
+          old_end: {non_neg_integer, non_neg_integer},
+          old_bytes: non_neg_integer,
+          new_end: {non_neg_integer, non_neg_integer},
+          new_bytes: non_neg_integer,
+          first: non_neg_integer,
+          last: pos_integer,
+          new_last: pos_integer,
+          text: String.t()
+        }
+
   @type receipt :: %{
           error: String.t() | nil,
           message: String.t() | nil,
           register: %{text: String.t(), linewise: boolean} | nil,
-          search: %{source: String.t(), dir: :forward | :backward} | nil
+          search:
+            %{
+              required(:source) => String.t(),
+              required(:dir) => :forward | :backward,
+              optional(:no_scs) => true
+            }
+            | nil
         }
 
   @undo_limit 2_000
@@ -97,6 +149,41 @@ defmodule VimScenic.Core.Buffer do
       globals: Keyword.get(opts, :globals, %{})
     }
   end
+
+  @doc """
+  How many times the text has changed, counted as Vim counts `b:changedtick`:
+  2 for a buffer nothing has happened to, and one more for every change,
+  undo and redo among them. It never goes back, so two readings that are
+  equal mean the text is what it was.
+  """
+  @spec changedtick(t) :: pos_integer
+  def changedtick(%__MODULE__{revision: revision}), do: revision + 2
+
+  @doc """
+  Keep, or stop keeping, a record of every change to the text for
+  `take_changes/1`. Nothing is kept until this is asked for: with nobody
+  listening an edit costs what it cost before.
+  """
+  @spec listen(t, boolean) :: t
+  def listen(%__MODULE__{} = buf, on? \\ true),
+    do: %{buf | listening: on?, changes: if(on?, do: buf.changes, else: [])}
+
+  @doc """
+  The changes made since they were last taken, oldest first, and the buffer
+  with none waiting. Applied in order to a copy of the text as it was, they
+  give the text as it is.
+  """
+  @spec take_changes(t) :: {[change], t}
+  def take_changes(%__MODULE__{changes: changes} = buf),
+    do: {Enum.reverse(changes), %{buf | changes: []}}
+
+  @doc """
+  The first and last line changed since this was last asked, as
+  `{first, last}` counted from 0, or `nil` when no text was changed; and the
+  buffer with that forgotten.
+  """
+  @spec take_touched(t) :: {{non_neg_integer, non_neg_integer} | nil, t}
+  def take_touched(%__MODULE__{touched: touched} = buf), do: {touched, %{buf | touched: nil}}
 
   @doc """
   The value of an option as this buffer has it, or as the view `id` of it
@@ -122,10 +209,10 @@ defmodule VimScenic.Core.Buffer do
   """
   @spec put_option(t, :local | :global | {:window, term}, String.t(), Options.value()) :: t
   def put_option(%__MODULE__{} = buf, :local, name, value),
-    do: %{buf | options: put_value(buf.options, name, value)}
+    do: again(%{buf | options: put_value(buf.options, name, value)}, name)
 
   def put_option(%__MODULE__{} = buf, :global, name, value),
-    do: %{buf | globals: put_value(buf.globals, name, value)}
+    do: again(%{buf | globals: put_value(buf.globals, name, value)}, name)
 
   def put_option(%__MODULE__{} = buf, {:window, id}, name, value) do
     case buf.views[id] do
@@ -133,6 +220,18 @@ defmodule VimScenic.Core.Buffer do
       nil -> buf
     end
   end
+
+  # 'ignorecase' and 'smartcase' are looked at each time a pattern is used:
+  # what is highlighted is the last pattern as they now say.
+  defp again(%__MODULE__{pattern: %VimRegex{source: source}} = buf, name)
+       when name in ["ignorecase", "smartcase"] do
+    case compile(buf, source, buf.pattern_how) do
+      {:ok, regex} -> %{buf | pattern: regex}
+      {:error, _} -> buf
+    end
+  end
+
+  defp again(buf, _name), do: buf
 
   defp put_value(store, name, nil), do: Map.delete(store, name)
   defp put_value(store, name, value), do: Map.put(store, name, value)
@@ -244,6 +343,8 @@ defmodule VimScenic.Core.Buffer do
          %{v | cursor: cursor, visual: nil, insert: false, top: min(v.top, Text.last_line(text))}}
       end)
 
+    old = buf.text
+
     buf = %{
       buf
       | text: text,
@@ -257,6 +358,12 @@ defmodule VimScenic.Core.Buffer do
         final_newline: Keyword.get(opts, :final_newline, buf.final_newline),
         blank: Keyword.get(opts, :blank, buf.blank)
     }
+
+    # to a listener, the whole of the old text gave way to the whole of the new
+    buf =
+      if buf.listening,
+        do: record(buf, old, {0, 0}, Text.to_string(old), Text.to_string(text)),
+        else: %{buf | touched: {0, max(Text.last_line(old), Text.last_line(text))}}
 
     Enum.reduce(Map.keys(views), buf, &reveal(&2, &1))
   end
@@ -326,7 +433,8 @@ defmodule VimScenic.Core.Buffer do
         search: nil,
         visual: nil,
         redo: nil,
-        untyped: false
+        untyped: false,
+        yank: nil
       },
       Map.new(fields)
     )
@@ -452,6 +560,20 @@ defmodule VimScenic.Core.Buffer do
           fail("")
       end
 
+    # what `TextYankPost` tells of the text that went to a register
+    receipt =
+      if receipt.register do
+        how = %{
+          operator: Map.get(%{delete: "d", yank: "y", change: "c"}, op, "d"),
+          visual: v.visual != nil,
+          inclusive: v.visual != nil and not receipt.register.linewise
+        }
+
+        %{receipt | yank: how}
+      else
+        receipt
+      end
+
     # `d*` leaves the word it looked for as the last search, as `*` does
     {buf, if(search, do: %{receipt | search: search}, else: receipt)}
   end
@@ -557,10 +679,8 @@ defmodule VimScenic.Core.Buffer do
             b
 
           [entry | rest] ->
-            b = Enum.reduce(entry.edits, b, fn {fwd, _inv}, acc -> raw_edit(acc, fwd) end)
-            # as after undo: where the cursor was before the change, or as
-            # near as the text now allows
-            set_cursor(%{b | redo: rest, undo: [entry | b.undo]}, id, entry.before)
+            %{b | redo: rest, undo: [entry | b.undo]}
+            |> replay(id, Enum.map(entry.edits, &elem(&1, 0)), entry.before)
         end
       end)
 
@@ -592,7 +712,7 @@ defmodule VimScenic.Core.Buffer do
           indent = auto_indent(buf, Text.line!(buf.text, l))
 
           buf
-          |> edit(id, Edit.insert({l, len}, "\n" <> indent))
+          |> edit(id, whole(Edit.insert({l, len}, "\n" <> indent), :after))
           |> set_cursor(id, {l + 1, String.length(indent)})
           |> Map.put(:ai, indent != "")
 
@@ -600,7 +720,7 @@ defmodule VimScenic.Core.Buffer do
           indent = auto_indent(buf, Text.line!(buf.text, l))
 
           buf
-          |> edit(id, Edit.insert({l, 0}, indent <> "\n"))
+          |> edit(id, whole(Edit.insert({l, 0}, indent <> "\n"), :before))
           |> set_cursor(id, {l, String.length(indent)})
           |> Map.put(:ai, indent != "")
       end
@@ -677,8 +797,11 @@ defmodule VimScenic.Core.Buffer do
       l < Text.last_line(buf.text) ->
         {%{edit(buf, id, Edit.delete({l, len}, {l + 1, 0})) | ai: false}, receipt()}
 
+      # Nothing to delete. It was typed all the same: an automatic indent
+      # is one no longer, and `.` types the Delete again, where it may have
+      # something to delete (unlike a Backspace at the very start).
       true ->
-        nothing_typed(buf)
+        {%{buf | ai: false}, receipt()}
     end
   end
 
@@ -822,64 +945,89 @@ defmodule VimScenic.Core.Buffer do
 
   # ── search and substitute ───────────────────────────────────────────────
 
-  defp run(buf, _id, _v, {:set_pattern, nil}), do: {%{buf | pattern: nil}, receipt()}
+  defp run(buf, _id, _v, {:set_pattern, nil}),
+    do: {%{buf | pattern: nil, pattern_how: []}, receipt()}
 
   defp run(buf, _id, _v, {:set_pattern, source}) do
-    case Pattern.compile(source, case: search_case(buf)) do
-      {:ok, regex} -> {%{buf | pattern: regex}, receipt()}
+    case compile(buf, source) do
+      {:ok, regex} -> {%{buf | pattern: regex, pattern_how: []}, receipt()}
       {:error, _} -> {buf, receipt()}
     end
   end
 
+  # `:s/\n//` is not a substitution in Vim but a join: the lines of the
+  # range and the one after them become one, with nothing put between them,
+  # and the cursor goes where the last of them was joined on.
+  defp run(buf, id, v, {:substitute, range, "\\n", "", flags}) when flags in [[], ["g"]] do
+    {l1, l2} = line_range(buf, v, range)
+    until = min(l2 + 1, Text.last_line(buf.text))
+    {:ok, regex} = compile(buf, "\\n")
+    buf = %{buf | pattern: regex, pattern_how: []}
+
+    if until > l1 do
+      lines = Text.slice(buf.text, l1, until - l1 + 1)
+      col = lines |> Enum.drop(-1) |> Enum.map(&String.length/1) |> Enum.sum()
+      stop = {until, Text.line_len(buf.text, until)}
+      buf = buf |> edit(id, Edit.new({l1, 0}, stop, Enum.join(lines))) |> end_visual(id)
+
+      {set_cursor(buf, id, {l1, col}),
+       receipt(message: counted(until - l1, "substitution", "substitutions", 1))}
+    else
+      {buf, receipt()}
+    end
+  end
+
   defp run(buf, id, v, {:substitute, range, source, replacement, flags}) do
-    case_opt =
+    # no pattern stands for the last one searched for
+    source =
       cond do
-        "i" in flags -> :insensitive
-        "I" in flags -> :sensitive
-        true -> search_case(buf)
+        source != "" -> source
+        buf.pattern -> buf.pattern.source
+        true -> fail("E35: No previous regular expression")
+      end
+
+    how =
+      cond do
+        "i" in flags -> [ignorecase: true, smartcase: false]
+        "I" in flags -> [ignorecase: false]
+        true -> []
       end
 
     regex =
-      case Pattern.compile(source, case: case_opt) do
+      case compile(buf, source, how) do
         {:ok, regex} -> regex
         {:error, message} -> fail(message)
       end
 
-    {l1, l2} = line_range(buf, v, range)
-    global? = "g" in flags
     # `n` counts and changes nothing; with `e`, finding nothing is no error
     count? = "n" in flags
-    lines = Text.slice(buf.text, l1, l2 - l1 + 1)
-    replacement = Pattern.replacement(replacement)
 
-    {new_lines, hits, changed} =
-      lines
-      |> Enum.with_index(l1)
-      |> Enum.reduce({[], 0, []}, fn {line, l}, {acc, hits, changed} ->
-        found = length(Motion.matches(regex, line))
-        found = if global?, do: found, else: min(found, 1)
+    subs =
+      case VimRegex.substitutions(regex, buf.text, line_range(buf, v, range),
+             global: "g" in flags,
+             count: count?,
+             replace: &replacement(replacement, &1),
+             context: regex_context(buf, v)
+           ) do
+        {:ok, subs} -> subs
+        {:error, message} -> fail(message)
+      end
 
-        if found == 0 do
-          {[line | acc], hits, changed}
-        else
-          {[Regex.replace(regex, line, replacement, global: global?) | acc], hits + found,
-           [l | changed]}
-        end
-      end)
+    hits = length(subs)
+    lines = subs |> Enum.map(&elem(&1.from, 0)) |> Enum.uniq() |> length()
+
+    buf = %{
+      buf
+      | pattern: regex,
+        pattern_how: how,
+        last_sub: if(count?, do: buf.last_sub, else: replacement)
+    }
 
     cond do
-      hits == 0 and "e" in flags ->
-        {%{buf | pattern: regex}, receipt()}
-
-      hits == 0 ->
-        fail("Pattern not found: #{source}")
-
-      count? ->
-        {%{buf | pattern: regex},
-         receipt(message: counted(hits, "match", "matches", length(changed)))}
-
-      true ->
-        substituted(buf, id, regex, l1, Enum.reverse(new_lines), hits, changed)
+      hits == 0 and "e" in flags -> {buf, receipt()}
+      hits == 0 -> fail("E486: Pattern not found: #{source}")
+      count? -> {buf, receipt(message: counted(hits, "match", "matches", lines))}
+      true -> substituted(buf, id, subs, hits, lines)
     end
   end
 
@@ -906,11 +1054,18 @@ defmodule VimScenic.Core.Buffer do
 
     case word_at(Text.line!(buf.text, l), c) do
       {start, word} ->
-        source = Pattern.word(word)
+        source = VimRegex.word(word, dir)
+
         # `*` and `#` follow 'ignorecase' but never 'smartcase'
-        word_case = if opt(buf, "ignorecase"), do: :insensitive, else: :sensitive
-        {:ok, regex} = Pattern.compile(source, case: word_case)
-        {{:search, regex, dir, {l, start}}, %{buf | pattern: regex}, %{source: source, dir: dir}}
+        case compile(buf, source, smartcase: false) do
+          {:ok, regex} ->
+            {{:search, regex, dir, {l, start}},
+             %{buf | pattern: regex, pattern_how: [smartcase: false]},
+             %{source: source, dir: dir, no_scs: true}}
+
+          {:error, message} ->
+            fail(message)
+        end
 
       nil ->
         fail("E348: No string under cursor")
@@ -921,12 +1076,19 @@ defmodule VimScenic.Core.Buffer do
   # the last search is: `/` and `?` have said so already, and `N` searching
   # the other way must not turn the search around for the next `N`.
   # A search typed after `/` or `?`, as against one repeated with `n`.
-  defp prepare_motion(buf, v, {:typed_search, source, dir}),
-    do: prepare_motion(buf, v, {:search, source, dir})
+  defp prepare_motion(buf, v, {:typed_search, what, dir}),
+    do: prepare_motion(buf, v, {:search, what, dir})
 
-  defp prepare_motion(buf, _v, {:search, source, dir}) when is_binary(source) do
-    case Pattern.compile(source, case: search_case(buf)) do
-      {:ok, regex} -> {{:search, regex, dir}, %{buf | pattern: regex}, nil}
+  # (a search `*` or `#` made, made again, goes on not going by 'smartcase')
+  defp prepare_motion(buf, v, {:search, %{source: source, no_scs: true}, dir}),
+    do: prepare_motion(buf, v, {:search, source, dir, smartcase: false})
+
+  defp prepare_motion(buf, v, {:search, source, dir}) when is_binary(source),
+    do: prepare_motion(buf, v, {:search, source, dir, []})
+
+  defp prepare_motion(buf, _v, {:search, source, dir, how}) when is_binary(source) do
+    case compile(buf, source, how) do
+      {:ok, regex} -> {{:search, regex, dir}, %{buf | pattern: regex, pattern_how: how}, nil}
       {:error, message} -> fail(message)
     end
   end
@@ -988,8 +1150,12 @@ defmodule VimScenic.Core.Buffer do
 
   defp change_motion(_buf, _v, _op, motion), do: motion
 
-  defp motion_error({:search, %Regex{source: source}, _}), do: "Pattern not found: #{source}"
-  defp motion_error({:search, %Regex{source: source}, _, _}), do: "Pattern not found: #{source}"
+  defp motion_error({:search, %VimRegex{source: source}, _}),
+    do: "E486: Pattern not found: #{source}"
+
+  defp motion_error({:search, %VimRegex{source: source}, _, _}),
+    do: "E486: Pattern not found: #{source}"
+
   defp motion_error(:no_search), do: "E35: No previous regular expression"
   defp motion_error(_), do: ""
 
@@ -1407,12 +1573,23 @@ defmodule VimScenic.Core.Buffer do
   defp delete_lines(text, l1, l2) do
     last = Text.last_line(text)
 
+    # (`whole` says which lines the edit takes entire, for undo: those from
+    # its first line, those after its first line, or every line there is)
     cond do
-      l2 < last -> Edit.delete({l1, 0}, {l2 + 1, 0})
-      l1 > 0 -> Edit.delete({l1 - 1, Text.line_len(text, l1 - 1)}, {l2, Text.line_len(text, l2)})
-      true -> Edit.delete({0, 0}, {l2, Text.line_len(text, l2)})
+      l2 < last ->
+        whole(Edit.delete({l1, 0}, {l2 + 1, 0}), :before)
+
+      l1 > 0 ->
+        Edit.delete({l1 - 1, Text.line_len(text, l1 - 1)}, {l2, Text.line_len(text, l2)})
+        |> whole(:after)
+
+      true ->
+        whole(Edit.delete({0, 0}, {l2, Text.line_len(text, l2)}), :all)
     end
   end
+
+  # An edit that takes or puts whole lines, and which they are.
+  defp whole(edit, which), do: Map.put(edit, :whole, which)
 
   # ── paste ───────────────────────────────────────────────────────────────
 
@@ -1487,8 +1664,11 @@ defmodule VimScenic.Core.Buffer do
 
     {e, line} =
       case where do
-        :after -> {Edit.insert({l, Text.line_len(buf.text, l)}, "\n" <> body), l + 1}
-        :before -> {Edit.insert({l, 0}, body <> "\n"), l}
+        :after ->
+          {whole(Edit.insert({l, Text.line_len(buf.text, l)}, "\n" <> body), :after), l + 1}
+
+        :before ->
+          {whole(Edit.insert({l, 0}, body <> "\n"), :before), l}
       end
 
     buf = edit(buf, id, e)
@@ -1532,26 +1712,61 @@ defmodule VimScenic.Core.Buffer do
     {text, col}
   end
 
-  # Put the lines `:s` changed in place of the old ones, as one edit from
-  # the first changed line to the last.
-  defp substituted(buf, id, regex, l1, new_lines, hits, changed) do
-    last_changed = hd(changed)
-    first_changed = List.last(changed)
+  # Put what `:s` replaced in place, as one edit from the first line it
+  # changed to the last. The cursor goes to the last line that was changed.
+  defp substituted(buf, id, subs, hits, lines) do
+    {first, _} = hd(subs).from
+    {last, _} = List.last(subs).to
+    from = {first, 0}
+    to = {last, Text.line_len(buf.text, last)}
 
-    segment =
-      new_lines
-      |> Enum.slice(first_changed - l1, last_changed - first_changed + 1)
-      |> Enum.join("\n")
+    # The lines from the first changed to the last, and where each begins in
+    # them: a match is cut out by its bytes, since it may begin or end
+    # inside a character (between a letter and a combining accent).
+    old = Text.slice(buf.text, first, last - first + 1)
+    starts = old |> Enum.scan(0, &(byte_size(&1) + 1 + &2)) |> then(&[0 | &1]) |> List.to_tuple()
+    old = Enum.join(old, "\n")
+    offset = fn {l, byte} -> elem(starts, l - first) + byte end
 
-    from = {first_changed, 0}
-    to = {last_changed, Text.line_len(buf.text, last_changed)}
+    {parts, at} =
+      Enum.map_reduce(subs, 0, fn %{bytes: {a, b}} = sub, at ->
+        {[binary_part(old, at, offset.(a) - at), sub.with], offset.(b)}
+      end)
+
+    # the line the last replacement ends in, in the new text
+    before_rest = IO.iodata_to_binary(parts)
+    landed = first + (before_rest |> String.split("\n") |> length()) - 1
+    segment = before_rest <> binary_part(old, at, byte_size(old) - at)
 
     buf = buf |> edit(id, Edit.new(from, to, segment)) |> end_visual(id)
-    buf = set_cursor(buf, id, {last_changed, Motion.first_nonblank(buf.text, last_changed)})
-
-    {%{buf | pattern: regex},
-     receipt(message: counted(hits, "substitution", "substitutions", length(changed)))}
+    buf = set_cursor(buf, id, {landed, Motion.first_nonblank(buf.text, landed)})
+    {buf, receipt(message: counted(hits, "substitution", "substitutions", lines))}
   end
+
+  # What a match is replaced with: `&` and `\0` are the match, `\1` to `\9`
+  # what a group took, `\r` and `\n` a line break, `\t` a tab, and any
+  # other character after a backslash is itself.
+  defp replacement(template, sub), do: IO.iodata_to_binary(replacement(template, sub, []))
+
+  defp replacement("", _sub, acc), do: Enum.reverse(acc)
+
+  defp replacement("\\" <> <<c::utf8, rest::binary>>, sub, acc) when c in ?1..?9,
+    do: replacement(rest, sub, [Map.get(sub.groups, c - ?0, "") | acc])
+
+  defp replacement("\\0" <> rest, sub, acc), do: replacement(rest, sub, [sub.text | acc])
+
+  defp replacement("\\" <> <<c::utf8, rest::binary>>, sub, acc) when c in [?n, ?r],
+    do: replacement(rest, sub, ["\n" | acc])
+
+  defp replacement("\\t" <> rest, sub, acc), do: replacement(rest, sub, ["\t" | acc])
+
+  defp replacement("\\" <> <<c::utf8, rest::binary>>, sub, acc),
+    do: replacement(rest, sub, [<<c::utf8>> | acc])
+
+  defp replacement("&" <> rest, sub, acc), do: replacement(rest, sub, [sub.text | acc])
+
+  defp replacement(<<c::utf8, rest::binary>>, sub, acc),
+    do: replacement(rest, sub, [<<c::utf8>> | acc])
 
   defp counted(hits, one, many, lines) do
     "#{hits} #{if hits == 1, do: one, else: many} on #{lines} #{if lines == 1, do: "line", else: "lines"}"
@@ -1582,6 +1797,93 @@ defmodule VimScenic.Core.Buffer do
       |> set_cursor(id, {l + 1, String.length(indent)})
 
     {%{buf | ai: indent != ""}, receipt()}
+  end
+
+  # Make the edits of an undo step again, and put the cursor where Vim puts
+  # it after a redo.
+  #
+  # Each edit changes a block of lines. Where the cursor was before the
+  # change was first made (`saved`) is the place to go back to if it lies in
+  # or beside the topmost block as that block now stands; otherwise the
+  # cursor goes to the first line of it that changed, in the column it is
+  # in. So redoing most changes puts the cursor where undoing them did, but
+  # `dk` redone leaves it on the line above where it was typed (the line it
+  # was typed on is gone), and a `:1,2s` typed from far below leaves it on
+  # line 1.
+  defp replay(buf, id, edits, {saved_line, saved_col} = saved) do
+    last = length(edits) - 1
+
+    {buf, {line, col}, _top} =
+      edits
+      |> Enum.with_index()
+      |> Enum.reduce({buf, buf.views[id].cursor, :infinity}, fn {e, i}, {b, pos, topmost} ->
+        block = block(b.text, e)
+        b = raw_edit(b, e)
+        now = Text.slice(b.text, block.first, block.new)
+        {pos, topmost} = place(pos, topmost, %{block | new: now}, saved, i == last)
+        {b, pos, topmost}
+      end)
+
+    # one line below where it was, it goes back to where it was (for `o`)
+    line = if saved_line + 1 == line and line > 0, do: line - 1, else: line
+    line = min(line, Text.last_line(buf.text))
+
+    cond do
+      line == saved_line -> set_cursor(buf, id, {line, saved_col})
+      opt(buf, "startofline") -> set_cursor(buf, id, {line, Motion.first_nonblank(buf.text, line)})
+      true -> set_cursor(buf, id, {line, col})
+    end
+  end
+
+  # The lines an edit replaces, as Vim's undo sees them: whole lines. An
+  # edit that takes or puts lines entire (`dd`, a put of lines, `o`) says
+  # which, since its positions alone cannot: between two empty lines the
+  # start of one is the end of the other. Any other edit changes the lines
+  # it reaches into, which stay.
+  defp block(text, %{from: from, to: to, text: ins} = e) do
+    {l1, _} = Text.clamp(text, from)
+    {l2, _} = Text.clamp(text, to)
+    breaks = ins |> :binary.matches("\n") |> length()
+
+    case e[:whole] do
+      :before ->
+        %{first: l1, old: Text.slice(text, l1, l2 - l1), new: breaks}
+
+      :after ->
+        %{first: l1 + 1, old: Text.slice(text, l1 + 1, l2 - l1), new: breaks}
+
+      :all ->
+        new = if ins == "", do: 0, else: breaks + 1
+        %{first: l1, old: Text.slice(text, l1, l2 - l1 + 1), new: new}
+
+      nil ->
+        %{first: l1, old: Text.slice(text, l1, l2 - l1 + 1), new: breaks + 1}
+    end
+  end
+
+  # Where the cursor goes for one block, given where it would go so far and
+  # the topmost block seen (`:infinity` when none has placed it yet).
+  defp place({_, col} = pos, topmost, %{first: first, old: old, new: new}, saved, last?) do
+    {saved_line, _} = saved
+    size = length(new)
+
+    cond do
+      first >= topmost ->
+        {pos, topmost}
+
+      # where the cursor was lies in this block or right beside it
+      saved_line >= first - 1 and saved_line <= first + size ->
+        {saved, saved_line}
+
+      true ->
+        same = new |> Enum.zip(old) |> Enum.take_while(fn {a, b} -> a == b end) |> length()
+
+        cond do
+          same == size and topmost == :infinity and last? -> {{first, col}, first}
+          same < size -> {{first + same, col}, first + same}
+          true -> {pos, topmost}
+        end
+    end
   end
 
   # ── ranges for ex commands ──────────────────────────────────────────────
@@ -1634,28 +1936,92 @@ defmodule VimScenic.Core.Buffer do
       group = buf.group || %{session: false, view: id, before: before_change(v), edits: []}
       except = if opts[:map_self], do: nil, else: id
 
-      %{
-        buf
-        | text: text,
-          revision: buf.revision + 1,
-          no_lines: false,
-          group: %{group | edits: [{e, inverse} | group.edits]},
-          views: map_views(buf.views, text, e, except, opts[:affinity] || :right)
-      }
+      old = buf.text
+
+      record(
+        %{
+          buf
+          | text: text,
+            revision: buf.revision + 1,
+            no_lines: false,
+            # undoing an edit of whole lines is an edit of the same whole lines
+            group: %{group | edits: [{e, Map.merge(inverse, Map.take(e, [:whole]))} | group.edits]},
+            views: map_views(buf.views, text, e, except, opts[:affinity] || :right)
+        },
+        old,
+        e.from,
+        inverse.text,
+        e.text
+      )
     end
   end
 
   # Apply an edit outside any undo group (undo and redo themselves).
   defp raw_edit(buf, e) do
-    {text, _inverse, _stop} = Edit.apply(buf.text, e)
+    old = buf.text
+    {text, inverse, _stop} = Edit.apply(old, e)
 
-    %{
-      buf
-      | text: text,
-        revision: buf.revision + 1,
-        no_lines: false,
-        views: map_views(buf.views, text, e, nil, :right)
+    record(
+      %{
+        buf
+        | text: text,
+          revision: buf.revision + 1,
+          no_lines: false,
+          views: map_views(buf.views, text, e, nil, :right)
+      },
+      old,
+      Text.clamp(old, e.from),
+      inverse.text,
+      e.text
+    )
+  end
+
+  # Keep a record of a change for whoever is listening: `removed`, which
+  # began at `from` in the text as it was (`old`), gave way to `inserted`.
+  defp record(buf, old, {line, _} = from, removed, inserted) do
+    {old_lines, _} = span(removed)
+    {new_lines, _} = span(inserted)
+    last = line + max(old_lines, new_lines)
+
+    touched =
+      case buf.touched do
+        nil -> {line, last}
+        {first, stop} -> {min(first, line), max(stop, last)}
+      end
+
+    buf = %{buf | touched: touched}
+    if buf.listening, do: keep(buf, old, from, removed, inserted), else: buf
+  end
+
+  defp keep(buf, old, {line, col}, removed, inserted) do
+    column = old |> Text.line!(line) |> String.slice(0, col) |> byte_size()
+    {old_lines, _} = old_end = span(removed)
+    {new_lines, _} = new_end = span(inserted)
+
+    change = %{
+      tick: changedtick(buf),
+      start: {line, column},
+      offset: Text.byte_offset(old, line) + column,
+      old_end: old_end,
+      old_bytes: byte_size(removed),
+      new_end: new_end,
+      new_bytes: byte_size(inserted),
+      first: line,
+      last: line + old_lines + 1,
+      new_last: line + new_lines + 1,
+      text: inserted
     }
+
+    %{buf | changes: [change | buf.changes]}
+  end
+
+  # How far a piece of text runs: the line endings in it, and the bytes after
+  # the last of them.
+  defp span(text) do
+    case :binary.split(text, "\n", [:global]) do
+      [one] -> {0, byte_size(one)}
+      many -> {length(many) - 1, byte_size(List.last(many))}
+    end
   end
 
   # A cursor in another pane sits on a character, so it follows that
@@ -1807,11 +2173,63 @@ defmodule VimScenic.Core.Buffer do
   end
 
   # How a search pattern takes case: 'ignorecase' and 'smartcase'.
-  defp search_case(buf) do
-    cond do
-      not opt(buf, "ignorecase") -> :sensitive
-      opt(buf, "smartcase") -> :smart
-      true -> :insensitive
+  # A pattern as the options here take it: 'ignorecase' and 'smartcase'
+  # (unless `how` says otherwise), 'maxmempattern', and the last thing `:s`
+  # put in place, for `~`.
+  defp compile(buf, source, how \\ []) do
+    VimRegex.compile(
+      source,
+      Keyword.merge(
+        [
+          ignorecase: opt(buf, "ignorecase"),
+          smartcase: opt(buf, "smartcase"),
+          maxmempattern: opt(buf, "maxmempattern"),
+          tilde: buf.last_sub
+        ],
+        how
+      )
+    )
+  end
+
+  @doc """
+  What the items of a pattern that ask where they are (`\\%#`, `\\%V`,
+  `\\%'m`, `\\%23v`) are measured against in a view: the cursor, the marks,
+  the Visual area or the last there was, and how wide a tab is.
+  """
+  @spec regex_context(t, View.t()) :: VimRegex.context()
+  def regex_context(%__MODULE__{} = buf, %View{} = v) do
+    tab = opt(buf, "tabstop")
+    marks = for {name, pos} <- v.marks, is_binary(name), into: %{}, do: {name, pos}
+
+    VimRegex.context(buf.text, v.cursor,
+      tabstop: tab,
+      marks: marks,
+      visual: visual_area(buf, v, tab)
+    )
+  end
+
+  # the Visual area, or the one `gv` would select again
+  defp visual_area(buf, v, tab) do
+    area =
+      case v do
+        %{visual: %{anchor: anchor, type: type}} -> {sort(anchor, v.cursor), type}
+        %{marks: %{"<" => from, ">" => to, type: type}} -> {{from, to}, type}
+        _ -> nil
+      end
+
+    case area do
+      nil ->
+        nil
+
+      {{from, to}, :block} ->
+        # a block is the screen columns between its corners
+        {l1, _} = from
+        {l2, _} = to
+        cols = for {l, c} <- [from, to], do: Cells.want(Text.line!(buf.text, l), c, tab, true) + 1
+        {{l1, Enum.min(cols)}, {l2, Enum.max(cols)}, :block}
+
+      {{from, to}, type} ->
+        {from, to, type}
     end
   end
 
@@ -1824,7 +2242,8 @@ defmodule VimScenic.Core.Buffer do
       so: opt(buf, v, "scrolloff"),
       sol: opt(buf, "startofline"),
       visual: v.visual != nil,
-      past_end: v.insert or v.visual != nil
+      past_end: v.insert or v.visual != nil,
+      regex: regex_context(buf, v)
     }
   end
 

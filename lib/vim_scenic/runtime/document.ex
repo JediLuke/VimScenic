@@ -37,6 +37,10 @@ defmodule VimScenic.Runtime.Document do
     :provider,
     :pstate,
     :owner,
+    # the buffer's variables (`b:`), which go when it goes
+    vars: %{},
+    # the processes told of every change to the text, by monitor reference
+    listeners: %{},
     rows: {},
     outputs: %{},
     decor: %{},
@@ -72,7 +76,23 @@ defmodule VimScenic.Runtime.Document do
 
   def detach(doc, view), do: GenServer.call(doc, {:detach, view})
   def resize(doc, view, size), do: GenServer.call(doc, {:resize, view, size})
-  def command(doc, view, cmd), do: GenServer.call(doc, {:command, view, cmd})
+
+  @doc """
+  Run a buffer command in a view. With `locked`, an error message, a command
+  that would change the text is not run and the message is its error: the
+  text may not be changed just now (`VimScenic.Runtime.Events`).
+  """
+  def command(doc, view, cmd, locked \\ nil), do: GenServer.call(doc, {:command, view, cmd, locked})
+
+  @doc """
+  What the events of the main loop ask of a view: where its cursor and its
+  top line are, how many times the text has changed, and which lines
+  changed since this was last asked (`{first, last}` or nil).
+  """
+  def glance(doc, view), do: GenServer.call(doc, {:glance, view})
+
+  @doc "Give the document another number (see `Session.show/4` on a buffer used again)."
+  def renumber(doc, id), do: GenServer.call(doc, {:renumber, id})
   def click(doc, view, row, col), do: GenServer.call(doc, {:click, view, row, col})
   def info(doc), do: GenServer.call(doc, :info)
 
@@ -109,6 +129,25 @@ defmodule VimScenic.Runtime.Document do
 
   @doc "The value of an option as a view of the document has it."
   def option(doc, view, name), do: GenServer.call(doc, {:option, view, name})
+
+  @doc """
+  Tell a process of every change to the text from now on. After each change
+  it is sent `{:buffer_changes, id, changes}`, where `id` is the document's
+  and `changes` are `t:VimScenic.Core.Buffer.change/0` records, oldest
+  first: applied in order to a copy of the text, they keep the copy the
+  same as the buffer. Returns `{:ok, changedtick}`, the tick the listener
+  starts from. Listening ends with `unlisten/2`, or when the process ends.
+  """
+  def listen(doc, pid \\ self()), do: GenServer.call(doc, {:listen, pid})
+
+  @doc "Stop telling a process of changes."
+  def unlisten(doc, pid \\ self()), do: GenServer.call(doc, {:unlisten, pid})
+
+  @doc "The buffer's variables (`b:`), `changedtick` among them."
+  def vars(doc), do: GenServer.call(doc, :vars)
+
+  @doc "Change the buffer's variables with a function from the map of them to a new one."
+  def update_vars(doc, fun), do: GenServer.call(doc, {:update_vars, fun})
 
   @doc "The stores a view reads options through, nearest first: the window's, the buffer's, the global values."
   def options(doc, view), do: GenServer.call(doc, {:options, view})
@@ -254,11 +293,35 @@ defmodule VimScenic.Runtime.Document do
     {:reply, :ok, publish(state)}
   end
 
-  def handle_call({:command, view, cmd}, _from, state) do
+  def handle_call({:command, view, cmd, locked}, _from, state) do
     {buf, receipt} = Buffer.apply(state.buf, view, cmd)
+
+    # the text may not be changed now: what the command did is not kept
+    {buf, receipt} =
+      if locked && buf.revision != state.buf.revision,
+        do: {state.buf, %{receipt | error: locked, register: nil, yank: nil, message: nil}},
+        else: {buf, receipt}
+
     state = publish(%{state | buf: buf})
     {:reply, {receipt, summary(state, view)}, state}
   end
+
+  def handle_call({:glance, view}, _from, state) do
+    {touched, buf} = Buffer.take_touched(state.buf)
+    v = buf.views[view]
+
+    glance = %{
+      cursor: (v && v.cursor) || {0, 0},
+      top: (v && v.top) || 0,
+      left: (v && v.left) || 0,
+      tick: Buffer.changedtick(buf),
+      touched: touched
+    }
+
+    {:reply, glance, %{state | buf: buf}}
+  end
+
+  def handle_call({:renumber, id}, _from, state), do: {:reply, :ok, %{state | id: id}}
 
   def handle_call({:click, view, row, col}, _from, state) do
     case state.buf.views[view] do
@@ -305,6 +368,29 @@ defmodule VimScenic.Runtime.Document do
 
   def handle_call({:option, view, name}, _from, state),
     do: {:reply, Buffer.option(state.buf, view, name), state}
+
+  def handle_call({:listen, pid}, _from, state) do
+    state =
+      if pid in Map.values(state.listeners),
+        do: state,
+        else: %{state | listeners: Map.put(state.listeners, Process.monitor(pid), pid)}
+
+    # the buffer keeps records only while somebody wants them
+    state = %{state | buf: Buffer.listen(state.buf, true)}
+    {:reply, {:ok, Buffer.changedtick(state.buf)}, state}
+  end
+
+  def handle_call({:unlisten, pid}, _from, state) do
+    {gone, kept} = Enum.split_with(state.listeners, fn {_ref, listener} -> listener == pid end)
+    for {ref, _} <- gone, do: Process.demonitor(ref, [:flush])
+    {:reply, :ok, stop_listening_if_alone(%{state | listeners: Map.new(kept)})}
+  end
+
+  def handle_call(:vars, _from, state),
+    do: {:reply, Map.put(state.vars, "changedtick", Buffer.changedtick(state.buf)), state}
+
+  def handle_call({:update_vars, fun}, _from, state),
+    do: {:reply, :ok, %{state | vars: fun.(state.vars)}}
 
   def handle_call({:options, view}, _from, %{buf: buf} = state) do
     window = if v = buf.views[view], do: v.options, else: %{}
@@ -424,6 +510,12 @@ defmodule VimScenic.Runtime.Document do
         Process.demonitor(ref, [:flush])
         {:noreply, provider_message(%{state | jobs: jobs}, {:job, tag, result})}
     end
+  end
+
+  # a listener that has ended is one fewer to tell
+  def handle_info({:DOWN, ref, :process, _pid, _reason}, state)
+      when is_map_key(state.listeners, ref) do
+    {:noreply, stop_listening_if_alone(%{state | listeners: Map.delete(state.listeners, ref)})}
   end
 
   def handle_info({:DOWN, ref, :process, _pid, reason}, state) do
@@ -693,7 +785,7 @@ defmodule VimScenic.Runtime.Document do
   # ── frames ──────────────────────────────────────────────────────────────
 
   defp publish(state) do
-    state = state |> fit_views() |> recolour()
+    state = state |> tell_listeners() |> fit_views() |> recolour()
 
     outputs =
       Map.new(state.outputs, fn {view, out} ->
@@ -710,6 +802,25 @@ defmodule VimScenic.Runtime.Document do
 
     %{state | outputs: outputs}
   end
+
+  # Hand the changes made since the last time to whoever is listening.
+  defp tell_listeners(%{listeners: listeners} = state) when map_size(listeners) == 0, do: state
+
+  defp tell_listeners(state) do
+    case Buffer.take_changes(state.buf) do
+      {[], _} ->
+        state
+
+      {changes, buf} ->
+        for {_ref, pid} <- state.listeners, do: send(pid, {:buffer_changes, state.id, changes})
+        %{state | buf: buf}
+    end
+  end
+
+  defp stop_listening_if_alone(%{listeners: listeners} = state) when map_size(listeners) == 0,
+    do: %{state | buf: Buffer.listen(state.buf, false)}
+
+  defp stop_listening_if_alone(state), do: state
 
   # When the text has changed since it was last lexed, lex it again shortly.
   defp recolour(%{lexer: nil} = state), do: state
@@ -834,6 +945,7 @@ defmodule VimScenic.Runtime.Document do
       read_only: state.buf.read_only,
       lines: Text.line_count(state.buf.text),
       revision: state.buf.revision,
+      changedtick: Buffer.changedtick(state.buf),
       views: Map.keys(state.outputs),
       notice: state.notice,
       conflict: state.conflict,

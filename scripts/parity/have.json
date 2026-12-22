@@ -437,8 +437,8 @@
    "tag": "#",
    "key": "#",
    "status": "have",
-   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
-   "note": "takes the identifier at or after the cursor, as Vim does, and follows 'ignorecase'"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs; test/oracle/search_test.exs",
+   "note": "takes the identifier at or after the cursor, as Vim does, as \\<word\\> with what means something in a pattern escaped; follows 'ignorecase' and never 'smartcase', and so does n after it"
   },
   {
    "section": "normal",
@@ -549,8 +549,8 @@
    "tag": "star",
    "key": "*",
    "status": "have",
-   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
-   "note": "takes the identifier at or after the cursor, as Vim does, and follows 'ignorecase'"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs; test/oracle/search_test.exs",
+   "note": "takes the identifier at or after the cursor, as Vim does, as \\<word\\> with what means something in a pattern escaped; follows 'ignorecase' and never 'smartcase', and so does n after it"
   },
   {
    "section": "normal",
@@ -589,8 +589,8 @@
    "tag": "/",
    "key": "/{pattern}<CR>",
    "status": "partial",
-   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
-   "note": "takes a count, and case as 'ignorecase' and 'smartcase' say (both off by default, as in Neovim). Patterns are PCRE, not Vim's dialect (step 0.5), and there is no search offset (/two/e)"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs; lib/vim_scenic/core/vim_regex.ex; test/oracle/regex_test.exs (every example of pattern.txt, every item of the syntax and 5,000 random patterns, run in Neovim v0.13.0 and in VimScenic), test/oracle/search_test.exs (searches and substitutes as typed, in both)",
+   "note": "takes a count, and case as 'ignorecase' and 'smartcase' say (both off by default, as in Neovim). Patterns are Vim's (step 0.5). There is no search offset (/two/e)"
   },
   {
    "section": "normal",
@@ -741,8 +741,8 @@
    "tag": "?",
    "key": "?{pattern}<CR>",
    "status": "partial",
-   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
-   "note": "as for /: a count and 'ignorecase'/'smartcase'; PCRE patterns, no search offset"
+   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs; lib/vim_scenic/core/vim_regex.ex; test/oracle/regex_test.exs (every example of pattern.txt, every item of the syntax and 5,000 random patterns, run in Neovim v0.13.0 and in VimScenic), test/oracle/search_test.exs (searches and substitutes as typed, in both)",
+   "note": "as for /: a count, 'ignorecase' and 'smartcase', Vim's patterns (\\? is a question mark); no search offset"
   },
   {
    "section": "normal",
@@ -3253,8 +3253,8 @@
    "tag": ":substitute",
    "key": ":s[ubstitute]",
    "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:129-135,438-445, lib/vim_scenic/core/ex.ex:106-127, lib/vim_scenic/core/buffer.ex:635-685; test/support/test_helpers/grammar.ex:210 ':s' (passes in the pure core); test/support/test_helpers/grammar.ex:211 ':%s g' (passes in the pure core); test/support/test_helpers/grammar.ex:213 ':s with a group' (passes in the pure core); test/support/test_helpers/grammar.ex:218 ':range s' (passes in the pure core); test/spex/09_substitute_spex.exs; registered as buffer.substitute",
-   "note": "patterns are PCRE, not Vim's dialect (step 0.5). Flags g i I n e; the others (& c p # l r) and a count are refused by name, never dropped; :s alone and :s with only flags (repeat the last substitute) say they are not in this version"
+   "evidence": "lib/vim_scenic/runtime/commands.ex:129-135,438-445, lib/vim_scenic/core/ex.ex:106-127, lib/vim_scenic/core/buffer.ex:635-685; test/support/test_helpers/grammar.ex:210 ':s' (passes in the pure core); test/support/test_helpers/grammar.ex:211 ':%s g' (passes in the pure core); test/support/test_helpers/grammar.ex:213 ':s with a group' (passes in the pure core); test/support/test_helpers/grammar.ex:218 ':range s' (passes in the pure core); test/spex/09_substitute_spex.exs; registered as buffer.substitute; lib/vim_scenic/core/vim_regex.ex; test/oracle/regex_test.exs (every example of pattern.txt, every item of the syntax and 5,000 random patterns, run in Neovim v0.13.0 and in VimScenic), test/oracle/search_test.exs (searches and substitutes as typed, in both)",
+   "note": "patterns are Vim's (step 0.5), across lines too; :s/\\n// joins, and the pattern ends where Vim ends it (not at a delimiter inside [...]). Flags g i I n e; the others (& c p # l r) and a count are refused by name, never dropped; the replacement takes & \\0-\\9 \\r \\n \\t, not \\u \\U \\l \\L \\e \\E ~ or \\=; :s alone and :s with only flags (repeat the last substitute) say they are not in this version"
   },
   {
    "section": "ex",
@@ -3438,7 +3438,7 @@
    "key": "ic",
    "status": "have",
    "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/options.ex; test/oracle/options_test.exs (the stores after :set, :setlocal and :setglobal, run in Neovim v0.13.0 and in VimScenic), test/runtime/options_test.exs",
-   "note": "a pattern's own \\c and \\C come with step 0.5"
+   "note": "\\c and \\C in a pattern override it"
   },
   {
    "section": "options",
@@ -3525,7 +3525,7 @@
    "tag": "'wrapscan'",
    "key": "ws",
    "status": "missing",
-   "evidence": "lib/vim_scenic/core/motion.ex:227-256; test/support/test_helpers/grammar.ex:198 'search wraps' (passes in the pure core)",
+   "evidence": "lib/vim_scenic/core/vim_regex.ex (search/5); test/support/test_helpers/grammar.ex 'search wraps' (passes in the pure core)",
    "note": "not an option here: searches always wrap"
   },
   {
@@ -3583,6 +3583,510 @@
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/commands.ex (set/3); test/runtime/options_test.exs, test/oracle/options_test.exs",
    "note": "as :set, for the global value only; the same forms"
+  },
+  {
+   "section": "functions",
+   "tag": "getbufvar()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/vars.ex, lib/vim_scenic/api.ex; test/runtime/handles_test.exs",
+   "note": "as get_var({:b, buffer}, name, default); an option is read with option/2, of the focused window and its buffer only"
+  },
+  {
+   "section": "functions",
+   "tag": "setbufvar()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/vars.ex, lib/vim_scenic/api.ex; test/runtime/handles_test.exs",
+   "note": "as set_var({:b, buffer}, name, value); an option is set with set_option/3, for the focused window and its buffer only"
+  },
+  {
+   "section": "functions",
+   "tag": "getwinvar()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/vars.ex, lib/vim_scenic/api.ex; test/runtime/handles_test.exs",
+   "note": "as get_var({:w, winid}, name, default): the window is named by its id, not its number; a window's options are read for the focused window only"
+  },
+  {
+   "section": "functions",
+   "tag": "setwinvar()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/vars.ex, lib/vim_scenic/api.ex; test/runtime/handles_test.exs",
+   "note": "as set_var({:w, winid}, name, value): the window is named by its id, not its number; a window's options are set for the focused window only"
+  },
+  {
+   "section": "functions",
+   "tag": "gettabvar()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/vars.ex, lib/vim_scenic/api.ex; test/runtime/handles_test.exs",
+   "note": "as get_var(:t, name, default): there is one tab page until step 3.4"
+  },
+  {
+   "section": "functions",
+   "tag": "settabvar()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/vars.ex, lib/vim_scenic/api.ex; test/runtime/handles_test.exs",
+   "note": "as set_var(:t, name, value): there is one tab page until step 3.4"
+  },
+  {
+   "section": "functions",
+   "tag": "gettabwinvar()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/vars.ex, lib/vim_scenic/api.ex; test/runtime/handles_test.exs",
+   "note": "as get_var({:w, winid}, name, default): there is one tab page until step 3.4"
+  },
+  {
+   "section": "functions",
+   "tag": "settabwinvar()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/vars.ex, lib/vim_scenic/api.ex; test/runtime/handles_test.exs",
+   "note": "as set_var({:w, winid}, name, value): there is one tab page until step 3.4"
+  },
+  {
+   "section": "options",
+   "tag": "'updatetime'",
+   "key": "ut",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/events.ex (the clock of CursorHold); test/runtime/events_test.exs",
+   "note": "times CursorHold; there is no swap file for it to write (excluded)"
+  },
+  {
+   "section": "options",
+   "tag": "'maxmempattern'",
+   "key": "mmp",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/core/vim_regex.ex; test/core/vim_regex_test.exs, test/runtime/search_test.exs",
+   "note": "a match that goes too far is given up with E363, as in Vim; here the measure is steps of matching (2000 for each kilobyte), not memory"
+  },
+  {
+   "section": "options",
+   "tag": "'redrawtime'",
+   "key": "rdt",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/core/frame.ex; test/core/frame_test.exs",
+   "note": "the time highlighting the last search may take for one frame, after which nothing is highlighted in it; there is no syntax highlighting of Vim's for it to stop (step 7.1)"
+  },
+  {
+   "section": "options",
+   "tag": "'regexpengine'",
+   "key": "re",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex; test/core/options_test.exs",
+   "note": "taken and ignored: there is one engine, and \\%#=1 at the start of a pattern is read and ignored too"
+  },
+  {
+   "section": "events",
+   "tag": "BufAdd",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "BufDelete",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; :bdelete takes the buffer away for good until step 3.2, so BufWipeout follows"
+  },
+  {
+   "section": "events",
+   "tag": "BufEnter",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "BufHidden",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; a buffer with no name that nothing was typed in is not hidden when its window lets go of it: it goes"
+  },
+  {
+   "section": "events",
+   "tag": "BufLeave",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "BufNew",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "BufNewFile",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "BufReadPost",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "BufReadPre",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; announced when the buffer is first entered, with the file already read"
+  },
+  {
+   "section": "events",
+   "tag": "BufUnload",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; not announced for a buffer that is only hidden, as in Vim"
+  },
+  {
+   "section": "events",
+   "tag": "BufWinEnter",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "BufWinLeave",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "BufWipeout",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; also follows :bdelete, which is :bwipeout until step 3.2"
+  },
+  {
+   "section": "events",
+   "tag": "BufWriteCmd",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; the handler writes in place of the editor"
+  },
+  {
+   "section": "events",
+   "tag": "BufWritePost",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "BufWritePre",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "CmdlineChanged",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "CmdlineEnter",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; cmdlevel is always 1; a prompt of the editor own (eval:) is cmdtype @"
+  },
+  {
+   "section": "events",
+   "tag": "CmdlineLeave",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "CmdlineLeavePre",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "CursorHold",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; after 'updatetime'; CursorHoldI is not announced yet"
+  },
+  {
+   "section": "events",
+   "tag": "CursorMoved",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "CursorMovedI",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "DirChanged",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; the scope is always global until windows and tab pages have directories (3.x)"
+  },
+  {
+   "section": "events",
+   "tag": "DirChangedPre",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; the scope is always global"
+  },
+  {
+   "section": "events",
+   "tag": "ExitPre",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "FileChangedShell",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; for a file changed under unsaved changes (v:fcs_reason is \"conflict\"); v:fcs_choice \"reload\" or \"edit\" reads it again"
+  },
+  {
+   "section": "events",
+   "tag": "FileChangedShellPost",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "InsertCharPre",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "InsertEnter",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; v:insertmode and keeping the cursor through v:char come with Replace mode (1.9)"
+  },
+  {
+   "section": "events",
+   "tag": "InsertLeave",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "InsertLeavePre",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "ModeChanged",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; the modes there are: n, no, i, v, V, c"
+  },
+  {
+   "section": "events",
+   "tag": "OptionSet",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; not for 'modified', which is not an option yet"
+  },
+  {
+   "section": "events",
+   "tag": "SafeState",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "TextChanged",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; a change that leaves the text as it was (rx on an x) is not told of"
+  },
+  {
+   "section": "events",
+   "tag": "TextChangedI",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; there is no popup menu yet for it to keep quiet under"
+  },
+  {
+   "section": "events",
+   "tag": "TextYankPost",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; inclusive is false for a yank of lines"
+  },
+  {
+   "section": "events",
+   "tag": "VimEnter",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "VimLeave",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; v:exiting is not set yet"
+  },
+  {
+   "section": "events",
+   "tag": "VimLeavePre",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "VimResized",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "WinClosed",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "WinEnter",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "WinLeave",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "WinNew",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "WinResized",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "events",
+   "tag": "WinScrolled",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/events.ex; test/oracle/events_test.exs (the order, in Neovim v0.13.0 and in VimScenic), test/runtime/events_test.exs",
+   "note": "fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; skipcol and topfill are always 0"
+  },
+  {
+   "section": "lua",
+   "tag": "vim.regex()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex, lib/vim_scenic/core/vim_regex.ex; test/runtime/regex_api_test.exs",
+   "note": "as regex(pattern): {:ok, regex} or {:error, message}; it matches case whatever 'ignorecase' says, as in Neovim"
+  },
+  {
+   "section": "lua",
+   "tag": "regex:match_str()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex, lib/vim_scenic/core/vim_regex.ex; test/runtime/regex_api_test.exs",
+   "note": "as regex_match(regex, string): {from, to} in bytes, or nil"
+  },
+  {
+   "section": "lua",
+   "tag": "regex:match_line()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex, lib/vim_scenic/core/vim_regex.ex; test/runtime/regex_api_test.exs",
+   "note": "as regex_match_line(regex, buffer, line, {from, to}): the line is counted from 1, as everywhere in the API"
   }
  ],
  "own": [
@@ -3735,6 +4239,38 @@
    "accepts": "clipboard=unnamedplus or clipboard= (empty)",
    "default": "empty (as Neovim)",
    "difference": "the value unnamed and lists of values are refused"
+  },
+  {
+   "name": "updatetime",
+   "short": "ut",
+   "nvim_tag": "'updatetime'",
+   "accepts": "a number of milliseconds, 0 or more",
+   "default": "4000 (as Neovim)",
+   "difference": "it times CursorHold; there is no swap file for it to write"
+  },
+  {
+   "name": "maxmempattern",
+   "short": "mmp",
+   "nvim_tag": "'maxmempattern'",
+   "accepts": "a number from 1 to 2000000",
+   "default": "1000 (as Neovim)",
+   "difference": "it bounds the steps one match may take (2000 for each unit), not kilobytes of memory"
+  },
+  {
+   "name": "redrawtime",
+   "short": "rdt",
+   "nvim_tag": "'redrawtime'",
+   "accepts": "a number of milliseconds",
+   "default": "2000 (as Neovim)",
+   "difference": "it times the highlighting of the last search in a frame; Vim's syntax highlighting is step 7.1"
+  },
+  {
+   "name": "regexpengine",
+   "short": "re",
+   "nvim_tag": "'regexpengine'",
+   "accepts": "0, 1 or 2",
+   "default": "0 (as Neovim)",
+   "difference": "ignored: there is one engine"
   }
  ]
 }

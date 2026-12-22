@@ -79,6 +79,25 @@ defmodule VimScenic.Core.Text do
     text |> to_iodata(eol, final_newline) |> IO.iodata_to_binary()
   end
 
+  @doc """
+  How many bytes come before the start of line `n`, counting each line
+  ending as one byte. It walks the lines before `n`.
+
+      iex> VimScenic.Core.Text.byte_offset(VimScenic.Core.Text.new(["ab", "é", "c"]), 2)
+      6
+  """
+  @spec byte_offset(t, non_neg_integer) :: non_neg_integer
+  def byte_offset(%__MODULE__{chunks: chunks}, n), do: bytes_before(chunks, n, 0)
+
+  defp bytes_before(_chunks, 0, acc), do: acc
+  defp bytes_before([], _n, acc), do: acc
+
+  defp bytes_before([{count, lines} | rest], n, acc) when n >= count,
+    do: bytes_before(rest, n - count, acc + Enum.reduce(lines, 0, &(byte_size(&1) + 1 + &2)))
+
+  defp bytes_before([{_count, lines} | _], n, acc),
+    do: acc + (lines |> Enum.take(n) |> Enum.reduce(0, &(byte_size(&1) + 1 + &2)))
+
   @spec line_count(t) :: pos_integer
   def line_count(%__MODULE__{count: count}), do: count
 

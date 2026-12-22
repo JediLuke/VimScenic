@@ -83,11 +83,19 @@ the audit had. All of this is fixed, and covered by
 - **Autoindent:** an indent put in automatically and not typed after is
   taken away again on `<Esc>`, on Enter and on leaving the line; Enter
   carries the text down without its leading white space; Backspace in an
-  indent goes back a `'shiftwidth'` (`'smarttab'`).
+  indent goes back a `'shiftwidth'` (`'smarttab'`). `<Del>` ends the
+  indent's being automatic whether or not it had anything to delete;
+  `<Left>` and `<Right>` with nowhere to go do not. A `<Del>` that had
+  nothing to delete is still typed again by `.`, where it may have.
 - **Undo:** a command that changes nothing is still a step `u` takes back
   (`>>` with no indent to lose, `~` on a digit, a put from an empty
-  register); undo and redo return the cursor to where it was before the
-  command, which for a change to a selection is where the selection began.
+  register); undo returns the cursor to where it was before the command,
+  which for a change to a selection is where the selection began. Redo
+  does too while that place is still in or beside the lines the change
+  touches; when it is not (`dk` redone: the line it was typed on is gone;
+  a `:1,2s` typed from far below) the cursor goes to the first line that
+  changed, in the column it is in. (A generated case found this one after
+  the first 50,000 had passed; it is kept in `test/oracle/regressions`.)
 - **`.`:** a count on it re-counts an insert and `r`; a put is what it
   repeats even when the register was empty; `3J` with two lines left is
   repeated as `2J`.
@@ -130,7 +138,16 @@ does (`test/support/oracle/generator.ex`).
       Neovim) are not looked at. (Step 1.11.)
 - [ ] **Numbered and small-delete registers** are not kept, so the oracle
       compares the unnamed and the named ones only. (Step 1.1.)
-- [ ] **Patterns** are PCRE, not Vim's. (Step 0.5.)
+- [x] **Patterns** were PCRE. They are Vim's since step 0.5: read as Vim
+      reads them and compared with Neovim, written cases and random ones.
+- [ ] **Deleting a Visual selection that is nothing but the end of the
+      last line** (`vGo2$x` from a longer line above: both ends of the
+      selection are past the last character of the last line). Nothing is
+      deleted in either editor, but Neovim leaves the cursor past the last
+      character, in Normal mode, and the next key acts from there (`i`
+      appends, `P` puts at the end, `r` fails). Here the cursor goes back
+      onto the last character. Generated runs that end that way in Neovim
+      are not compared. (Step 1.5.)
 - [x] **Option defaults** were VimScenic's own (`tabstop` 4, `shiftwidth`
       2, `expandtab`, `scrolloff` 2). They are Neovim's since step 0.2 (8,
       8, off, 0).
@@ -496,7 +513,11 @@ Kept on disk between runs by step 5.3.
 ## 1.14 Search and substitute
 
 Today: `/ ? n N * #` with highlighting and incremental search; `:s` with
-ranges. Patterns become Vim's by step 0.5.
+ranges. Patterns are Vim's (step 0.5), and with them came: `*` and `#`
+making `\<word\>` with what means something in a pattern escaped, and not
+going by `'smartcase'` (nor does `n` after them); `\?` after `?`; `:s`
+across lines, `:s/\n//` as a join, the pattern of `:s` ending where Vim
+ends it, `~` in a pattern, `E486` and `E35` as Vim words them.
 
 - [ ] **Offsets:** `/pat/e`, `/pat/s+2`, `/pat/b-1`, `/pat/+3` (lines),
       `/pat/;/pat2/` (search again from the match), `//` with a new offset.

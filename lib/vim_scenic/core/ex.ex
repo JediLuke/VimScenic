@@ -208,7 +208,10 @@ defmodule VimScenic.Core.Ex do
   @doc """
   Split the argument of `:s`: `/pattern/replacement/flags`, with any
   punctuation as the delimiter. A delimiter in the pattern or replacement is
-  written with a backslash.
+  written with a backslash, which stays (it is the pattern's and the
+  replacement's to read), and a delimiter inside a collection of the
+  pattern is part of it: `:s/[/.]/-/`. A `[` that nothing closes takes the
+  rest of the line for the pattern, as in Vim.
   """
   @spec substitute(String.t()) ::
           {:ok, {String.t(), String.t(), [String.t()]}} | {:error, String.t()}
@@ -229,10 +232,15 @@ defmodule VimScenic.Core.Ex do
             {:error, "E146: Regular expressions can't be delimited by letters"}
 
           true ->
-            case split_unescaped(rest, delim) do
-              [pattern] -> {:ok, {pattern, "", []}}
-              [pattern, replacement] -> {:ok, {pattern, replacement, []}}
-              [pattern, replacement, flags | _] -> flags(pattern, replacement, flags)
+            case pattern_end(String.graphemes(rest), delim, true, []) do
+              {pattern, nil} ->
+                {:ok, {pattern, "", []}}
+
+              {pattern, rest} ->
+                case replacement_end(rest, delim, []) do
+                  {replacement, nil} -> {:ok, {pattern, replacement, []}}
+                  {replacement, flags} -> flags(pattern, replacement, Enum.join(flags))
+                end
             end
         end
     end
@@ -303,6 +311,76 @@ defmodule VimScenic.Core.Ex do
   end
 
   defp do_words([g | rest], cur, acc, q), do: do_words(rest, cur <> g, acc, q)
+
+  # Where the pattern of `:s` ends (Vim's skip_regexp): at the delimiter,
+  # unless it comes after a backslash or inside a collection. `magic?` is
+  # whether a bare `[` starts a collection: not after `\V`, where `\[` does.
+  defp pattern_end([], _delim, _magic?, acc), do: {join(acc), nil}
+  defp pattern_end([delim | rest], delim, _magic?, acc), do: {join(acc), rest}
+
+  defp pattern_end(["[" | rest], delim, true, acc), do: collection(rest, delim, true, ["[" | acc])
+
+  defp pattern_end(["\\", "[" | rest], delim, false, acc),
+    do: collection(rest, delim, false, ["[", "\\" | acc])
+
+  defp pattern_end(["\\", g | rest], delim, magic?, acc) do
+    magic? =
+      case g do
+        "v" -> true
+        "V" -> false
+        _ -> magic?
+      end
+
+    pattern_end(rest, delim, magic?, [g, "\\" | acc])
+  end
+
+  defp pattern_end([g | rest], delim, magic?, acc), do: pattern_end(rest, delim, magic?, [g | acc])
+
+  # a collection, to its `]`: with none, the rest of the line is the pattern
+  defp collection(rest, delim, magic?, acc) do
+    case inside(rest) do
+      {taken, ["]" | rest]} -> pattern_end(rest, delim, magic?, ["]" | Enum.reverse(taken) ++ acc])
+      {taken, []} -> {join(Enum.reverse(taken) ++ acc), nil}
+    end
+  end
+
+  # what is inside a collection (Vim's skip_anyof)
+  defp inside(["^" | rest]), do: after_first(rest, ["^"])
+  defp inside(rest), do: after_first(rest, [])
+
+  defp after_first([g | rest], taken) when g in ["]", "-"], do: items(rest, [g | taken])
+  defp after_first(rest, taken), do: items(rest, taken)
+
+  defp items([], taken), do: {Enum.reverse(taken), []}
+  defp items(["]" | _] = rest, taken), do: {Enum.reverse(taken), rest}
+  defp items(["-", g | rest], taken) when g != "]", do: items(rest, [g, "-" | taken])
+
+  defp items(["\\", g | rest], taken) when g in ~w(] ^ - n \\ r t e b d o x u U),
+    do: items(rest, [g, "\\" | taken])
+
+  # [:alpha:], [=a=] and [.a.] go as one
+  defp items(["[", kind | rest], taken) when kind in [":", "=", "."] do
+    case Enum.split_while(rest, &(&1 != kind)) do
+      {name, [^kind, "]" | rest]} ->
+        items(rest, ["]", kind | Enum.reverse(name)] ++ [kind, "[" | taken])
+
+      _ ->
+        items([kind | rest], ["[" | taken])
+    end
+  end
+
+  defp items([g | rest], taken), do: items(rest, [g | taken])
+
+  # where the replacement ends: at the delimiter that no backslash is before
+  defp replacement_end([], _delim, acc), do: {join(acc), nil}
+  defp replacement_end([delim | rest], delim, acc), do: {join(acc), rest}
+
+  defp replacement_end(["\\", g | rest], delim, acc),
+    do: replacement_end(rest, delim, [g, "\\" | acc])
+
+  defp replacement_end([g | rest], delim, acc), do: replacement_end(rest, delim, [g | acc])
+
+  defp join(reversed), do: reversed |> Enum.reverse() |> Enum.join()
 
   defp split_unescaped(text, delim), do: do_split(String.graphemes(text), delim, "", [])
 

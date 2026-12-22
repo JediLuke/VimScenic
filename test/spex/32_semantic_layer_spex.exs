@@ -32,6 +32,14 @@ defmodule VimScenic.SemanticLayerSpex do
         Window.start_with(%{"a.txt" => @text, "b.txt" => "bee\n"}, open: "a.txt")
         Window.keys("42G3l:vs b.txt<CR>:Tree<CR>")
         Window.await(fn -> length(Window.pane_ids()) == 3 end)
+
+        # each pane redraws in its own time: wait until the tree, which took
+        # the focus when it opened, is the one pane drawn as focused
+        Window.await(fn ->
+          focused = Enum.filter(Window.pane_ids(), &(Window.pane(&1) || %{})[:focused])
+          match?([_], focused) and Window.pane(hd(focused)).type == :list
+        end)
+
         {:ok, Map.put(context, :nodes, Semantic.nodes())}
       end
 

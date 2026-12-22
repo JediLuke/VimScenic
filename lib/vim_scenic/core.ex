@@ -27,11 +27,13 @@ defmodule VimScenic.Core do
       Layout,
       Menu,
       Motion,
+      Events,
       Options,
       Pattern,
       Provider,
       Text,
       TextObject,
+      VimRegex,
       Vim,
       Vim.Help,
       Vim.Table

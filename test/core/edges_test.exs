@@ -399,7 +399,8 @@ defmodule VimScenic.Core.EdgesTest do
       assert Ex.substitute("/a") == {:ok, {"a", "", []}}
       assert Ex.substitute("/a/b") == {:ok, {"a", "b", []}}
       assert Ex.substitute("#a/b#c#g") == {:ok, {"a/b", "c", ["g"]}}
-      assert Ex.substitute("/a\\/b/c/") == {:ok, {"a/b", "c", []}}
+      # (the backslash stays: it is the pattern's to read)
+      assert Ex.substitute("/a\\/b/c/") == {:ok, {"a\\/b", "c", []}}
     end
 
     test "substitute takes the flags it has, and refuses the rest by name" do
@@ -423,7 +424,7 @@ defmodule VimScenic.Core.EdgesTest do
       assert {lines(buf), receipt.message} == {["a"], "1 match on 1 line"}
 
       {_, receipt} = Buffer.apply(buffer("a"), :v, {:substitute, :all, "z", "x", []})
-      assert receipt.error == "Pattern not found: z"
+      assert receipt.error == "E486: Pattern not found: z"
       {buf, receipt} = Buffer.apply(buffer("a"), :v, {:substitute, :all, "z", "x", ["e"]})
       assert {lines(buf), receipt.error} == {["a"], nil}
     end

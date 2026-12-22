@@ -13,10 +13,8 @@ defmodule VimScenic.Oracle.GrammarTableTest do
 
   @options [set: [tabstop: 4, shiftwidth: 2, expandtab: true, autoindent: true, scrolloff: 2]]
 
-  # Rows whose answer is VimScenic's own for now.
-  @left_out %{
-    ":s with a group" => "patterns are not Vim's yet: \\(a\\) is written (a) (step 0.5)"
-  }
+  # Rows whose answer is VimScenic's own for now: none.
+  @left_out %{}
 
   for {name, before, keys, expected} <- VimScenic.TestHelpers.Grammar.cases(),
       not is_map_key(@left_out, name) do
