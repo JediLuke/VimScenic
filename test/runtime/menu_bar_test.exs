@@ -531,7 +531,7 @@ defmodule VimScenic.Runtime.MenuBarTest do
     end
 
     test "paste from an empty clipboard says so" do
-      Agent.update(VimScenic.Adapters.Clipboard, fn _ -> nil end)
+      VimScenic.Adapters.Clipboard.clear()
       assert {:error, message} = command("edit.paste")
       assert message =~ "Nothing in register"
       keys("i")

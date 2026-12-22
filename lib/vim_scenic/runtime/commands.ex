@@ -775,14 +775,26 @@ defmodule VimScenic.Runtime.Commands do
     end
   end
 
-  defp registers(s, _args) do
+  # `:registers`, as Vim prints it: the type, the name, and the text with
+  # its line breaks and tabs shown (`^J`, `^I`), cut to the width of the
+  # window. With an argument, only the registers it names.
+  defp registers(s, args) do
+    wanted = args.arg |> String.replace(~r/[\s"]/, "") |> String.graphemes()
+    {cols, _rows} = s.size
+
     lines =
-      for {name, %{text: text, linewise: linewise}} <- Enum.sort(s.registers) do
-        shown = text |> String.replace("\n", "^J") |> String.slice(0, 60)
-        "#{if linewise, do: "l", else: "c"}  \"#{name}   #{shown}"
+      for {name, %{text: text, linewise: linewise}} <- Session.registers(s),
+          wanted == [] or name in wanted or String.upcase(name) in wanted do
+        shown = shown(if(linewise, do: text <> "\n", else: text))
+        String.slice("  #{if linewise, do: "l", else: "c"}  \"#{name}   #{shown}", 0, cols - 1)
       end
 
     Session.info(s, Enum.join(["Type Name Content" | lines], "\n"))
+  end
+
+  # a control character as Vim shows it: ^J for a line break, ^I for a tab
+  defp shown(text) do
+    Regex.replace(~r/[\x00-\x1f]/, text, fn <<c>> -> "^" <> <<c + ?@>> end)
   end
 
   @doc "The options VimScenic has built: `%{name:, short:, doc:}`."

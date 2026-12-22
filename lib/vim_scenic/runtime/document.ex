@@ -91,6 +91,9 @@ defmodule VimScenic.Runtime.Document do
   """
   def glance(doc, view), do: GenServer.call(doc, {:glance, view})
 
+  @doc "The text under a view's cursor (`VimScenic.Core.Buffer.under_cursor/3`), or nil."
+  def under_cursor(doc, view, kind), do: GenServer.call(doc, {:under_cursor, view, kind})
+
   @doc "Give the document another number (see `Session.show/4` on a buffer used again)."
   def renumber(doc, id), do: GenServer.call(doc, {:renumber, id})
   def click(doc, view, row, col), do: GenServer.call(doc, {:click, view, row, col})
@@ -294,7 +297,9 @@ defmodule VimScenic.Runtime.Document do
   end
 
   def handle_call({:command, view, cmd, locked}, _from, state) do
-    {buf, receipt} = Buffer.apply(state.buf, view, cmd)
+    # (a search through a long text can be stopped with Ctrl-C)
+    buf = %{state.buf | interrupt: &VimScenic.Runtime.Interrupt.pending?/0}
+    {buf, receipt} = Buffer.apply(buf, view, cmd)
 
     # the text may not be changed now: what the command did is not kept
     {buf, receipt} =
@@ -304,6 +309,11 @@ defmodule VimScenic.Runtime.Document do
 
     state = publish(%{state | buf: buf})
     {:reply, {receipt, summary(state, view)}, state}
+  end
+
+  def handle_call({:under_cursor, view, kind}, _from, state) do
+    found = if state.buf.views[view], do: Buffer.under_cursor(state.buf, view, kind)
+    {:reply, found, state}
   end
 
   def handle_call({:glance, view}, _from, state) do

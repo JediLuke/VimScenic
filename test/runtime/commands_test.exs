@@ -147,7 +147,8 @@ defmodule VimScenic.Runtime.CommandsTest do
       keys(~s|yiwj"_dd|)
       assert register() == "one"
       assert text() == "one two"
-      assert register("_") == nil
+      # read, it is an empty text (Vim's getreg('_'))
+      assert register("_") == ""
     end
 
     test "a register nothing was put in is nil" do
@@ -159,7 +160,13 @@ defmodule VimScenic.Runtime.CommandsTest do
       ex("e a.txt")
       keys(~s|yiw"byy|)
       ex("reg")
-      assert message() == "Type Name Content\nl  \"\"   one two\nl  \"b   one two"
+      # as Vim prints them: the unnamed one, "0 from the first yank, the
+      # clipboard, and the name of the file
+      assert message() ==
+               "Type Name Content\n  l  \"\"   one two^J\n  c  \"0   one\n  l  \"b   one two^J\n  c  \"%   a.txt"
+
+      ex("reg b0")
+      assert message() == "Type Name Content\n  c  \"0   one\n  l  \"b   one two^J"
     end
 
     test "text from the clipboard that ends in a line break is pasted as whole lines" do
@@ -194,8 +201,10 @@ defmodule VimScenic.Runtime.CommandsTest do
       keys(~s|"+yiw|)
       assert message() =~ "Clipboard: no clipboard tool found"
       assert register() == "one"
+      # with no clipboard to ask, a put from "+ is what was last yanked
+      # there from here, as in Vim
       keys(~s|$"+p|)
-      assert text() == "one two\nthree"
+      assert text() == "one twoone\nthree"
     end
 
     test "Ctrl-r with a register that holds nothing puts nothing in" do
@@ -207,7 +216,7 @@ defmodule VimScenic.Runtime.CommandsTest do
     end
 
     test "pasting from an empty clipboard says so" do
-      Agent.update(Clipboard, fn _ -> nil end)
+      Clipboard.clear()
       keys("i<C-S-v>")
       assert message() == "The clipboard is empty"
       assert mode() == :insert

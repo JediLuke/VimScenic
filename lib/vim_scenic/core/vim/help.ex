@@ -102,7 +102,7 @@ defmodule VimScenic.Core.Vim.Help do
     {"normal", ~w(CTRL-R), "Redo N changes that were undone"},
     # ── Normal mode: registers ────────────────────────────────────────────
     {"normal", ~w(quote),
-     "Use register {register} for the delete, yank or put that follows: a to z, A to Z to add to one, _ to keep nothing, + or * for the system clipboard"},
+     "Use register {register} for the delete, yank or put that follows: a to z (A to Z adds), 0 the last yank, 1 to 9 and - what was deleted, _ keeps nothing, + the clipboard, * the selection, = an Elixir expression; . : % and / can only be put from"},
     {"normal", ~w(y), "Yank (copy) the text {motion} covers into the register"},
     {"normal", ~w(yy), "Yank N lines into the register"},
     {"normal", ~w(Y), "Yank to the end of the line, as y$ (a default binding, as in Neovim)"},
@@ -208,7 +208,15 @@ defmodule VimScenic.Core.Vim.Help do
     {"insert", ~w(i_CTRL-W), "Delete the word before the cursor"},
     {"insert", ~w(i_CTRL-U),
      "Delete what is before the cursor on the line: back to the indent, then the indent"},
-    {"insert", ~w(i_CTRL-R), "Insert the text of register {register}"},
+    {"insert", ~w(i_CTRL-R),
+     "Insert the text of register {register}: one line as if typed, several lines of a named register as they are; = asks for an Elixir expression"},
+    {"insert", ~w(i_CTRL-R_CTRL-R), "Insert the text of register {register}, as CTRL-R does"},
+    {"insert", ~w(i_CTRL-R_CTRL-O),
+     "Put register {register} before the cursor as it is, with no indent added; whole lines go above this line"},
+    {"insert", ~w(i_CTRL-R_CTRL-P),
+     "As CTRL-R CTRL-O, and give what is put the indent of this line"},
+    {"insert", ~w(i_CTRL-^),
+     "Switch :lmap mappings on or off for what is typed ('iminsert'), when there are any"},
     {"insert", ~w(i_<Left>), "Move the cursor left"},
     {"insert", ~w(i_<Right>), "Move the cursor right"},
     {"insert", ~w(i_<Up>), "Move the cursor up a line"},
@@ -226,6 +234,8 @@ defmodule VimScenic.Core.Vim.Help do
     {"cmdline_edit", ~w(c_<Del>), "Delete the character under the cursor"},
     {"cmdline_edit", ~w(c_CTRL-W), "Delete the word before the cursor"},
     {"cmdline_edit", ~w(c_CTRL-U), "Delete what is before the cursor"},
+    {"cmdline_edit", ~w(c_CTRL-^),
+     "Switch :lmap mappings on or off for a search being typed ('imsearch', or 'iminsert')"},
     {"cmdline_edit", ~w(c_<Left>), "Move the cursor left"},
     {"cmdline_edit", ~w(c_<Right>), "Move the cursor right"},
     {"cmdline_edit", ~w(c_CTRL-B c_<Home>), "Move the cursor to the start of the command line"},
@@ -234,7 +244,10 @@ defmodule VimScenic.Core.Vim.Help do
     {"cmdline_edit", ~w(c_<Down> c_CTRL-N), "Recall the command line run after this one"},
     {"cmdline_edit", ~w(c_<Tab> c_CTRL-I c_wildchar),
      "Complete the command's name, or the file name after a command that takes one"},
-    {"cmdline_edit", ~w(c_CTRL-R), "Insert the text of register {regname}"}
+    {"cmdline_edit", ~w(c_CTRL-R), "Insert the text of register {regname}"},
+    {"cmdline_edit", ~w(c_CTRL-R_CTRL-R),
+     "Insert register {regname}; or with CTRL-W, CTRL-A, CTRL-F or CTRL-L the word, the WORD, the file name or the line under the cursor"},
+    {"cmdline_edit", ~w(c_CTRL-R_CTRL-O), "Insert register {regname}, as CTRL-R does"}
   ]
 
   # In Visual mode the objects are the same keys with the same help tags.

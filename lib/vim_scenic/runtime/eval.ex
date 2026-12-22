@@ -120,6 +120,24 @@ defmodule VimScenic.Runtime.Eval do
     with {:ok, s} <- Session.open(s, path, pane: pane), do: Session.focus_pane(s, pane)
   end
 
+  @doc """
+  Evaluate an expression now, in the editor's turn, and give what it comes
+  to: `{{:ok, value} | {:error, message}, session}`. It runs in a process
+  of its own, with the editor answering what it asks meanwhile, and Ctrl-C
+  stops it. Variables bound by `:eval` before are in scope; none is kept.
+  """
+  @spec value(Session.t(), String.t()) :: {{:ok, term} | {:error, String.t()}, Session.t()}
+  def value(%Session{} = s, code) do
+    binding = Map.get(s.user, :binding, [])
+
+    VimScenic.Runtime.Events.inside(s, fn ->
+      {value, _binding} =
+        Code.eval_string("import VimScenic.API\n" <> code, binding, file: "=", line: 0)
+
+      value
+    end)
+  end
+
   @doc "Evaluate code in a process of its own; the result comes back as a message."
   def eval(%Session{} = s, code, file \\ "eval", opts \\ []) do
     workspace = self()

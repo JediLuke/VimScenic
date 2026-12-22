@@ -123,7 +123,7 @@ defmodule VimScenic.AdaptersTest do
   describe "Clipboard, in memory" do
     setup do
       put_app_env(:clipboard, :memory)
-      Agent.update(Clipboard, fn _ -> nil end)
+      Clipboard.clear()
       :ok
     end
 

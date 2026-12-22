@@ -25,7 +25,9 @@ map(:normal, "<Space>/", "picker.grep")
 map(:normal, "<Space>w", "buffer.save")
 map(:normal, "<Space>d", "diff.open")
 
-# Leave insert mode by typing jk.
+# Leave insert mode by typing jk. (Keys that begin a mapping wait for the
+# rest of it, as in Vim: a j alone is typed after 'timeoutlen', a second.
+# set_option("timeoutlen", 300) makes the wait shorter.)
 map(:insert, "jk", {:keys, "<Esc>"})
 
 # Move between panes without the Ctrl-w prefix.

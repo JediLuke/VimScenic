@@ -154,38 +154,95 @@ does (`test/support/oracle/generator.ex`).
 
 ## 1.1 Registers
 
-Today: unnamed, named (with append), black hole, `"+`.
+Before this step: unnamed, named (with append), black hole, `"+`.
 
-- [ ] **Numbered registers.** `"0` holds the last yank. `"1` holds the last
+- [x] **Numbered registers.** `"0` holds the last yank. `"1` holds the last
       delete or change of a line or more (or made with a motion that Vim
       counts as big: `%`, `(`, `)`, `` ` ``, `/`, `?`, `n`, `N`, `{`, `}`),
-      and each such delete shifts `"1` to `"2` … `"8` to `"9`.
-- [ ] **Small delete register `"-`** for deletes of less than a line.
-- [ ] **Read-only registers:** `".` last inserted text, `"%` current file
+      and each such delete shifts `"1` to `"2` … `"8` to `"9`. The rules
+      are `op_yank` and `op_delete` of Vim's `ops.c`, in
+      `Core.Registers`: a yank writes the register it names or `"0`; a
+      delete writes the one it names, `"1` when it is whole lines or
+      reaches into another line, and `"-` when it names none and stays
+      within a line; the unnamed register is whichever was written last.
+      `*` and `#` count as searches too (Vim's code has them so, its
+      manual does not). `"1pu.u.` walks back through the deletes: a
+      change that named `"1` to `"8` is repeated with the next register.
+      *Not yet:* `(`, `)` and a jump to a mark are not built (steps 1.7
+      and 1.2); they will say `reg_one` as the others do.
+- [x] **Small delete register `"-`** for deletes of less than a line.
+- [x] **Read-only registers:** `".` last inserted text, `"%` current file
       name, `"#` alternate file name, `":` last command line, `"/` last
-      search pattern (writable with `:let`'s replacement, the API).
-- [ ] **Selection registers:** `"*` is the primary selection (X11) and `"+`
+      search pattern (writable with `:let`'s replacement, the API). A yank
+      or a delete that names one is refused. `".p` types the last insert
+      again after the cursor (`".P` before it), with its line breaks
+      indented as typed ones are, and an insert that typed nothing leaves
+      `".` empty (`E29`). `set_register("/", ...)` sets the pattern `n`
+      looks for. *Not yet:* `"#`, until there is an alternate file (step
+      3.2); `".` holds the text as it ended up, where Vim keeps a
+      Backspace that was typed as a key in it.
+- [x] **Selection registers:** `"*` is the primary selection (X11) and `"+`
       the clipboard; `'clipboard'` values `unnamed` and `unnamedplus`
-      together.
-- [ ] **Expression register `"=`:** prompts for an **Elixir** expression on
+      together. The clipboard adapter asks `wl-copy --primary`, `xclip
+      -selection primary` or `xsel --primary` for the selection; on macOS
+      the two are one. With no clipboard to ask, a put from `"+` is what
+      was last yanked there, as in Vim.
+- [x] **Expression register `"=`:** prompts for an **Elixir** expression on
       the command line and uses its result as text (a list becomes lines).
-- [ ] **Register type is kept:** characterwise, linewise or blockwise with
+      `"=` in Normal and Visual mode and `CTRL-R =` in Insert mode ask on
+      a command line labelled `=`; the expression is evaluated each time
+      the register is read, in the editor's turn, with the API in scope
+      and the variables `:eval` bound. A text that ends in a line break is
+      whole lines, as a list of texts is; anything else is written as it
+      would be printed. An empty expression means the last one; one that
+      raises says so and puts nothing. *Not yet:* `CTRL-R =` on a command
+      line (a command line inside a command line, step 2.3).
+- [x] **Register type is kept:** characterwise, linewise or blockwise with
       its width, and is honoured by `p` and `P`; `:put` forces linewise.
-- [ ] **Uppercase appends,** and appending a linewise text to a
-      characterwise register makes it linewise.
-- [ ] **`:registers`** lists all of them in Vim's format and order, with
-      type letter; `:registers ab` lists only those named.
-- [ ] **`Ctrl-R` variants** in Insert and on the command line:
+      Characters and lines are kept and honoured; `register_type/1` says
+      which. *Not yet:* blockwise comes with Visual block (step 1.5), and
+      `:put` with the Ex editing commands (step 2.2).
+- [x] **Uppercase appends,** and appending a linewise text to a
+      characterwise register makes it linewise: on the same line when
+      both are characters, as lines of their own when either is lines.
+- [x] **`:registers`** lists all of them in Vim's format and order, with
+      type letter; `:registers ab` lists only those named. (`^J` for a
+      line break, `^I` for a tab, cut at the width of the window.)
+- [x] **`Ctrl-R` variants** in Insert and on the command line:
       `Ctrl-R Ctrl-R` (literal), `Ctrl-R Ctrl-O` (literal, no auto-indent),
       `Ctrl-R Ctrl-P` (fix indent); on the command line `Ctrl-R Ctrl-W`
       (word), `Ctrl-R Ctrl-A` (WORD), `Ctrl-R Ctrl-F` (file name),
-      `Ctrl-R Ctrl-L` (line).
-- [ ] **Recording into a register** (1.4) and **the register a deleting
+      `Ctrl-R Ctrl-L` (line). In Insert mode this is as Neovim 0.13 has
+      it, which is not as Vim's manual says: `CTRL-R` types a register of
+      one line (so the line break of whole lines is indented by
+      `'autoindent'`), and puts a named or numbered register or the
+      clipboard of several lines as it is; the unnamed register and `"-`
+      are always typed. `CTRL-R CTRL-O` is a put before the cursor, whole
+      lines above the line being typed; `CTRL-R CTRL-P` gives what it puts
+      the indent of the line, as `]p` will. `.` types again the text a
+      `CTRL-R` typed, whatever the register holds by then.
+- [x] **Recording into a register** (1.4) and **the register a deleting
       Visual paste leaves** (`v_p` puts the replaced text in the unnamed
-      register; `v_P` does not).
+      register; `v_P` does not). What a Visual `p` replaces goes where a
+      delete of it would: `"1` or `"-`. A put from the black hole puts
+      nothing and is no error, and over whole lines leaves an empty one.
+      Recording is step 1.4.
 
-**Where:** registers live in `runtime/session.ex`; the shift rules belong in
-a new pure `core/registers.ex` so they are tested without a process.
+Also here, because registers showed it: a count and a register may be
+typed in any order and more than once (`3"ap`, `"a3p`; in `2"a"b3p` the
+counts multiply and the last register is the one); a key after `"` that
+names no register calls the command off; `"a.` repeats a change into
+register `a` when the change named none.
+
+Differences, for the steps that own them:
+
+- `.` after a put over a Visual selection does nothing here; Vim makes the
+  put again over as much text. (Step 1.15.)
+- The oracle's own Neovim is given a clipboard kept in memory. Without it
+  `"+` and `"*` in a test were the clipboard of whoever ran the tests.
+
+**Where:** registers live in `runtime/session.ex`; the shift rules are in
+the pure `core/registers.ex`, so they are tested without a process.
 **Done when:** generated delete/yank/put sequences leave all registers equal
 to the oracle's.
 

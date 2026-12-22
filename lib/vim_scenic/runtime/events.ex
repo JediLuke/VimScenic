@@ -365,12 +365,16 @@ defmodule VimScenic.Runtime.Events do
       {:DOWN, ^ref, :process, ^pid, reason} ->
         {{:error, "stopped: #{inspect(reason)}"}, s}
 
-      # Ctrl-C, typed while it runs
-      {:"$gen_cast", {:input, {:key, {:key_c, 1, [:ctrl]}}}} ->
+      # Ctrl-C, typed while it runs: it stops the handler, and is not read
+      # as a key as well
+      {:"$gen_cast", {:input, _event, _stamp, :interrupt}} ->
         Process.exit(pid, :kill)
+        upto = VimScenic.Runtime.Interrupt.answer()
+        typeahead = VimScenic.Core.Typeahead.flush(s.typeahead, :all)
 
         receive do
-          {:DOWN, ^ref, :process, ^pid, _} -> {{:error, "Interrupted"}, s}
+          {:DOWN, ^ref, :process, ^pid, _} ->
+            {{:error, "Interrupted"}, %{s | flushed: upto, typeahead: typeahead}}
         end
     end
   end

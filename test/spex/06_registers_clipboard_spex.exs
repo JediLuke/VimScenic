@@ -207,9 +207,11 @@ defmodule VimScenic.RegistersClipboardSpex do
       then_ "each register is on a line of its own with its kind", context do
         Window.await(fn -> length(Window.messages()) >= 3 end)
         lines = Window.messages()
-        assert hd(lines) =~ "Name"
-        assert Enum.any?(lines, &(&1 =~ ~r/^c\s+"q\s+alpha$/))
-        assert Enum.any?(lines, &(&1 =~ ~r/^l\s+""\s+second line/))
+        assert hd(lines) == "Type Name Content"
+        # as Vim prints them: the kind, the name, the text with ^J for the
+        # line break of a whole line
+        assert Enum.any?(lines, &(&1 =~ ~r/^\s*c  "q   alpha$/))
+        assert Enum.any?(lines, &(&1 =~ ~r/^\s*l  ""   second line\^J$/))
         {:ok, context}
       end
     end
@@ -235,6 +237,97 @@ defmodule VimScenic.RegistersClipboardSpex do
         Window.keys(":echo <C-r>z")
         Window.await(fn -> Window.cmdline() == ":echo word" end)
         Window.keys("<Esc>")
+        {:ok, context}
+      end
+    end
+  end
+
+  spex "The registers Vim fills by rule", description: "\"0, \"1 to \"9, \"-, \". and \"=" do
+    scenario "a yank stays in \"0 while deletes go by" do
+      given_ "a yanked word, and then a line deleted", context do
+        Window.start_marked("|keep this\nsecond\nthird")
+        Window.keys("yiwjdd")
+        Window.await_marked("keep this\n|third")
+        {:ok, context}
+      end
+
+      then_ "p puts the deleted line, and \"0p still the yanked word", context do
+        Window.keys("\"0P")
+        Window.await_marked("keep this\nkee|pthird")
+        {:ok, context}
+      end
+    end
+
+    scenario "deleted lines move down the numbered registers, and . walks back through them" do
+      given_ "three lines deleted one after another", context do
+        Window.start_marked("|first\nsecond\nthird\nlast")
+        Window.keys("dddddd")
+        Window.await_marked("|last")
+        {:ok, context}
+      end
+
+      when_ "\"1p is typed, and then . twice", context do
+        Window.keys("\"1p..")
+        {:ok, context}
+      end
+
+      then_ "the lines come back newest first: \"1, then \"2, then \"3", context do
+        Window.await_marked("last\nthird\nsecond\n|first")
+        {:ok, context}
+      end
+    end
+
+    scenario "what is deleted within a line is in \"-, and leaves the numbered ones alone" do
+      given_ "a line deleted and then a word", context do
+        Window.start_marked("|whole line\nsome words here")
+        Window.keys("dddw")
+        Window.await_marked("|words here")
+        {:ok, context}
+      end
+
+      then_ "\"-p puts the word and \"1p the line", context do
+        Window.keys("\"-P")
+        Window.await_marked("some| words here")
+        Window.keys("\"1p")
+        Window.await_marked("some words here\n|whole line")
+        {:ok, context}
+      end
+    end
+
+    scenario "\"= puts what an Elixir expression comes to" do
+      given_ "a line of text", context do
+        Window.start_marked("|total: ")
+        {:ok, context}
+      end
+
+      when_ "\"= is typed, an expression, Enter and then p", context do
+        Window.keys("$\"=")
+        Window.await(fn -> Window.cmdline() == "=" end)
+        Window.keys("6 * 7<CR>p")
+        {:ok, context}
+      end
+
+      then_ "its value is put", context do
+        Window.await_marked("total: 4|2")
+        {:ok, context}
+      end
+    end
+
+    scenario "\". is the text last typed, and \".p types it again" do
+      given_ "a word typed at the end of a line", context do
+        Window.start_marked("|one\ntwo")
+        Window.keys("A again<Esc>")
+        Window.await_marked("one agai|n\ntwo")
+        {:ok, context}
+      end
+
+      when_ "\".p is typed on the next line", context do
+        Window.keys("j$\".p")
+        {:ok, context}
+      end
+
+      then_ "the same text is there too", context do
+        Window.await_marked("one again\ntwo agai|n")
         {:ok, context}
       end
     end

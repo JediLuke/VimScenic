@@ -14,7 +14,7 @@ Names are taken from the reference documentation of Neovim v0.13.0 (`vimfn.txt`,
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-446 entries: 8 partial, 261 to do, 150 adapted, 27 excluded.
+446 entries: 3 done, 8 partial, 258 to do, 150 adapted, 27 excluded.
 
 Vimscript is not a language here, so each of its built-in functions is either something Elixir's library already does, or a way to reach the editor that the Elixir API must offer (the step named).
 
@@ -112,7 +112,7 @@ Vimscript is not a language here, so each of its built-in functions is either so
 | to do | `expandcmd()` | expand a command like done for `:edit` [String manipulation] | [6.3](phase-6-plugin-platform.md#63-editor-api) | takes Vim patterns or editor state, so it is API |
 | adapted | `extend()` | append a List to a List [List manipulation] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (Enum, List) |
 | adapted | `extendnew()` | make a new List and append items [List manipulation] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (Enum, List) |
-| to do | `feedkeys()` | put characters in the typeahead queue [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| done | `feedkeys()` | put characters in the typeahead queue [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) | as feedkeys(keys, flags) with the flags m n t i x; the keys are written in Vim's notation (&lt;Esc>), not as raw bytes |
 | adapted | `filecopy()` | copy a file {from} to {to} [System functions and manipulation of files] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (File, Path, System) |
 | adapted | `filereadable()` | check if a file can be read [System functions and manipulation of files] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (File, Path, System) |
 | adapted | `filewritable()` | check if a file can be written to [System functions and manipulation of files] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (File, Path, System) |
@@ -213,8 +213,8 @@ Vimscript is not a language here, so each of its built-in functions is either so
 | adapted | `indexof()` | index in a List where an expression is true [List manipulation] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (Enum, List) |
 | to do | `input()` | get a line from the user [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `inputlist()` | let the user pick an entry from a list [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `inputrestore()` | restore typeahead [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `inputsave()` | save and clear typeahead [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| done | `inputrestore()` | restore typeahead [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) | as inputrestore(): :ok, or an error when inputsave() was not called first |
+| done | `inputsave()` | save and clear typeahead [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) | as inputsave(): :ok |
 | to do | `inputsecret()` | get a line from the user without showing it [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | adapted | `insert()` | insert an item somewhere in a List [List manipulation] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (Enum, List) |
 | to do | `interrupt()` | Interrupt script execution.  It works more or less like the | [6.3](phase-6-plugin-platform.md#63-editor-api) | takes Vim patterns or editor state, so it is API |

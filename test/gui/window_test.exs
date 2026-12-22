@@ -15,6 +15,15 @@ defmodule VimScenic.GUI.WindowTest do
   @moduletag :window
   @moduletag timeout: 120_000
 
+  # The window goes when these tests are done. One left open would go on
+  # telling the workspace its own size (it does whenever the menu bar comes
+  # or goes), in the middle of tests that have no window and have asked for
+  # a size of their own.
+  setup_all do
+    on_exit(&VimScenic.GUI.Window.stop/0)
+    :ok
+  end
+
   setup do
     dir = Path.join(System.tmp_dir!(), "vsc_window_#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)

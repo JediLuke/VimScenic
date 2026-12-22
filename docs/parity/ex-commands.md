@@ -404,7 +404,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:redr[aw]` | force a redraw of the display | [2.6](phase-2-command-line.md#26-messages) |  |
 | to do | `:redraws[tatus]` | force a redraw of the status line(s) and window bar(s) | [2.6](phase-2-command-line.md#26-messages) |  |
 | to do | `:redrawt[abline]` | force a redraw of the tabline | [2.6](phase-2-command-line.md#26-messages) |  |
-| done | `:reg[isters]` | display the contents of registers | [1.1](phase-1-grammar.md#11-registers) | lists every register that holds something, with l or c for its kind; an argument naming registers is ignored |
+| done | `:reg[isters]` | display the contents of registers | [1.1](phase-1-grammar.md#11-registers) | as Vim prints it: the type, the name, and the text with ^J and ^I, cut to the width of the window, in Vim's order; an argument names the registers to list. Not yet: the b type of a blockwise register (step 1.5) |
 | to do | `:res[ize]` | change current window height | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `:restart` | restart the Nvim server | [8.4](phase-8-application.md#84-health-version-logs-restart) |  |
 | to do | `:ret[ab]` | change tab size | [1.12](phase-1-grammar.md#112-indenting) |  |

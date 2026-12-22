@@ -63,7 +63,8 @@ defmodule VimScenic.Oracle do
     smartcase: false
   ]
 
-  @registers ["\""] ++ Enum.map(?a..?z, &<<&1>>)
+  # the unnamed register, "0 to "9, "- and "a to "z
+  @registers ["\"", "-"] ++ Enum.map(?0..?9, &<<&1>>) ++ Enum.map(?a..?z, &<<&1>>)
 
   @setup """
   local lines, cur, o = ...
@@ -187,6 +188,7 @@ defmodule VimScenic.Oracle do
   @doc """
   A fresh Neovim with a screen, taken through `steps` in order, each
   finished before the next: `{:keys, "…"}` typed one key at a time,
+  `{:input, "…"}` typed all at once and not waited for, `{:pause, ms}`,
   `{:ex, "…"}` run as a command line, `{:lua, code}` or `{:lua, code, args}`.
   Returns what the last step returned (keys return `:ok`).
 
@@ -210,6 +212,17 @@ defmodule VimScenic.Oracle do
               settle(nvim, 20)
             end
 
+            :ok
+
+          # keys as they are written, all at once: what is typed faster
+          # than the editor reads it. Nothing waits for them to be taken.
+          {:input, typed}, _ ->
+            request(nvim, "nvim_input", [typed])
+            :ok
+
+          # nothing is typed for so long
+          {:pause, ms}, _ ->
+            Process.sleep(ms)
             :ok
 
           {:ex, line}, _ ->
@@ -280,12 +293,24 @@ defmodule VimScenic.Oracle do
 
   # ── one Neovim ──────────────────────────────────────────────────────────
 
+  # (one line: `--cmd` takes one command)
+  @clipboard "lua local held = {} " <>
+               "local function copy(name) return function(lines, regtype) held[name] = { lines, regtype } end end " <>
+               "local function paste(name) return function() return held[name] or {} end end " <>
+               "vim.g.clipboard = { name = 'oracle', " <>
+               "copy = { ['+'] = copy('+'), ['*'] = copy('*') }, " <>
+               "paste = { ['+'] = paste('+'), ['*'] = paste('*') } }"
+
   defp session(fun, opts \\ []) do
     :ok = status()
     path = :persistent_term.get({__MODULE__, :path})
 
+    # Neovim is given a clipboard of its own, kept in memory: without it
+    # `"+` and `"*` are the clipboard of whoever runs the tests, which a
+    # case would read, and a yank would overwrite.
     args =
-      ["--headless", "--clean", "-u", "NONE", "--noplugin", "-n", "--embed"] ++ (opts[:args] || [])
+      ["--headless", "--clean", "-u", "NONE", "--noplugin", "-n", "--embed", "--cmd", @clipboard] ++
+        (opts[:args] || [])
 
     where = if opts[:cd], do: [cd: opts[:cd]], else: []
 

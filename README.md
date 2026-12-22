@@ -112,8 +112,8 @@ operator, and a motion or text object. Everything in this table composes.
 | Text objects | `iw aw iW aW`, `i" a"` (and `'`, `` ` ``), `i( a(` (and `[ { <`, `b B`), `ip ap`; each takes a count (`d2aw`, `d2i(`) |
 | Other edits | `x X s S D C Y`, `p P`, `r`, `~`, `J`, `u`, `Ctrl-r`, `.` |
 | In visual mode | operators act on the selection; a text object extends it (`vawaw`, `vi(i(`); `o` goes to its other end, `gv` selects it again, `D Y C S R X` take whole lines, `p` and `P` replace it (`P` leaves the register as it was) |
-| Insert | `i a I A o O`; in insert mode `Ctrl-w`, `Ctrl-u`, `Ctrl-r {register}`, arrows |
-| Registers | unnamed, named (`"a`; `"A` appends to it), the black hole (`"_`), and the system clipboard (`"+`) |
+| Insert | `i a I A o O`; in insert mode `Ctrl-w`, `Ctrl-u`, `Ctrl-r {register}` (and `Ctrl-r Ctrl-o`, `Ctrl-r Ctrl-p`, `Ctrl-r =`), arrows |
+| Registers | Vim's, by Vim's rules: unnamed; `"0` the last yank; `"1`–`"9` deletes of a line or more, moving down as more come (`"1pu.u.` walks back through them); `"-` smaller deletes; named (`"a`; `"A` adds to it); the black hole (`"_`); the clipboard (`"+`) and the selection (`"*`); `".` `":` `"%` `"/` to put from; `"=` puts what an Elixir expression comes to (`"=6*7<CR>p`). `:registers` lists them |
 | Scrolling | `Ctrl-d Ctrl-u Ctrl-f Ctrl-b Ctrl-e Ctrl-y`, `zt zz zb` |
 | Command line | `:w :wa :q :qa :wq :x :q! :e :e! :enew :sav :f :cd :pwd`, `:s` and `:%s` with ranges, `:N`, `:noh`, `:set`, `:reg` |
 
@@ -148,7 +148,9 @@ unless given a `!`. `:s` takes the flags `g`, `i`, `I`, `n` (count the
 matches, change nothing) and `e`.
 
 The command line is edited with the arrows, `Home`/`End` (or `Ctrl-b`,
-`Ctrl-e`), `Ctrl-u`, `Ctrl-w` and `Ctrl-r {register}`; `Up` and `Down` go
+`Ctrl-e`), `Ctrl-u`, `Ctrl-w` and `Ctrl-r {register}` (`Ctrl-r Ctrl-w` puts
+the word under the cursor there, `Ctrl-r Ctrl-a` the WORD, `Ctrl-r Ctrl-f`
+the file name and `Ctrl-r Ctrl-l` the line); `Up` and `Down` go
 through what was run before, and `Tab` completes a command name or, after a
 command that takes one, a file name. `Ctrl-Shift-V` and `Shift-Insert` paste
 the system clipboard while typing, on the command line and in the command
@@ -302,6 +304,25 @@ command bar finds it, a key can be bound to it, a menu can hold it, and its
 `ex:` names work after `:`. `add_menu_item/3` adds to a menu, or makes a new
 one when the title is new. The leader map ships empty; the bindings above
 are suggestions.
+
+`map/4` makes a mapping as Vim's `:noremap` does (`remap: true` for `:map`),
+in `:normal`, `:visual`, `:operator`, `:insert`, `:cmdline` or `:lang`, or
+in a list of them, and keys are read through mappings as Vim reads them.
+The longest mapping the keys spell is taken, so keys that begin one wait
+for the rest: with `jk` mapped as above, a `j` typed in Insert mode
+appears once `'timeoutlen'` (a second) has passed with no `k`
+(`:set timeoutlen=300`; `:set notimeout` waits for ever). No mapping
+applies where a command takes the next key itself (`fj`, `"j`), a count
+and a register typed before a mapped key go to what it stands for, and
+after an operator only `:operator` mappings apply. `nowait: true` and
+`buffer: true` are Vim's `<nowait>` and `<buffer>`, and `<Leader>` is
+`g:mapleader`. Mappings that stand for one another are stopped with E223
+after `'maxmapdepth'` rounds, and Ctrl-C stops one that would never end.
+Ctrl-I and Tab (and Ctrl-M and Enter, Ctrl-[ and Escape) can be mapped
+apart; an Alt chord nothing is mapped to is Escape and then the key, as in
+Neovim. `'langmap'` lets Normal mode be used from a keyboard that types
+another script. For scripts there are `feedkeys/2`, `inputsave/0`,
+`inputrestore/0` and `mappings/1`.
 
 A script has Vim's handles and scopes to work with:
 
@@ -513,8 +534,8 @@ mix precommit                                         # no warnings, no boundary
 mix test.oracle                                       # only the comparisons with the real Neovim
 ```
 
-There are 1,966 unit, adapter, runtime and oracle tests (1,974 with the
-window tests) and 472 spex scenarios in 39 files. Together they reach 96%
+There are 2,124 unit, adapter, runtime and oracle tests (2,132 with the
+window tests) and 483 spex scenarios in 40 files. Together they reach 96%
 of the editor's lines; what is left is mostly `rescue` clauses and
 fallbacks for things that should not happen. The headless tests take about
 half a minute and the spex about three minutes.
@@ -536,7 +557,9 @@ Five layers:
   `docs/parity/NVIM_VERSION`) and into VimScenic, and what each ends up
   with is compared: the text, the cursor, the mode, the registers; for
   events, what each announced and in what order; for patterns, where each
-  finds them and what `:s` leaves. There are fixed cases and
+  finds them and what `:s` leaves; for mappings, which one stands for the
+  keys and when the wait for a longer one ends; for the names of keys, how
+  each is read and written. There are fixed cases and
   generated ones (`ORACLE_RUNS=10000 mix test.oracle` runs ten thousand of
   each kind; a case that ever differed is kept in `test/oracle/regressions`).
   They are left out, with a line saying so, when that Neovim is not on

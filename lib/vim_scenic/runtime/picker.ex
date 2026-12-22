@@ -12,7 +12,7 @@ defmodule VimScenic.Runtime.Picker do
   """
 
   alias VimScenic.Adapters.Finder
-  alias VimScenic.Core.{Fuzzy, Keymap, Keys, Pattern, Vim}
+  alias VimScenic.Core.{Fuzzy, Keys, Pattern, Vim}
   alias VimScenic.Runtime.{Commands, Document, Session, Workspace}
 
   @visible 14
@@ -47,7 +47,7 @@ defmodule VimScenic.Runtime.Picker do
   defp palette(s, _args) do
     items =
       for {name, command} <- Enum.sort(s.commands) do
-        keys = s.keymap |> Keymap.keys_for(:normal, name) |> Enum.take(2)
+        keys = s |> VimScenic.Runtime.Mappings.keys_for(:normal, name) |> Enum.take(2)
         ex = command.ex |> Enum.take(1) |> Enum.map(&(":" <> &1))
         hint = Enum.join(keys ++ ex, " ")
         %{label: name, detail: String.trim("#{command.doc}  #{hint}"), value: name}

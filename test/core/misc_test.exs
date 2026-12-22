@@ -31,7 +31,14 @@ defmodule VimScenic.Core.MiscTest do
       assert Keys.from_input({:key, {:key_semicolon, 1, [:alt, :shift]}}) == "<M-:>"
       assert Keys.from_input({:key, {:key_v, 1, [:ctrl, :shift]}}) == "<C-S-v>"
       assert Keys.from_input({:key, {:key_tab, 1, [:shift]}}) == "<S-Tab>"
-      assert Keys.from_input({:key, {:key_leftbrace, 1, [:ctrl]}}) == "<Esc>"
+      # Ctrl-[ is Escape to every command, and comes as the chord it was
+      # pressed as: a mapping may be for the one and not the other
+      assert Keys.from_input({:key, {:key_leftbrace, 1, [:ctrl]}}) == "<C-[>"
+      assert Keys.simplify("<C-[>") == "<Esc>"
+      assert Keys.from_input({:key, {:key_i, 1, [:ctrl]}}) == "<C-i>"
+      assert Keys.from_input({:key, {:key_m, 1, [:ctrl, :shift]}}) == "<C-S-m>"
+      assert Keys.simplify("<C-S-m>") == "<S-CR>"
+      assert Keys.from_input({:key, {:key_j, 1, [:ctrl]}}) == "<NL>"
       assert Keys.from_input({:key, {:key_leftctrl, 1, [:ctrl]}}) == nil
     end
 

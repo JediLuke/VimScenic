@@ -18,8 +18,19 @@ defmodule VimScenic.Runtime.Workspace do
 
   use GenServer
 
-  alias VimScenic.Core.{Ex, Keys, Layout, Menu, Vim}
-  alias VimScenic.Runtime.{Commands, Document, Events, MenuBar, Picker, Session, Sources}
+  alias VimScenic.Core.{Ex, Keys, Layout, Menu, Typeahead, Vim}
+
+  alias VimScenic.Runtime.{
+    Commands,
+    Document,
+    Events,
+    Interrupt,
+    Mappings,
+    MenuBar,
+    Picker,
+    Session,
+    Sources
+  }
 
   # ── client ──────────────────────────────────────────────────────────────
 
@@ -30,10 +41,30 @@ defmodule VimScenic.Runtime.Workspace do
   # application starts.
   @kept :workspace_kept
 
-  @doc "Deliver a Scenic input event. Events that are not key presses are ignored."
-  def input(event), do: GenServer.cast(__MODULE__, {:input, event})
+  @doc """
+  Deliver a Scenic input event. Events that are not key presses are ignored.
 
-  @doc "Feed keys in Vim notation and wait until they have been handled."
+  A Ctrl-C is counted here, in the caller's process, before it is sent: the
+  workspace may be too busy to read it, and what keeps it busy looks at the
+  count (`VimScenic.Runtime.Interrupt`). Every key carries the count as it
+  stood when it was pressed.
+  """
+  def input(event) do
+    {kind, stamp} = if interrupt?(event), do: Interrupt.signal(), else: {:key, Interrupt.stamp()}
+    GenServer.cast(__MODULE__, {:input, event, stamp, kind})
+  end
+
+  # Ctrl-C, pressed with nothing else held
+  defp interrupt?({:key, {:key_c, 1, mods}}),
+    do: :ctrl in mods and not Enum.any?(mods, &(&1 in [:alt, :shift, :meta]))
+
+  defp interrupt?(_event), do: false
+
+  @doc """
+  Type keys in Vim notation, one after another, and wait until they have
+  been handled. They are read as keys from the keyboard are: mappings
+  apply, and keys that begin a mapping wait for the rest of it.
+  """
   def keys(string), do: GenServer.call(__MODULE__, {:keys, string}, 60_000)
 
   def resize(cols, rows), do: GenServer.cast(__MODULE__, {:resize, cols, rows})
@@ -80,6 +111,8 @@ defmodule VimScenic.Runtime.Workspace do
     # source's value when its writer dies, so the last layout published is
     # no place to look for them.)
     opts = Keyword.merge(opts, Application.get_env(:vim_scenic, @kept, []))
+    Interrupt.ensure()
+    Interrupt.reset()
 
     for source <- [Sources.layout(), Sources.input(), Sources.picker(), Sources.menu()] do
       :ok = Sources.register(source)
@@ -149,10 +182,27 @@ defmodule VimScenic.Runtime.Workspace do
   # being done at that instant is dropped, never applied twice.
 
   @impl true
-  def handle_cast({:input, event}, s) do
-    case Keys.from_input(event) do
-      nil -> {:noreply, s}
-      key -> change(s, &key(&1, key))
+  def handle_cast({:input, event, stamp, kind}, s) do
+    cond do
+      # typed before a Ctrl-C that stopped something: gone with the rest of
+      # what was typed ahead
+      stamp < s.flushed ->
+        {:noreply, s}
+
+      # the Ctrl-C that did the stopping is not a key as well
+      kind == :interrupt and stamp <= s.flushed ->
+        {:noreply, s}
+
+      true ->
+        case Keys.from_input(event) do
+          nil ->
+            {:noreply, s}
+
+          key ->
+            # a Ctrl-C that is read as a key stops nothing any more
+            if kind == :interrupt, do: Interrupt.read(stamp)
+            change(s, &typed(&1, key))
+        end
     end
   end
 
@@ -194,7 +244,7 @@ defmodule VimScenic.Runtime.Workspace do
 
   @impl true
   def handle_call({:keys, string}, _from, s) do
-    answer(s, fn s -> {:ok, string |> Keys.parse() |> Enum.reduce(s, &key(&2, &1))} end)
+    answer(s, fn s -> {:ok, type_keys(s, string)} end)
   end
 
   def handle_call({:command, name, args}, _from, s) do
@@ -228,6 +278,8 @@ defmodule VimScenic.Runtime.Workspace do
       if Process.alive?(doc.pid), do: Document.stop(doc.pid)
     end
 
+    unwait(s)
+    Interrupt.reset()
     opts = Keyword.put_new(opts, :size, s.size)
     {:reply, :ok, opts |> fresh() |> publish()}
   end
@@ -256,7 +308,7 @@ defmodule VimScenic.Runtime.Workspace do
   def serve(request, %Session{} = s) do
     case request do
       {:keys, string} ->
-        {:ok, string |> Keys.parse() |> Enum.reduce(s, &key(&2, &1))}
+        {:ok, type_keys(s, string)}
 
       {:command, name, args} ->
         {status, s} = command(%{s | message: nil}, name, args)
@@ -303,12 +355,19 @@ defmodule VimScenic.Runtime.Workspace do
   end
 
   def handle_info({:workspace, fun}, s) when is_function(fun, 1), do: change(s, fun)
+
+  # 'timeoutlen' has passed with no key: what was waiting for the rest of a
+  # mapping is read as it stands
+  def handle_info({:mapping_timeout, token}, %{waiting: {_timer, token}} = s) do
+    change(s, fn s -> pump(%{s | waiting: nil, typeahead: Typeahead.timed_out(s.typeahead)}) end)
+  end
+
   def handle_info({:cursor_hold, token}, s), do: change(s, &Events.held(&1, token))
   def handle_info(_message, s), do: {:noreply, s}
 
   # A change with nothing to report back.
   defp change(s, fun) do
-    {:noreply, s |> fun.() |> finish()}
+    {:noreply, s |> fun.() |> settle() |> finish()}
   catch
     :exit, {_, {GenServer, :call, [pid | _]}} when is_pid(pid) ->
       {:noreply, s |> reap() |> finish()}
@@ -317,7 +376,7 @@ defmodule VimScenic.Runtime.Workspace do
   # A change whose caller is waiting: `fun` returns `{reply, session}`.
   defp answer(s, fun) do
     {reply, s} = fun.(s)
-    {:reply, reply, finish(s)}
+    {:reply, reply, s |> settle() |> finish()}
   catch
     :exit, {_, {GenServer, :call, [pid | _]}} when is_pid(pid) ->
       {:reply, {:error, "A buffer stopped unexpectedly"}, s |> reap() |> finish()}
@@ -344,9 +403,90 @@ defmodule VimScenic.Runtime.Workspace do
   end
 
   # ── keys ────────────────────────────────────────────────────────────────
+  #
+  # A key that is typed joins the typeahead (`VimScenic.Core.Typeahead`),
+  # and the typeahead is worked off: each key goes to whatever takes keys
+  # now, unless a mapping stands for it. Keys from a script (`feedkeys`)
+  # join it too, and are read once the script is done (`settle/1`).
 
-  # `keymaps` is nil for a key from the keyboard, which is looked up in the
-  # buffer's keymap and then the session's.
+  defp type_keys(s, string) do
+    string |> Keys.parse(simplify: false) |> Enum.reduce(s, &typed(&2, &1))
+  end
+
+  defp typed(s, key) do
+    s = unwait(s)
+    pump(%{s | typeahead: Typeahead.type(s.typeahead, [key])})
+  end
+
+  # Keys a script left waiting are read when the editor is back at its own.
+  defp settle(%{waiting: nil} = s),
+    do: if(Typeahead.empty?(s.typeahead), do: s, else: pump(s))
+
+  defp settle(s), do: s
+
+  defp pump(s) do
+    if Interrupt.pending?() do
+      s |> interrupted() |> pump()
+    else
+      case Mappings.next(s) do
+        {:key, key, _info, typeahead} ->
+          %{s | typeahead: typeahead} |> key(key) |> pump()
+
+        # the keys so far begin a mapping: the rest is waited for
+        {:wait, typeahead} ->
+          wait(%{s | typeahead: typeahead})
+
+        {:empty, typeahead} ->
+          %{s | typeahead: typeahead}
+
+        # mappings that stand for one another, round and round
+        {:error, message, typeahead} ->
+          %{s | typeahead: typeahead} |> Session.error(message) |> pump()
+      end
+    end
+  end
+
+  # With 'timeout' the wait ends after 'timeoutlen'; without, with the next key.
+  defp wait(s) do
+    if VimScenic.Core.Options.get("timeout", [s.options]) do
+      token = make_ref()
+      ms = max(VimScenic.Core.Options.get("timeoutlen", [s.options]), 0)
+      %{s | waiting: {Process.send_after(self(), {:mapping_timeout, token}, ms), token}}
+    else
+      s
+    end
+  end
+
+  defp unwait(%{waiting: nil} = s), do: s
+
+  defp unwait(%{waiting: {timer, _token}} = s) do
+    Process.cancel_timer(timer)
+    %{s | waiting: nil}
+  end
+
+  # Ctrl-C was pressed and nothing has answered it: all that is waiting to
+  # be read goes, and the Ctrl-C is the key now. Where a mapping was typing
+  # text it is Escape, which ends the typing, as in Vim.
+  defp interrupted(s) do
+    inside? = Typeahead.mapped?(s.typeahead) and s.vim.mode in [:insert, :cmdline]
+    s = unwait(%{s | typeahead: Typeahead.flush(s.typeahead, :all), flushed: Interrupt.answer()})
+    key(s, if(inside?, do: "<Esc>", else: "<C-c>"))
+  end
+
+  # A command that fails takes with it the rest of the mapping it was part
+  # of. One that Ctrl-C stopped takes everything that was typed ahead, and
+  # the Ctrl-C is not read as a key as well.
+  defp failed(s) do
+    if Interrupt.pending?() do
+      %{s | typeahead: Typeahead.flush(s.typeahead, :all), flushed: Interrupt.answer()}
+    else
+      %{s | typeahead: Typeahead.flush(s.typeahead, :mapped)}
+    end
+  end
+
+  # One key (or the command a mapping stands for) to whatever takes keys
+  # now. `keymaps` is nil for a key that was typed, which the interpreter
+  # looks up in the buffer's keymap and then the session's.
   defp key(s, key, keymaps \\ nil) do
     s = %{s | message: nil}
 
@@ -374,8 +514,10 @@ defmodule VimScenic.Runtime.Workspace do
 
   # Run what the interpreter made of a key, and tell it whether that failed.
   defp taken(s, cmds) do
-    {status, s} = run(s, cmds)
-    %{s | vim: if(status == :ok, do: Vim.succeeded(s.vim), else: Vim.failed(s.vim))}
+    case run(s, cmds) do
+      {:ok, s} -> %{s | vim: Vim.succeeded(s.vim)}
+      {_, s} -> failed(%{s | vim: Vim.failed(s.vim)})
+    end
   end
 
   # The same, with the events of a key announced where Vim announces them:
@@ -495,7 +637,7 @@ defmodule VimScenic.Runtime.Workspace do
   # cursor was, and must not land on the next key somewhere else.
   def dismiss(%Session{} = s) do
     s = if s.picker != nil or s.vim.mode == :cmdline, do: key(s, "<Esc>"), else: s
-    %{s | vim: %{s.vim | keys: []}}
+    unwait(%{s | vim: %{s.vim | keys: []}, typeahead: Typeahead.flush(s.typeahead, :all)})
   end
 
   defp run(s, cmds) do
@@ -510,30 +652,92 @@ defmodule VimScenic.Runtime.Workspace do
   defp exec(s, {:buf, cmd, register}), do: Session.buf(s, cmd, register: register)
 
   defp exec(s, {:paste, where, register, count}) do
-    case Session.get_register(s, register) do
+    case register_value(s, register) do
       # the buffer is still told: a put of nothing is an undo step, and over
       # a selection it takes the selection away
-      nil ->
+      {nil, s} ->
         {_, s} = Session.buf(s, {:paste, where, nil, count})
-        {:error, Session.error(s, "E353: Nothing in register #{register || "\""}")}
 
-      value ->
+        message =
+          if register == ".",
+            do: "E29: No inserted text yet",
+            else: "E353: Nothing in register #{register || "\""}"
+
+        {:error, Session.error(s, message)}
+
+      {{:error, message}, s} ->
+        {:error, Session.error(s, message)}
+
+      {value, s} ->
         Session.buf(s, {:paste, where, value, count})
     end
   end
 
-  defp exec(s, {:insert_register, register}) do
-    case Session.get_register(s, register) do
-      nil -> {:ok, s}
-      %{text: text} -> Session.buf(s, {:insert_text, text})
+  # the expression the register "= is to hold; none typed leaves the last
+  defp exec(s, {:expression, ""}), do: {:ok, s}
+  defp exec(s, {:expression, text}), do: {:ok, %{s | expression: text}}
+
+  # CTRL-R CTRL-W and the like on the command line: what is under the
+  # cursor in the buffer
+  defp exec(s, {:cmdline_object, kind}) do
+    {_id, doc} = Session.doc_of(s)
+
+    case Document.under_cursor(doc.pid, Session.focus(s), kind) do
+      nil -> {:error, s}
+      text -> {:ok, %{s | vim: Vim.type(s.vim, text)}}
+    end
+  end
+
+  # CTRL-^ where text is typed: 'iminsert' (for a search, 'imsearch' unless
+  # it is -1) goes between 0 and 1, when there are `:lmap` mappings to use
+  defp exec(s, :lang_toggle) do
+    if VimScenic.Core.Maps.any?(Mappings.tables(s), [:lang]) do
+      search? = match?(%{cmdline: %{label: label}} when label in ["/", "?"], s.vim)
+      own? = search? and VimScenic.Runtime.Options.get(s, "imsearch") != -1
+      name = if own?, do: "imsearch", else: "iminsert"
+      VimScenic.Runtime.Options.set(s, name, 1 - VimScenic.Runtime.Options.get(s, name))
+    else
+      {:ok, s}
+    end
+  end
+
+  defp exec(s, {:insert_register, register}), do: exec(s, {:insert_register, register, :typed})
+
+  # CTRL-R in Insert mode: as typed, as it is, or as it is with its indent
+  # made the line's (`VimScenic.Core.Registers.insertion/3` says which)
+  defp exec(s, {:insert_register, register, how}) do
+    case register_value(s, register) do
+      {nil, s} ->
+        {:ok, s}
+
+      {{:error, message}, s} ->
+        {:error, Session.error(s, message)}
+
+      {value, s} ->
+        cmds = VimScenic.Core.Registers.insertion(register, value, how)
+
+        # `.` types this text again, whatever the register holds by then
+        # (the forms that put it read the register again, as in Vim)
+        s =
+          if how == :typed,
+            do: %{s | vim: Vim.typed_out(s.vim, {:insert_register, register}, cmds)},
+            else: s
+
+        Enum.reduce_while(cmds, {:ok, s}, fn cmd, {_, s} ->
+          case Session.buf(s, cmd) do
+            {:ok, s} -> {:cont, {:ok, s}}
+            {:error, s} -> {:halt, {:error, s}}
+          end
+        end)
     end
   end
 
   defp exec(s, {:cmdline_register, register}) do
-    case Session.get_register(s, register) do
-      nil -> {:ok, s}
+    case register_value(s, register) do
+      {nil, s} -> {:ok, s}
+      {{:error, message}, s} -> {:error, Session.error(s, message)}
       # a command line is one line: of several, the first is what goes in
-      %{text: text} -> {:ok, %{s | vim: Vim.type(s.vim, text |> String.split("\n") |> hd())}}
+      {%{text: text}, s} -> {:ok, %{s | vim: Vim.type(s.vim, text |> String.split("\n") |> hd())}}
     end
   end
 
@@ -554,6 +758,43 @@ defmodule VimScenic.Runtime.Workspace do
   defp exec(s, :complete), do: {:ok, Commands.complete(s)}
   defp exec(s, :escape), do: {:ok, s}
   defp exec(s, _other), do: {:ok, s}
+
+  # What a register holds now: `{value | nil | {:error, message}, session}`.
+  # The expression register is evaluated here, each time it is read.
+  defp register_value(s, "=") do
+    case s.expression do
+      nil ->
+        {nil, s}
+
+      code ->
+        case VimScenic.Runtime.Eval.value(s, code) do
+          {{:ok, value}, s} -> {as_register(value), s}
+          {{:error, message}, s} -> {{:error, message}, s}
+        end
+    end
+  end
+
+  defp register_value(s, register), do: {Session.get_register(s, register), s}
+
+  # What an expression came to, as text for a register: a list is lines, a
+  # text that ends in a line break is whole lines, and anything else is
+  # written as it would be printed.
+  defp as_register(list) when is_list(list) do
+    if Enum.all?(list, &is_binary/1),
+      do: %{text: Enum.join(list, "\n"), linewise: true},
+      else: %{text: inspect(list), linewise: false}
+  end
+
+  defp as_register(text) when is_binary(text) do
+    if String.ends_with?(text, "\n"),
+      do: %{text: String.trim_trailing(text, "\n"), linewise: true},
+      else: %{text: text, linewise: false}
+  end
+
+  defp as_register(value) do
+    text = if String.Chars.impl_for(value), do: to_string(value), else: inspect(value)
+    %{text: text, linewise: false}
+  end
 
   # ── commands ────────────────────────────────────────────────────────────
 
@@ -766,6 +1007,7 @@ defmodule VimScenic.Runtime.Workspace do
     # leaving when it was told to quit
     s = if s.quit, do: Events.leaving(s), else: Events.idle(s)
     s = publish(s)
+    Interrupt.mapped(Mappings.interrupt_mapped?(s))
 
     if s.quit do
       case Application.get_env(:vim_scenic, :on_quit, :stop) do

@@ -160,7 +160,17 @@ defmodule VimScenic.Oracle.Generator do
     )
   end
 
-  defp register, do: frequency([{6, constant("")}, {1, map(member_of(~w(a b)), &("\"" <> &1))}])
+  # No register, most of the time; else a named one, sometimes to be added
+  # to, or one of those Vim fills by rule (a number, "-, "" and the black
+  # hole).
+  defp register do
+    frequency([
+      {12, constant("")},
+      {2, map(member_of(~w(a b)), &("\"" <> &1))},
+      {1, map(member_of(~w(A B)), &("\"" <> &1))},
+      {1, map(member_of(~w(0 1 2 9 - " _)), &("\"" <> &1))}
+    ])
+  end
 
   @doubled %{
     "d" => ["d"],

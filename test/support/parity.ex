@@ -44,15 +44,21 @@ defmodule VimScenic.Parity do
       |> Sim.start(rows: opts[:rows] || 20, cols: opts[:cols] || 80, options: options)
       |> Sim.keys(keys)
 
-    names = opts[:registers] || Map.keys(sim.registers)
+    state(sim, opts[:registers])
+  end
+
+  @doc "The state of a `VimScenic.Sim` in the oracle's shape, with the registers named (all, unless said)."
+  @spec state(Sim.t(), [String.t()] | nil) :: map
+  def state(%Sim{} = sim, names \\ nil) do
+    registers = VimScenic.Core.Registers.to_map(sim.registers)
+    names = names || Map.keys(registers)
 
     %{
       lines: String.split(Sim.text(sim), "\n"),
       cursor: Sim.cursor(sim),
       mode: mode(sim.vim),
       top: Sim.view(sim).top,
-      registers:
-        for(name <- names, reg = sim.registers[name], into: %{}, do: {name, register(reg)}),
+      registers: for(name <- names, reg = registers[name], into: %{}, do: {name, register(reg)}),
       error: List.first(sim.errors)
     }
   end

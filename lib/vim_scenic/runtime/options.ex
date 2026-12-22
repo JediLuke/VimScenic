@@ -41,12 +41,25 @@ defmodule VimScenic.Runtime.Options do
          :ok <- Options.check(option, value) do
       if Events.any?(s, "OptionSet") do
         was = {Options.get(option.name, stores(s)), Options.get(option.name, [s.options])}
-        {:ok, s |> put(option, value, how) |> option_set(option, value, how, was)}
+
+        {:ok,
+         s
+         |> put(option, value, how)
+         |> paired(option, value)
+         |> option_set(option, value, how, was)}
       else
-        {:ok, put(s, option, value, how)}
+        {:ok, s |> put(option, value, how) |> paired(option, value)}
       end
     end
   end
+
+  # 'langremap' and 'langnoremap' are one switch with two names
+  @pairs %{"langremap" => "langnoremap", "langnoremap" => "langremap"}
+
+  defp paired(s, %{name: name}, value) when is_map_key(@pairs, name),
+    do: %{s | options: Map.put(s.options, @pairs[name], not value)}
+
+  defp paired(s, _option, _value), do: s
 
   # `OptionSet`: an option was set (whether or not to another value). Its
   # pattern is the option's name, and what it was and is are in `v:`:

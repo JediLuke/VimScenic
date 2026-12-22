@@ -209,8 +209,12 @@ On the registry of step 0.2.
 
 ## 2.5 Mappings, abbreviations, user commands, menus
 
-Today: `map/3` and `unmap/2` in `init.exs`, data-driven keymaps, named
-commands, a menu bar.
+Today: `map/4`, `unmap/3` and `mappings/1` in `init.exs`, which make
+mappings as Vim has them (`Core.Maps`, read through `Core.Typeahead`:
+modes, `remap:`, `nowait:`, `buffer:`, the wait of `'timeoutlen'`,
+`'maxmapdepth'`; step 0.6); the key bindings the editor ships with, which
+are data too and are read by the interpreter (`Core.Keymap`); named
+commands; a menu bar.
 
 - [ ] **The `:map` family from the command line:** `:map`, `:nmap`,
       `:vmap`, `:xmap`, `:smap`, `:omap`, `:map!`, `:imap`, `:lmap`,

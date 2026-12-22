@@ -16,7 +16,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 ## Insert mode
 
-98 entries: 22 done, 2 partial, 73 to do, 1 excluded.
+98 entries: 26 done, 2 partial, 69 to do, 1 excluded.
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -48,10 +48,10 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `CTRL-P` | find previous match for keyword in front of the cursor | [7.4](phase-7-built-in-subsystems.md#74-completion-and-snippets) |  |
 | to do | `CTRL-Q` | same as CTRL-V, unless used for terminal control flow | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-SHIFT-Q {char}` | like CTRL-Q unless \|tui-modifyOtherKeys\| is active | [1.10](phase-1-grammar.md#110-insert-mode) |  |
-| done | `CTRL-R {register}` | insert the contents of a register | [1.10](phase-1-grammar.md#110-insert-mode) | registers that exist: unnamed, a-z, + and *. The text goes in literally (no auto-indent), a linewise register without its final line break; the variants CTRL-R CTRL-R/CTRL-O/CTRL-P are missing |
-| to do | `CTRL-R CTRL-R {register}` | insert the contents of a register literally | [1.10](phase-1-grammar.md#110-insert-mode) |  |
-| to do | `CTRL-R CTRL-O {register}` | insert the contents of a register literally and don't auto-indent | [1.10](phase-1-grammar.md#110-insert-mode) |  |
-| to do | `CTRL-R CTRL-P {register}` | insert the contents of a register literally and fix indent. | [1.10](phase-1-grammar.md#110-insert-mode) |  |
+| done | `CTRL-R {register}` | insert the contents of a register | [1.10](phase-1-grammar.md#110-insert-mode) | as Neovim has it: a register of one line is typed (so 'autoindent' applies to the line break of whole lines), and a named or numbered register or the clipboard of several lines is put before the cursor as it is. The registers are those of the quote row; CTRL-R = asks for an Elixir expression |
+| done | `CTRL-R CTRL-R {register}` | insert the contents of a register literally | [1.10](phase-1-grammar.md#110-insert-mode) | the same as CTRL-R here: a register holds text, not keys, so there is nothing to take literally |
+| done | `CTRL-R CTRL-O {register}` | insert the contents of a register literally and don't auto-indent | [1.10](phase-1-grammar.md#110-insert-mode) | a put before the cursor with no indent added; whole lines go above the line being typed |
+| done | `CTRL-R CTRL-P {register}` | insert the contents of a register literally and fix indent. | [1.10](phase-1-grammar.md#110-insert-mode) | as CTRL-R CTRL-O, with the indent of what is put made that of the line |
 | to do | `CTRL-T` | insert one shiftwidth of indent in current line | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | done | `CTRL-U` | delete all entered characters in the current line | [1.10](phase-1-grammar.md#110-insert-mode) | deletes back to the indent, then to the start of the line; not limited to the text entered in this insert |
 | to do | `CTRL-V {char}` | insert next non-digit literally | [1.10](phase-1-grammar.md#110-insert-mode) |  |
@@ -65,7 +65,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `CTRL-\ CTRL-N` | go to Normal mode | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-\ CTRL-G` | go to Normal mode | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-]` | trigger abbreviation | [1.10](phase-1-grammar.md#110-insert-mode) |  |
-| to do | `CTRL-^` | toggle use of \|:lmap\| mappings | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | toggles :lmap / 'iminsert' |
+| done | `CTRL-^` | toggle use of \|:lmap\| mappings | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | switches 'iminsert' between 0 and 1 when there are :lmap mappings; there is no input method for it to switch |
 | excluded | `CTRL-_` | When 'allowrevins' set: toggle 'revins' CTRL-D |  | right-to-left and Arabic shaping are not planned |
 | to do | `0 CTRL-D` | delete all indent in the current line | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `^ CTRL-D` | delete all indent in the current line, restore it in the next line | [1.10](phase-1-grammar.md#110-insert-mode) |  |
@@ -121,7 +121,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 ## Normal mode
 
-199 entries: 109 done, 10 partial, 79 to do, 1 adapted.
+199 entries: 110 done, 9 partial, 79 to do, 1 adapted.
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -162,7 +162,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | done | `<Space>` | same as "l" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `!{motion}{filter}` | 2  filter Nmove text through the {filter} | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | filter through a program; needs step 2.8 |
 | to do | `!!{filter}` | filter N lines through the {filter} command | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | filter through a program; needs step 2.8 |
-| partial | `"{register}` | use {register} for next delete, yank or put | [1.1](phase-1-grammar.md#11-registers) | registers: unnamed, a-z (A-Z append), _ (black hole), + and * (the system clipboard). No numbered registers ("0-"9), no small-delete ("-), no read-only ones (". ": "% "/), no "=: ran: '\|one two' yiww"0P -> 'one \|two' [message: Nothing in register] |
+| done | `"{register}` | use {register} for next delete, yank or put | [1.1](phase-1-grammar.md#11-registers) | Vim's registers and its rules for them: "0 the last yank, "1 to "9 deletes of a line or more (shifted down each time), "- smaller ones, a-z with A-Z adding, _ the black hole, * the selection and + the clipboard, . : % / read-only, = an Elixir expression. Counts and registers may be typed in any order (2"a3p). Not yet: "# the alternate file (step 3.2); a blockwise register (step 1.5) |
 | done | `#` | search backward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes the identifier at or after the cursor, as Vim does, as \&lt;word\> with what means something in a pattern escaped; follows 'ignorecase' and never 'smartcase', and so does n after it |
 | done | `$` | cursor to the end of Nth next line | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `%` | find the next (curly/square) bracket on | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | with a count it goes that percentage through the lines. Without one: the pairs ( ) [ ] { } only: no /* */ comments, #if/#endif or 'matchpairs'; brackets inside strings count |
@@ -743,7 +743,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 ## Command-line editing
 
-53 entries: 17 done, 9 partial, 27 to do.
+53 entries: 20 done, 9 partial, 24 to do.
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -769,9 +769,9 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | partial | `CTRL-N` | after using 'wildchar' with multiple matches: go to next match, otherwise: recall older command-line from history. | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | recalls the newer line; walks the history of this kind of prompt (100 entries, : and / and ? apart); there is no completion menu for it to move in |
 | partial | `CTRL-P` | after using 'wildchar' with multiple matches: go to previous match, otherwise: recall older command-line from history. | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | recalls the older line; walks the history of this kind of prompt (100 entries, : and / and ? apart); there is no completion menu for it to move in |
 | to do | `CTRL-Q` | same as CTRL-V, unless it's used for terminal control flow | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
-| partial | `CTRL-R {regname}` | insert the contents of a register or object under the cursor as if typed | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | registers only (unnamed, a-z, + and *), and of several lines only the first; nothing for the object under the cursor: ran: '\|word' :&lt;C-r>&lt;C-w> -> '\|word' (cmdline mode) [command line: '', cursor at 0] |
-| to do | `CTRL-R CTRL-R {regname}` |  | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
-| to do | `CTRL-R CTRL-O {regname}` | insert the contents of a register or object under the cursor literally | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
+| partial | `CTRL-R {regname}` | insert the contents of a register or object under the cursor as if typed | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | every register but = (a command line inside a command line is step 2.3); of several lines only the first goes in |
+| done | `CTRL-R CTRL-R {regname}` |  | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | as CTRL-R; with CTRL-W, CTRL-A, CTRL-F and CTRL-L after it, the word, the WORD, the file name or the line under the cursor |
+| done | `CTRL-R CTRL-O {regname}` | insert the contents of a register or object under the cursor literally | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | as CTRL-R; CTRL-R CTRL-P too |
 | to do | `CTRL-T` | previous match when 'incsearch' is active | [1.14](phase-1-grammar.md#114-search-and-substitute) | next and previous match while searching incrementally |
 | done | `CTRL-U` | remove all characters between the cursor and beginning of command-line | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `CTRL-V` | insert next non-digit literally, insert three digit decimal number as a single byte. | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
@@ -782,7 +782,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `CTRL-\ CTRL-G` | go to Normal mode, abandon command-line | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `CTRL-\ e {expr}` | replace the command line with the result of {expr} | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `CTRL-]` | trigger abbreviation | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
-| to do | `CTRL-^` | toggle use of \|:lmap\| mappings | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
+| done | `CTRL-^` | toggle use of \|:lmap\| mappings | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | for a search being typed it switches 'imsearch' (or 'iminsert' when 'imsearch' is -1) between 0 and 1, when there are :lmap mappings |
 | done | `<Del>` | delete the character under the cursor | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | at the end of the line it does nothing (Vim deletes the character before): ran: '\|a' :abc&lt;Del> -> '\|a' (cmdline mode) [command line: 'abc', cursor at 3] |
 | done | `<Left>` | cursor left | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `<S-Left>` | cursor one word left | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |

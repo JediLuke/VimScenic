@@ -83,7 +83,9 @@ defmodule VimScenic.Core.VimRegex do
   or the last there was: its two ends and its kind, and for a block the
   ends are `{line, screen column}` of its corners, top left and bottom
   right. `:deadline` is a monotonic time in milliseconds after which
-  matching is given up.
+  matching is given up, and `:interrupt` a function asked between lines
+  whether to give up now (Ctrl-C): a search then answers `{:error,
+  "Interrupted"}`.
   """
   @type context :: %{
           optional(:line) => non_neg_integer,
@@ -93,7 +95,8 @@ defmodule VimScenic.Core.VimRegex do
           optional(:marks) => %{String.t() => Text.pos()},
           optional(:visual) => {Text.pos(), Text.pos(), :char | :line | :block} | nil,
           optional(:tabstop) => pos_integer,
-          optional(:deadline) => integer
+          optional(:deadline) => integer,
+          optional(:interrupt) => (-> boolean) | nil
         }
 
   @typedoc "A match: where it starts and ends in characters, and what each group took."
@@ -226,7 +229,7 @@ defmodule VimScenic.Core.VimRegex do
         cursor_vcol: Enum.at(starts(line, tab), c) || 1,
         tabstop: tab
       },
-      Map.new(Keyword.take(opts, [:marks, :visual, :deadline]))
+      Map.new(Keyword.take(opts, [:marks, :visual, :deadline, :interrupt]))
     )
   end
 
@@ -926,6 +929,12 @@ defmodule VimScenic.Core.VimRegex do
       throw({:vim_regex, :timeout})
     end
 
+    # Ctrl-C: whoever is searching said how to ask
+    with stop when is_function(stop, 0) <- ctx[:interrupt],
+         true <- stop.() do
+      throw({:vim_regex, :interrupted})
+    end
+
     # text that is all ASCII has no combining characters in it
     composed? =
       case ctx[:composed] do
@@ -1016,6 +1025,7 @@ defmodule VimScenic.Core.VimRegex do
   catch
     {:vim_regex, :limit} -> {:error, @limit_message}
     {:vim_regex, :timeout} -> {:error, "The pattern took too long"}
+    {:vim_regex, :interrupted} -> {:error, "Interrupted"}
   end
 
   # the byte after the character that starts at byte `offset`

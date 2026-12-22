@@ -1,6 +1,7 @@
 defmodule VimScenic.Adapters.Clipboard do
   @moduledoc """
-  The system clipboard, behind the `+` and `*` registers.
+  The system clipboard and the primary selection, behind the `+` and `*`
+  registers.
 
   Uses wl-copy/wl-paste under Wayland, xclip or xsel under X11 and
   pbcopy/pbpaste on macOS, whichever is installed. With
@@ -10,22 +11,25 @@ defmodule VimScenic.Adapters.Clipboard do
 
   use Agent
 
-  def start_link(_opts), do: Agent.start_link(fn -> nil end, name: __MODULE__)
+  @typedoc "The clipboard (`\"+`), or the primary selection of X11 and Wayland (`\"*`)."
+  @type which :: :clipboard | :primary
 
-  @spec copy(String.t()) :: :ok | {:error, String.t()}
-  def copy(text) do
-    case backend() do
-      :memory -> Agent.update(__MODULE__, fn _ -> text end)
+  def start_link(_opts), do: Agent.start_link(fn -> %{} end, name: __MODULE__)
+
+  @spec copy(String.t(), which) :: :ok | {:error, String.t()}
+  def copy(text, which \\ :clipboard) do
+    case backend(which) do
+      :memory -> Agent.update(__MODULE__, &Map.put(&1, which, text))
       {copy, _paste} -> run_copy(copy, text)
       nil -> {:error, "no clipboard tool found (wl-copy, xclip, xsel or pbcopy)"}
     end
   end
 
-  @spec paste() :: {:ok, String.t()} | {:error, String.t()}
-  def paste do
-    case backend() do
+  @spec paste(which) :: {:ok, String.t()} | {:error, String.t()}
+  def paste(which \\ :clipboard) do
+    case backend(which) do
       :memory ->
-        case Agent.get(__MODULE__, & &1) do
+        case Agent.get(__MODULE__, & &1[which]) do
           nil -> {:error, "clipboard is empty"}
           text -> {:ok, text}
         end
@@ -43,6 +47,9 @@ defmodule VimScenic.Adapters.Clipboard do
     e -> {:error, Exception.message(e)}
   end
 
+  @doc "Forget what the in-memory clipboard holds (tests)."
+  def clear, do: Agent.update(__MODULE__, fn _ -> %{} end)
+
   defp run_copy({cmd, args}, text) do
     port = Port.open({:spawn_executable, System.find_executable(cmd)}, [:binary, args: args])
     Port.command(port, text)
@@ -52,21 +59,28 @@ defmodule VimScenic.Adapters.Clipboard do
     e -> {:error, Exception.message(e)}
   end
 
-  defp backend do
+  defp backend(which) do
     case Application.get_env(:vim_scenic, :clipboard, :system) do
       :memory -> :memory
-      _ -> system_backend()
+      _ -> system_backend(which)
     end
   end
 
-  defp system_backend do
+  # The tools, and how each is told which of the two to use. macOS has the
+  # one clipboard, which is both.
+  defp system_backend(which) do
+    primary? = which == :primary
+
     candidates = [
-      {System.get_env("WAYLAND_DISPLAY"), "wl-copy", {"wl-copy", []},
-       {"wl-paste", ["--no-newline"]}},
-      {System.get_env("DISPLAY"), "xclip", {"xclip", ["-selection", "clipboard", "-i"]},
-       {"xclip", ["-selection", "clipboard", "-o"]}},
-      {System.get_env("DISPLAY"), "xsel", {"xsel", ["--clipboard", "--input"]},
-       {"xsel", ["--clipboard", "--output"]}},
+      {System.get_env("WAYLAND_DISPLAY"), "wl-copy",
+       {"wl-copy", if(primary?, do: ["--primary"], else: [])},
+       {"wl-paste", ["--no-newline"] ++ if(primary?, do: ["--primary"], else: [])}},
+      {System.get_env("DISPLAY"), "xclip",
+       {"xclip", ["-selection", if(primary?, do: "primary", else: "clipboard"), "-i"]},
+       {"xclip", ["-selection", if(primary?, do: "primary", else: "clipboard"), "-o"]}},
+      {System.get_env("DISPLAY"), "xsel",
+       {"xsel", [if(primary?, do: "--primary", else: "--clipboard"), "--input"]},
+       {"xsel", [if(primary?, do: "--primary", else: "--clipboard"), "--output"]}},
       {"always", "pbcopy", {"pbcopy", []}, {"pbpaste", []}}
     ]
 

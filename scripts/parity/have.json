@@ -101,16 +101,16 @@
    "tag": "i_CTRL-R",
    "key": "CTRL-R {register}",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:720-723,740, lib/vim_scenic/runtime/workspace.ex:348-353; ran: '|abc' i<C-r>a<Esc> -> 'X|Yabc'; test/runtime/commands_test.exs:175",
-   "note": "registers that exist: unnamed, a-z, + and *. The text goes in literally (no auto-indent), a linewise register without its final line break; the variants CTRL-R CTRL-R/CTRL-O/CTRL-P are missing"
+   "evidence": "lib/vim_scenic/core/registers.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/oracle/registers_test.exs, test/runtime/registers_test.exs",
+   "note": "as Neovim has it: a register of one line is typed (so 'autoindent' applies to the line break of whole lines), and a named or numbered register or the clipboard of several lines is put before the cursor as it is. The registers are those of the quote row; CTRL-R = asks for an Elixir expression"
   },
   {
    "section": "insert",
    "tag": "i_CTRL-R_CTRL-R",
    "key": "CTRL-R CTRL-R {register}",
-   "status": "missing",
-   "evidence": "ran: '|abc' i<C-r><C-r>a<Esc> -> '|aabc'",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/registers.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/oracle/registers_test.exs, test/runtime/registers_test.exs",
+   "note": "the same as CTRL-R here: a register holds text, not keys, so there is nothing to take literally"
   },
   {
    "section": "insert",
@@ -428,9 +428,9 @@
    "section": "normal",
    "tag": "quote",
    "key": "\"{register}",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:243-245, lib/vim_scenic/runtime/session.ex:422-484; test/support/test_helpers/grammar.ex:118 'named register' (passes in the pure core); test/runtime/commands_test.exs:94-127",
-   "note": "registers: unnamed, a-z (A-Z append), _ (black hole), + and * (the system clipboard). No numbered registers (\"0-\"9), no small-delete (\"-), no read-only ones (\". \": \"% \"/), no \"=: ran: '|one two' yiww\"0P -> 'one |two' [message: Nothing in register]"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/registers.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/oracle/registers_test.exs, test/runtime/registers_test.exs",
+   "note": "Vim's registers and its rules for them: \"0 the last yank, \"1 to \"9 deletes of a line or more (shifted down each time), \"- smaller ones, a-z with A-Z adding, _ the black hole, * the selection and + the clipboard, . : % / read-only, = an Elixir expression. Counts and registers may be typed in any order (2\"a3p). Not yet: \"# the alternate file (step 3.2); a blockwise register (step 1.5)"
   },
   {
    "section": "normal",
@@ -2829,16 +2829,16 @@
    "tag": "c_CTRL-R",
    "key": "CTRL-R {regname}",
    "status": "partial",
-   "evidence": "lib/vim_scenic/core/vim.ex:768-770,817, lib/vim_scenic/runtime/workspace.ex:355-361; ran: '|a' :<C-r>a -> '|a' (cmdline mode) [command line: 'hello', cursor at 5]; test/runtime/commands_test.exs:204",
-   "note": "registers only (unnamed, a-z, + and *), and of several lines only the first; nothing for the object under the cursor: ran: '|word' :<C-r><C-w> -> '|word' (cmdline mode) [command line: '', cursor at 0]"
+   "evidence": "lib/vim_scenic/core/registers.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/oracle/registers_test.exs, test/runtime/registers_test.exs",
+   "note": "every register but = (a command line inside a command line is step 2.3); of several lines only the first goes in"
   },
   {
    "section": "cmdline_edit",
    "tag": "c_CTRL-R_CTRL-R",
    "key": "CTRL-R CTRL-R {regname}",
-   "status": "missing",
-   "evidence": "ran: '|a' :<C-r><C-r>a -> '|a' (cmdline mode) [command line: 'a', cursor at 1]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/registers.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/oracle/registers_test.exs, test/runtime/registers_test.exs",
+   "note": "as CTRL-R; with CTRL-W, CTRL-A, CTRL-F and CTRL-L after it, the word, the WORD, the file name or the line under the cursor"
   },
   {
    "section": "cmdline_edit",
@@ -3246,7 +3246,7 @@
    "key": ":reg[isters]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:195-200,564-572; test/runtime/commands_test.exs:132; registered as registers.show",
-   "note": "lists every register that holds something, with l or c for its kind; an argument naming registers is ignored"
+   "note": "as Vim prints it: the type, the name, and the text with ^J and ^I, cut to the width of the window, in Vim's order; an argument names the registers to list. Not yet: the b type of a blockwise register (step 1.5)"
   },
   {
    "section": "ex",
@@ -4087,6 +4087,182 @@
    "status": "have",
    "evidence": "lib/vim_scenic/api.ex, lib/vim_scenic/core/vim_regex.ex; test/runtime/regex_api_test.exs",
    "note": "as regex_match_line(regex, buffer, line, {from, to}): the line is counted from 1, as everywhere in the API"
+  },
+  {
+   "section": "options",
+   "tag": "'timeout'",
+   "key": "to",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "keys that begin a mapping wait for 'timeoutlen' and are then read as they are; without it they wait for the next key"
+  },
+  {
+   "section": "options",
+   "tag": "'timeoutlen'",
+   "key": "tm",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "how long the rest of a mapping is waited for; 0 does not wait"
+  },
+  {
+   "section": "options",
+   "tag": "'ttimeout'",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "taken and ignored"
+  },
+  {
+   "section": "options",
+   "tag": "'ttimeoutlen'",
+   "key": "ttm",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "taken and ignored"
+  },
+  {
+   "section": "options",
+   "tag": "'maxmapdepth'",
+   "key": "mmd",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "mappings that stand for mappings this many times in a row without a key coming of it are given up with E223"
+  },
+  {
+   "section": "options",
+   "tag": "'langmap'",
+   "key": "lmap",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "typed characters are read as the command characters they stand for where a command is expected, before mappings; not for text (Insert mode, the command line, after f t r)"
+  },
+  {
+   "section": "options",
+   "tag": "'langremap'",
+   "key": "lrm",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "'langmap' applies to what a mapping gives too"
+  },
+  {
+   "section": "options",
+   "tag": "'langnoremap'",
+   "key": "lnr",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "the opposite of 'langremap', kept in step with it"
+  },
+  {
+   "section": "options",
+   "tag": "'iminsert'",
+   "key": "imi",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "1 puts what is typed as text in Insert mode, and the character f t r take, through :lmap mappings; CTRL-^ switches it. Not yet: set by 'keymap' (step 6.1)"
+  },
+  {
+   "section": "options",
+   "tag": "'imsearch'",
+   "key": "ims",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "as 'iminsert', for a search pattern being typed; -1 is the value of 'iminsert'"
+  },
+  {
+   "section": "options",
+   "tag": "'imdisable'",
+   "key": "imd",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "taken and ignored"
+  },
+  {
+   "section": "options",
+   "tag": "'imcmdline'",
+   "key": "imc",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/mappings.ex; test/oracle/mappings_test.exs, test/runtime/typeahead_test.exs",
+   "note": "taken and ignored"
+  },
+  {
+   "section": "insert",
+   "tag": "i_CTRL-^",
+   "key": "CTRL-^",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/runtime/typeahead_test.exs",
+   "note": "switches 'iminsert' between 0 and 1 when there are :lmap mappings; there is no input method for it to switch"
+  },
+  {
+   "section": "cmdline_edit",
+   "tag": "c_CTRL-^",
+   "key": "CTRL-^",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/runtime/typeahead_test.exs",
+   "note": "for a search being typed it switches 'imsearch' (or 'iminsert' when 'imsearch' is -1) between 0 and 1, when there are :lmap mappings"
+  },
+  {
+   "section": "functions",
+   "tag": "feedkeys()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex, lib/vim_scenic/core/typeahead.ex; test/runtime/typeahead_test.exs",
+   "note": "as feedkeys(keys, flags) with the flags m n t i x; the keys are written in Vim's notation (<Esc>), not as raw bytes"
+  },
+  {
+   "section": "functions",
+   "tag": "inputsave()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex, lib/vim_scenic/core/typeahead.ex; test/runtime/typeahead_test.exs",
+   "note": "as inputsave(): :ok"
+  },
+  {
+   "section": "functions",
+   "tag": "inputrestore()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex, lib/vim_scenic/core/typeahead.ex; test/runtime/typeahead_test.exs",
+   "note": "as inputrestore(): :ok, or an error when inputsave() was not called first"
+  },
+  {
+   "section": "api",
+   "tag": "nvim_feedkeys()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/typeahead_test.exs",
+   "note": "as feedkeys(keys, flags): the same flags; keys in Vim's notation, so there is no escape_ks to give"
+  },
+  {
+   "section": "api",
+   "tag": "nvim_input()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex, lib/vim_scenic/runtime/workspace.ex; test/runtime/typeahead_test.exs",
+   "note": "as keys(string): typed as from the keyboard, mapped, and waited for"
+  },
+  {
+   "section": "insert",
+   "tag": "i_CTRL-R_CTRL-O",
+   "key": "CTRL-R CTRL-O {register}",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/registers.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/oracle/registers_test.exs, test/runtime/registers_test.exs",
+   "note": "a put before the cursor with no indent added; whole lines go above the line being typed"
+  },
+  {
+   "section": "insert",
+   "tag": "i_CTRL-R_CTRL-P",
+   "key": "CTRL-R CTRL-P {register}",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/registers.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/oracle/registers_test.exs, test/runtime/registers_test.exs",
+   "note": "as CTRL-R CTRL-O, with the indent of what is put made that of the line"
+  },
+  {
+   "section": "cmdline_edit",
+   "tag": "c_CTRL-R_CTRL-O",
+   "key": "CTRL-R CTRL-O {regname}",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/registers.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/oracle/registers_test.exs, test/runtime/registers_test.exs",
+   "note": "as CTRL-R; CTRL-R CTRL-P too"
   }
  ],
  "own": [
@@ -4271,6 +4447,102 @@
    "accepts": "0, 1 or 2",
    "default": "0 (as Neovim)",
    "difference": "ignored: there is one engine"
+  },
+  {
+   "name": "timeout",
+   "short": "to",
+   "nvim_tag": "'timeout'",
+   "accepts": "on or off",
+   "default": "on (as Neovim)",
+   "difference": "none"
+  },
+  {
+   "name": "timeoutlen",
+   "short": "tm",
+   "nvim_tag": "'timeoutlen'",
+   "accepts": "a number of milliseconds, 0 or more",
+   "default": "1000 (as Neovim)",
+   "difference": "none"
+  },
+  {
+   "name": "ttimeout",
+   "short": null,
+   "nvim_tag": "'ttimeout'",
+   "accepts": "on or off",
+   "default": "on (as Neovim)",
+   "difference": "ignored: keys come whole from the window, there is no terminal key code to wait for"
+  },
+  {
+   "name": "ttimeoutlen",
+   "short": "ttm",
+   "nvim_tag": "'ttimeoutlen'",
+   "accepts": "a number",
+   "default": "50 (as Neovim)",
+   "difference": "ignored, as 'ttimeout' is"
+  },
+  {
+   "name": "maxmapdepth",
+   "short": "mmd",
+   "nvim_tag": "'maxmapdepth'",
+   "accepts": "a number",
+   "default": "1000 (as Neovim)",
+   "difference": "none"
+  },
+  {
+   "name": "langmap",
+   "short": "lmap",
+   "nvim_tag": "'langmap'",
+   "accepts": "pairs (aAbB) or two lists (ab;AB) between commas; E357 and E358 as in Vim",
+   "default": "empty (as Neovim)",
+   "difference": "none"
+  },
+  {
+   "name": "langremap",
+   "short": "lrm",
+   "nvim_tag": "'langremap'",
+   "accepts": "on or off",
+   "default": "off (as Neovim)",
+   "difference": "none"
+  },
+  {
+   "name": "langnoremap",
+   "short": "lnr",
+   "nvim_tag": "'langnoremap'",
+   "accepts": "on or off",
+   "default": "on (as Neovim)",
+   "difference": "none"
+  },
+  {
+   "name": "iminsert",
+   "short": "imi",
+   "nvim_tag": "'iminsert'",
+   "accepts": "0 or 1 (as Neovim)",
+   "default": "0 (as Neovim)",
+   "difference": "none for :lmap; 'keymap' does not set it yet"
+  },
+  {
+   "name": "imsearch",
+   "short": "ims",
+   "nvim_tag": "'imsearch'",
+   "accepts": "-1, 0 or 1",
+   "default": "-1 (as Neovim)",
+   "difference": "none"
+  },
+  {
+   "name": "imdisable",
+   "short": "imd",
+   "nvim_tag": "'imdisable'",
+   "accepts": "on or off",
+   "default": "off (as Neovim)",
+   "difference": "ignored: there is no input method to switch off; characters come composed from the window"
+  },
+  {
+   "name": "imcmdline",
+   "short": "imc",
+   "nvim_tag": "'imcmdline'",
+   "accepts": "on or off",
+   "default": "off (as Neovim)",
+   "difference": "ignored, as 'imdisable' is"
   }
  ]
 }

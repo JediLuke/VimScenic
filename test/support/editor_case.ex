@@ -34,6 +34,8 @@ defmodule VimScenic.EditorCase do
     end
 
     Application.put_env(:vim_scenic, :on_quit, :ignore)
+    # the clipboard the tests have is in memory, and starts empty
+    VimScenic.Adapters.Clipboard.clear()
     # The editor starts with the option values the tests are written against
     # (test_helper.exs configures them), unless the test says which it wants:
     # `@tag options: %{}` for VimScenic's defaults.

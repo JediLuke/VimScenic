@@ -554,33 +554,137 @@ Other differences, for the steps that own them:
       Ctrl-J is now written `<NL>`, as Vim writes it. *Not yet:* the
       keypad keys and the mouse keys do not come from the window as these
       keys (steps 4.9 and below).
-- [ ] **A typeahead buffer** between the window and the interpreter, so
+- [x] **A typeahead buffer** between the window and the interpreter, so
       keys from a mapping, `:normal`, a macro, `feedkeys()` and the keyboard
       queue in the order Vim defines, with "remap or not" carried per key.
-- [ ] **Timeouts:** `'timeout'`, `'timeoutlen'` for a mapping with a longer
+      `Core.Typeahead` is Vim's `vgetorpeek()` and `handle_mapping()`: a
+      typed key goes to the end, the right side of a mapping to the front
+      in place of its left side, `feedkeys()` to the end or the front, and
+      each key remembers whether it may be mapped and whether it was typed.
+      Mappings are in `Core.Maps` (the editor's table and one for each
+      buffer that has its own), and the interpreter says what the next key
+      is to it (`Vim.expects/1`): Normal mode's mappings where a command
+      begins, after a count and a register too, but not for the `0` of a
+      count; the operator-pending ones after an operator; none for the key
+      `f`, `"`, `g`, `z`, `[`, `CTRL-W`, `r`, `m`, `q` or `i_CTRL-R` takes.
+      The longest mapping spelled out is taken; a right side is mapped
+      again only with `remap: true`, and not where it begins with its own
+      left side; a command that fails takes with it what a mapping (or
+      `feedkeys`) had put in front, and leaves what was typed. `map/4` now
+      makes such a mapping (to keys or to a command, in `:normal`,
+      `:visual`, `:operator`, `:insert`, `:cmdline`, `:lang`, or a list of
+      modes; `<Leader>` is `g:mapleader`), `mappings/1` lists them, and
+      `feedkeys/2` takes Vim's flags `m n t i x`. The key bindings the
+      editor ships with (`CTRL-W s`, `]q`, Alt-x) are not mappings: they
+      stay in `Core.Keymap`, read by the interpreter, and wait on no
+      clock; `unmap/3` still removes one. 95 scripts of mappings and
+      typing end in Neovim's text, cursor, mode and error
+      (`test/oracle/mappings_test.exs`, which runs each in both).
+      *Not yet:* `:normal` (step 2.2) and macros (step 1.4) are not built,
+      and will put their keys here; a command a user defines runs beside
+      the editor, not in its turn, so keys it feeds are read when it asks,
+      not after the mapping that ran it (step 2.7); the `:map` commands,
+      `<silent>`, `<expr>`, `<Plug>` and `<Cmd>` are step 2.5.
+- [x] **Timeouts:** `'timeout'`, `'timeoutlen'` for a mapping with a longer
       mapping pending (today a prefix waits for ever), `'ttimeout'` and
-      `'ttimeoutlen'` accepted; `<nowait>` mappings.
-- [ ] **`'maxmapdepth'`** stops runaway recursive mappings with `E223`.
-- [ ] **`'langmap'` and `'langremap'`:** keys translated in Normal mode
+      `'ttimeoutlen'` accepted; `<nowait>` mappings. Keys that begin a
+      mapping wait for the rest of it for `'timeoutlen'` milliseconds, and
+      are then read as they are (a shorter mapping they spell is taken);
+      with `'notimeout'` they wait for the next key; at `'timeoutlen'` 0
+      they do not wait. `nowait: true` on a buffer's mapping does not wait
+      for a longer one of the editor's; among mappings of one table it is
+      the one made last that decides, as in Vim. `'ttimeout'` and
+      `'ttimeoutlen'` are taken and ignored: a key comes whole from the
+      window. The oracle test asks Neovim a question it answers only once
+      it has stopped waiting, so neither side sleeps.
+- [x] **`'maxmapdepth'`** stops runaway recursive mappings with `E223`:
+      mappings that stand for mappings that many times without a key
+      coming of it. (A mapping that runs itself after doing something,
+      `wbQ` for `Q`, is not stopped by this in Vim or here: it goes on
+      until a key of it fails, or Ctrl-C.)
+- [x] **`'langmap'` and `'langremap'`:** keys translated in Normal mode
       before mappings are looked up; multibyte entries; `:lmap`, `'keymap'`
       and `:loadkeymap` for typing another script in Insert mode, toggled
-      with `Ctrl-^`; `'iminsert'`, `'imsearch'`.
-- [ ] **Input methods:** composed characters and dead keys arrive from the
+      with `Ctrl-^`; `'iminsert'`, `'imsearch'`. `'langmap'` is read as
+      Vim's `did_set_langmap` reads it (pairs, or two lists either side of
+      a semicolon, backslashes, any character; `E357` and `E358` for the
+      25 values tried against Neovim) and says what a typed character is
+      where a command is read: in Normal and Visual mode and after an
+      operator, before mappings, and not for text (Insert mode, the
+      command line, the character after `f`, `t` and `r`). What a mapping
+      gives is left alone unless `'langremap'` (`'langnoremap'` is its
+      opposite and kept in step). `:lang` mappings (Vim's `:lmap`, made
+      with `map(:lang, ...)`) apply to text that is typed while
+      `'iminsert'` is 1 (for a search, `'imsearch'`, or `'iminsert'` while
+      that is -1): in Insert mode, in a search pattern, and for the
+      character `f`, `t` and `r` take. `CTRL-^` in Insert mode and on the
+      command line switches it, when there are such mappings. *Not yet:*
+      `'keymap'` and `:loadkeymap` read a file of the runtime directories
+      (step 6.1); the `:lmap` command itself is step 2.5.
+- [x] **Input methods:** composed characters and dead keys arrive from the
       window as finished characters; `'imdisable'`, `'imcmdline'` accepted.
-- [ ] **`Ctrl-C` interrupts:** a long search, a `:g`, a macro or a script
+      (`test/runtime/input_test.exs` types `é` as the window sends it.
+      The two options are taken and ignored, and `'iminsert'` takes 0 and
+      1 as in Neovim, which has no input method of its own either.)
+- [x] **`Ctrl-C` interrupts:** a long search, a `:g`, a macro or a script
       can be stopped; the workspace checks an interrupt flag between steps
       of anything that loops. While waiting for input it only does the
       mode's own action and keeps the typeahead; when it interrupts a
       command it is not also processed as a key; child processes get
-      SIGINT first.
-- [ ] **Alt chords:** case-sensitive (`<M-a>` is not `<M-A>`); an unmapped
+      SIGINT first. A key is a message, and waits its turn behind what the
+      editor is doing, so the window counts a Ctrl-C where anything can
+      see it (`Runtime.Interrupt`) before it sends it. The typeahead is
+      looked at between two keys: a mapping that would never end stops,
+      what was typed ahead goes, and the Ctrl-C is the key (Escape, where
+      a mapping was typing text). A search asks between lines and answers
+      `Interrupted`; a handler or an evaluated script is stopped as
+      before. Keys typed before the Ctrl-C while the editor was busy are
+      thrown away with the rest, and the Ctrl-C that stopped a command is
+      not read a second time. A Ctrl-C that is mapped in the mode the
+      editor is in interrupts nothing, as in Vim. *Not yet:* `:g` and
+      macros are not built (steps 2.2 and 1.4) and will ask the same
+      flag; the editor starts no shell commands yet for SIGINT to go to
+      (step 2.8).
+- [x] **Alt chords:** case-sensitive (`<M-a>` is not `<M-A>`); an unmapped
       Alt chord in Insert, Visual or the command line acts as `<Esc>`
       followed by the key. `<C-I>` and `<Tab>`, `<C-M>` and `<CR>`,
-      `<C-[>` and `<Esc>` are separate keys for mappings.
-- [ ] **Typeahead saved and restored** around a prompt (`inputsave`,
-      `inputrestore`).
+      `<C-[>` and `<Esc>` are separate keys for mappings. An Alt chord
+      that nothing is mapped to is Escape and then the key in every mode,
+      Normal too, as it is in Neovim, and the key after the Escape is
+      mapped; not where a command takes the key itself (`f<M-x>`). The
+      window sends Ctrl-I, Ctrl-M and Ctrl-[ as the chords they are: a
+      mapping for the chord is looked for first, and with none the key is
+      Tab, Enter or Escape (`Keys.simplify/1`). A left side written
+      `<C-i>` is kept under both, so pressing either runs it unless
+      `<Tab>` has a mapping of its own.
+- [x] **Typeahead saved and restored** around a prompt (`inputsave`,
+      `inputrestore`): `inputsave/0` puts the waiting keys aside and
+      `inputrestore/0` brings them back, one level for each call.
+
+Differences, for the steps that own them:
+
+- Alt-x, Alt-: and Alt with a menu's letter are commands of VimScenic's
+  own in Normal, Visual and Insert mode, so they are not Escape and the
+  key there, as an unmapped Alt chord is in Neovim. `unmap/3` gives one
+  back. On the command line they are not commands, and are Escape and the
+  key.
+- What takes the rest of a mapping with it is a command that fails here.
+  Most of those fail in Vim too (`fz` with no `z`, `l` at the end of a
+  line). `x` on an empty line fails here and does not in Vim, so a mapping
+  that deletes its way along a line and runs itself again stops here and
+  goes on in Vim until Ctrl-C. (Step 1.8.)
+- Keys that are waiting for the rest of a mapping are not shown while they
+  wait (`'showcmd'`, step 1.15).
+- With `'langmap'`, Vim applies the table to the second and later keys of
+  a mapping's left side in Insert mode too; here it is applied where
+  commands are read, and nowhere else.
+- When a mapping is made again for a mode, it keeps its place among the
+  others; in Vim it keeps it only if it was made for exactly the same
+  modes. The place matters to `nowait` alone.
 
 **Where:** `core/keys.ex`, `core/keymap.ex`, `core/vim.ex` (pending-key
-handling), `runtime/workspace.ex`, `gui/root_scene.ex`.
+handling), `runtime/workspace.ex`, `gui/root_scene.ex`; and, new,
+`core/typeahead.ex`, `core/maps.ex`, `core/langmap.ex`,
+`runtime/mappings.ex`, `runtime/interrupt.ex`.
 **Done when:** the key-name round trip is a property test over every name
 in Neovim's `key-notation`, and mapping timeouts match the oracle.

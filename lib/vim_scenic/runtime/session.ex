@@ -14,7 +14,7 @@ defmodule VimScenic.Runtime.Session do
   """
 
   alias VimScenic.Adapters.Clipboard
-  alias VimScenic.Core.{Keymap, Layout, Menu, Vim}
+  alias VimScenic.Core.{Keymap, Layout, Menu, Registers, Vim}
   alias VimScenic.Runtime.Events
   alias VimScenic.Runtime.{Document, Sources}
 
@@ -27,10 +27,23 @@ defmodule VimScenic.Runtime.Session do
             next_doc: 1,
             free: [],
             vim: nil,
-            registers: %{},
+            registers: %VimScenic.Core.Registers{},
+            # the expression the register "= holds: Elixir, evaluated each
+            # time the register is read
+            expression: nil,
             search: nil,
             message: nil,
+            # the key bindings the editor ships with, read by the
+            # interpreter; mappings, which stand for keys before it reads
+            # them, and the keys waiting to be read (see
+            # `VimScenic.Runtime.Mappings`); the timer of a wait for the rest
+            # of a mapping; and the Ctrl-C up to which typed keys were
+            # thrown away (`VimScenic.Runtime.Interrupt`)
             keymap: nil,
+            maps: %VimScenic.Core.Maps{},
+            typeahead: %VimScenic.Core.Typeahead{},
+            waiting: nil,
+            flushed: 0,
             commands: %{},
             ex: %{},
             picker: nil,
@@ -726,12 +739,20 @@ defmodule VimScenic.Runtime.Session do
   def buf(%__MODULE__{} = s, cmd, opts \\ []) do
     pane = opts[:pane] || focus(s)
     %{doc: doc_id} = s.panes[pane]
-    # (while a handler runs that may not change text, the document refuses to)
-    {receipt, summary} = Document.command(s.docs[doc_id].pid, pane, cmd, Events.refusal(s, :text))
-    s = receipt(s, receipt, opts[:register])
-    s = yanked(s, doc_id, receipt, opts[:register])
-    s = VimScenic.Runtime.Diff.after_command(s, pane, summary)
-    {if(receipt.error, do: :error, else: :ok), s}
+
+    if read_only_register?(opts[:register]) and Registers.writes?(cmd) do
+      # a yank or a delete into a register that can only be read is refused
+      {:error, s}
+    else
+      # (while a handler runs that may not change text, the document refuses to)
+      {receipt, summary} =
+        Document.command(s.docs[doc_id].pid, pane, cmd, Events.refusal(s, :text))
+
+      s = receipt(s, receipt, opts[:register])
+      s = yanked(s, doc_id, receipt, opts[:register])
+      s = VimScenic.Runtime.Diff.after_command(s, pane, summary)
+      {if(receipt.error, do: :error, else: :ok), s}
+    end
   end
 
   # `TextYankPost`: text went to a register (not to the black hole).
@@ -756,7 +777,11 @@ defmodule VimScenic.Runtime.Session do
   defp yanked(s, _doc, _receipt, _register), do: s
 
   defp receipt(s, receipt, register) do
-    s = if receipt.register, do: put_register(s, register, receipt.register), else: s
+    s =
+      if receipt.register,
+        do: take_register(s, register, receipt.register, receipt.yank),
+        else: s
+
     s = if receipt.search, do: %{s | search: receipt.search}, else: s
     s = if receipt.message, do: info(s, receipt.message), else: s
     s = if receipt.visual, do: %{s | vim: VimScenic.Core.Vim.visual(s.vim, receipt.visual)}, else: s
@@ -766,72 +791,115 @@ defmodule VimScenic.Runtime.Session do
   end
 
   # ── registers ───────────────────────────────────────────────────────────
+  #
+  # Which register a yank or a delete goes to is Vim's rule
+  # (`VimScenic.Core.Registers`). What is here is the rest: the clipboard
+  # and the selection behind `"+` and `"*`, and the registers that are read
+  # from the editor's state and never written: `".`, `":`, `"%`, `"#`, `"/`.
 
-  @doc "Store text in a register. nil is the unnamed register; `+` and `*` are the system clipboard."
-  def put_register(%__MODULE__{} = s, "_", _value), do: s
+  @read_only ~w(. : %)
 
-  # A capital letter appends to the register of that letter, as in Vim. If
-  # either part is whole lines, so is the result.
-  def put_register(%__MODULE__{} = s, <<letter>>, value) when letter in ?A..?Z do
-    name = String.downcase(<<letter>>)
+  @doc "Whether a register can only be read: a yank or a delete that names it is refused."
+  def read_only_register?(name), do: name in @read_only or name in ["/", "="]
 
-    joined =
-      case s.registers[name] do
-        nil ->
-          value
-
-        old ->
-          linewise = old.linewise or value.linewise
-          %{text: old.text <> if(linewise, do: "\n", else: "") <> value.text, linewise: linewise}
-      end
-
-    put_register(s, name, joined)
+  # Text a buffer command put in a register: `how` is what the command said
+  # of it (a yank, or a delete and of what kind).
+  defp take_register(%__MODULE__{} = s, name, value, how) do
+    s = %{s | registers: Registers.take(s.registers, name, value, how)}
+    if name == "_", do: s, else: to_clipboard(s, name, value)
   end
+
+  @doc """
+  Set a register outright, as a script does. `nil` is the unnamed register;
+  `"+` and `"*` are the clipboard and the selection; `"/` is the last
+  search pattern. The other read-only registers are refused.
+  """
+  def put_register(%__MODULE__{} = s, "/", %{text: text}),
+    do: %{s | search: %{source: text, dir: (s.search && s.search.dir) || :forward}}
+
+  def put_register(%__MODULE__{} = s, name, _value) when name in @read_only,
+    do: error(s, "E354: Invalid register name: '#{name}'")
 
   def put_register(%__MODULE__{} = s, name, value) do
-    clipboard? =
-      name in ["+", "*"] or
-        (name == nil and VimScenic.Core.Options.get("clipboard", [s.options]) == "unnamedplus")
-
-    s =
-      if clipboard? do
-        text = if value.linewise, do: value.text <> "\n", else: value.text
-
-        case Clipboard.copy(text) do
-          :ok -> s
-          {:error, reason} -> error(s, "Clipboard: #{reason}")
-        end
-      else
-        s
-      end
-
-    registers = Map.put(s.registers, "\"", value)
-    registers = if name in [nil, "+", "*"], do: registers, else: Map.put(registers, name, value)
-    %{s | registers: registers}
+    s = %{s | registers: Registers.put(s.registers, name, value)}
+    to_clipboard(s, name, value)
   end
 
-  def get_register(%__MODULE__{} = s, <<letter>>) when letter in ?A..?Z,
-    do: get_register(s, String.downcase(<<letter>>))
+  # Which of the system's two a register is: `"+` the clipboard, `"*` the
+  # selection, and the unnamed register whichever 'clipboard' says (both,
+  # when it says both).
+  defp clipboards(_s, "+"), do: [:clipboard]
+  defp clipboards(_s, "*"), do: [:primary]
+
+  defp clipboards(s, name) when name in [nil, "\""] do
+    flags = VimScenic.Core.Options.get("clipboard", [s.options]) |> String.split(",")
+
+    if("unnamedplus" in flags, do: [:clipboard], else: []) ++
+      if("unnamed" in flags, do: [:primary], else: [])
+  end
+
+  defp clipboards(_s, _name), do: []
+
+  defp to_clipboard(s, name, value) do
+    text = if value.linewise, do: value.text <> "\n", else: value.text
+
+    Enum.reduce(clipboards(s, name), s, fn which, s ->
+      case Clipboard.copy(text, which) do
+        :ok -> s
+        {:error, reason} -> error(s, "Clipboard: #{reason}")
+      end
+    end)
+  end
+
+  @doc """
+  What a register holds, as `%{text:, linewise:}`, or nil. `nil` is the
+  unnamed register.
+  """
+  def get_register(%__MODULE__{} = s, "."), do: chars(VimScenic.Core.Vim.last_inserted(s.vim))
+
+  def get_register(%__MODULE__{} = s, ":"),
+    do: chars(s.vim.history |> Map.get(":", []) |> List.first())
+
+  def get_register(%__MODULE__{} = s, "/"), do: chars(s.search && s.search.source)
+
+  def get_register(%__MODULE__{} = s, "%") do
+    {_id, doc} = doc_of(s)
+    chars(doc.path && Path.relative_to(doc.path, s.root))
+  end
+
+  # (the alternate file: there is none to name until step 3.1)
+  def get_register(%__MODULE__{}, "#"), do: nil
 
   def get_register(%__MODULE__{} = s, name) do
-    clipboard? =
-      name in ["+", "*"] or
-        (name == nil and VimScenic.Core.Options.get("clipboard", [s.options]) == "unnamedplus")
+    case clipboards(s, name) do
+      [which | _] ->
+        case Clipboard.paste(which) do
+          {:ok, text} ->
+            if String.ends_with?(text, "\n"),
+              do: %{text: String.trim_trailing(text, "\n"), linewise: true},
+              else: %{text: text, linewise: false}
 
-    if clipboard? do
-      case Clipboard.paste() do
-        {:ok, text} ->
-          if String.ends_with?(text, "\n") do
-            %{text: String.trim_trailing(text, "\n"), linewise: true}
-          else
-            %{text: text, linewise: false}
-          end
+          # no clipboard to ask: what was last put there from here
+          {:error, _} ->
+            Registers.get(s.registers, name)
+        end
 
-        {:error, _} ->
-          s.registers[name || "\""]
-      end
-    else
-      s.registers[name || "\""]
+      [] ->
+        Registers.get(s.registers, name)
     end
+  end
+
+  defp chars(text) when text in [nil, ""], do: nil
+  defp chars(text), do: %{text: text, linewise: false}
+
+  @doc "Every register that holds something, in the order `:registers` lists them: `{name, value}`."
+  def registers(%__MODULE__{} = s) do
+    held =
+      for name <- Registers.names() ++ ~w(. : % # /), value = get_register(s, name), value != nil do
+        {name, value}
+      end
+
+    # the expression register shows its expression
+    held ++ if(s.expression, do: [{"=", %{text: s.expression, linewise: false}}], else: [])
   end
 end

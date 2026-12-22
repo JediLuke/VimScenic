@@ -91,6 +91,11 @@ defmodule VimScenic.Core.Keys do
 
   `<Leader>` and `<LocalLeader>` are the keys `opts[:leader]` and
   `opts[:localleader]` say, a backslash unless said.
+
+  Ctrl with `i`, `m` and `[` is Tab, Enter and Escape, and is read as them.
+  With `simplify: false` it stays the chord that was pressed (`<C-i>`), as
+  a key comes from the keyboard: a mapping may then tell the two apart, and
+  `simplify/1` is what makes it the plain key when none does.
   """
   @spec parse(String.t(), keyword) :: [key]
   def parse(string, opts \\ []) when is_binary(string), do: do_parse(string, opts, [])
@@ -123,6 +128,7 @@ defmodule VimScenic.Core.Keys do
   defp named(name, opts) do
     {mods, base} = split_mods(name, [])
     lower = String.downcase(base)
+    simplify = Keyword.get(opts, :simplify, true)
 
     cond do
       base == "" ->
@@ -136,20 +142,20 @@ defmodule VimScenic.Core.Keys do
         {:ok, parse(Keyword.get(opts, :localleader, "\\"))}
 
       is_map_key(@names, lower) ->
-        {:ok, chord(mods, @names[lower])}
+        {:ok, chord(mods, @names[lower], simplify)}
 
       base == "^?" ->
-        {:ok, chord(mods, @del)}
+        {:ok, chord(mods, @del, simplify)}
 
       match?("char-" <> _, lower) ->
-        with {:ok, char} <- by_number(lower), do: {:ok, chord(mods, char)}
+        with {:ok, char} <- by_number(lower), do: {:ok, chord(mods, char, simplify)}
 
       lower =~ ~r/^t_..$/u and mods == [] ->
         {:ok, "<t_" <> String.slice(base, 2, 2) <> ">"}
 
       # a character alone between < and > is not a key: with a modifier it is
       mods != [] and String.length(base) == 1 ->
-        {:ok, chord(mods, base)}
+        {:ok, chord(mods, base, simplify)}
 
       true ->
         :error
@@ -201,19 +207,26 @@ defmodule VimScenic.Core.Keys do
   # it is written here. What Vim folds, this folds: Shift with a letter is
   # the capital; Ctrl with a letter ignores its case (`<C-W>` and `<C-w>`
   # are one key); Ctrl with `[`, `i`, `m`, `j`, `@` and `?` are <Esc>,
-  # <Tab>, <CR>, <NL>, <Nul> and DEL, whatever else is held.
+  # <Tab>, <CR>, <NL>, <Nul> and DEL, whatever else is held. The first
+  # three are folded only when `simplify` says so: pressed, they are
+  # chords, which a mapping may be given for (`simplify/1`).
   @folded %{"[" => "Esc", "i" => "Tab", "m" => "CR", "j" => "NL", "@" => "Nul", "?" => @del}
+  @pressed ["[", "i", "m"]
 
-  defp chord(mods, {:ctrl, char}), do: chord(Enum.uniq(["C" | mods]), char)
+  defp chord(mods, base, simplify \\ true)
 
-  defp chord(mods, base) do
+  defp chord(mods, {:ctrl, char}, simplify),
+    do: chord(Enum.uniq(["C" | mods]), char, simplify)
+
+  defp chord(mods, base, simplify) do
     base = Map.get(@plain, base, base)
     letter? = base =~ ~r/^[A-Za-z]$/
+    lower = String.downcase(base)
 
     {mods, base} =
       cond do
-        "C" in mods and is_map_key(@folded, String.downcase(base)) ->
-          {mods -- ["C"], @folded[String.downcase(base)]}
+        "C" in mods and is_map_key(@folded, lower) and (simplify or lower not in @pressed) ->
+          {mods -- ["C"], @folded[lower]}
 
         "C" in mods and letter? ->
           {mods, String.downcase(base)}
@@ -274,6 +287,60 @@ defmodule VimScenic.Core.Keys do
   end
 
   def print(key), do: key
+
+  @doc """
+  A key as the interpreter is given it. Ctrl with `i`, `m` and `[` is
+  pressed as a chord and is Tab, Enter and Escape to every command; a
+  mapping is looked for under the chord first, and this is what the key
+  becomes when there is none.
+
+      iex> VimScenic.Core.Keys.simplify("<C-i>")
+      "<Tab>"
+      iex> VimScenic.Core.Keys.simplify("<C-S-m>")
+      "<S-CR>"
+      iex> VimScenic.Core.Keys.simplify("<C-w>")
+      "<C-w>"
+  """
+  @spec simplify(key) :: key
+  def simplify("<" <> _ = key) do
+    with [_, mods, base] when base in @pressed <- Regex.run(~r/^<((?:[CMTSD234]-)+)(.)>$/u, key),
+         mods = for(<<m <- String.replace(mods, "-", "")>>, do: <<m>>),
+         true <- "C" in mods do
+      chord(mods, base, true)
+    else
+      _ -> key
+    end
+  end
+
+  def simplify(key), do: key
+
+  @doc """
+  The key that Alt was held with, when Alt is all that was held: `{:ok,
+  key}`, or `:error` for any other key. (Neovim takes an Alt chord nothing
+  is mapped to as Escape and then the key: a terminal sends the same bytes
+  for both.) A mouse key is no such chord.
+
+      iex> VimScenic.Core.Keys.alt("<M-j>")
+      {:ok, "j"}
+      iex> VimScenic.Core.Keys.alt("<M-Down>")
+      {:ok, "<Down>"}
+      iex> VimScenic.Core.Keys.alt("<M-C-x>")
+      :error
+  """
+  @spec alt(key) :: {:ok, key} | :error
+  def alt("<M-" <> rest) do
+    base = String.slice(rest, 0..-2//1)
+
+    cond do
+      base == "" or base =~ ~r/^[CTSD234]-./u -> :error
+      base =~ ~r/Mouse|Drag|Release|ScrollWheel/ -> :error
+      is_map_key(@plain, base) -> {:ok, @plain[base]}
+      String.length(base) == 1 -> {:ok, base}
+      true -> {:ok, "<" <> base <> ">"}
+    end
+  end
+
+  def alt(_key), do: :error
 
   @doc "Every name Vim has for a key, in lower case, with the name Neovim prints the key by."
   @spec names() :: %{String.t() => String.t()}
@@ -362,7 +429,8 @@ defmodule VimScenic.Core.Keys do
       true ->
         case printable_base(key, :shift in held, :ctrl in held) do
           nil -> nil
-          {base, shift_used?} -> chord(mod_letters(held, shift_used?), base)
+          # (Ctrl-I as it was pressed, not yet Tab: see `simplify/1`)
+          {base, shift_used?} -> chord(mod_letters(held, shift_used?), base, false)
         end
     end
   end

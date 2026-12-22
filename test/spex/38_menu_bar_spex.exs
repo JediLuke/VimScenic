@@ -482,7 +482,7 @@ defmodule VimScenic.MenuBarSpex do
       end
     end
 
-    scenario "on the command line F10 and Alt are just keys" do
+    scenario "on the command line F10 opens no menu, and Alt is Escape and the key, as in Neovim" do
       given_ "a command line", context do
         Window.start_with(@files, open: "notes.txt")
         Window.keys(":e")
@@ -490,15 +490,26 @@ defmodule VimScenic.MenuBarSpex do
         {:ok, context}
       end
 
-      when_ "F10 and Alt-f are pressed", context do
-        Window.keys("<F10><M-f>")
+      when_ "F10 is pressed", context do
+        Window.keys("<F10>")
         {:ok, context}
       end
 
       then_ "no menu opens and the command line is still being typed", context do
         assert Window.menu() == nil
         assert Window.cmdline() == ":e"
-        Window.keys("<Esc>")
+        {:ok, context}
+      end
+
+      when_ "Alt-l is pressed, which nothing is mapped to there", context do
+        Window.keys("<M-l>")
+        {:ok, context}
+      end
+
+      then_ "the command line is left, as on Escape, and l has moved the cursor", context do
+        Window.await(fn -> Window.cmdline() == nil end)
+        assert Window.menu() == nil
+        Window.await(fn -> match?(%{row: 0, col: 1}, Window.cursor(1)) end)
         {:ok, context}
       end
     end

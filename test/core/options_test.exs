@@ -33,8 +33,10 @@ defmodule VimScenic.Core.OptionsTest do
 
     test "the options VimScenic has built each say what they do" do
       assert Enum.map(Options.built(), & &1.name) |> Enum.sort() ==
-               ~w(autoindent clipboard expandtab ignorecase maxmempattern redrawtime regexpengine
-                  scrolloff shiftwidth smartcase startofline tabstop updatetime)
+               ~w(autoindent clipboard expandtab ignorecase imcmdline imdisable iminsert imsearch
+                  langmap langnoremap langremap maxmapdepth maxmempattern redrawtime regexpengine
+                  scrolloff shiftwidth smartcase startofline tabstop timeout timeoutlen ttimeout
+                  ttimeoutlen updatetime)
 
       for option <- Options.built(), do: assert(String.length(option.doc) > 10)
     end

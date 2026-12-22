@@ -16,7 +16,13 @@ defmodule VimScenic.Core.Vim do
       the receipt carries text (a yank or delete), it goes to `register`
       (nil is the unnamed register).
     * `{:paste, :after | :before, register, count}`
-    * `{:insert_register, register}` — insert a register's text at the cursor
+    * `{:insert_register, register}` — insert a register's text at the cursor,
+      as if it were typed; `{:insert_register, register, :literal}` as it is
+      with no indent added, `{..., :fix_indent}` with its indent made the
+      line's
+    * `{:expression, text}` — the expression the register `"=` is to hold
+    * `{:cmdline_object, :word | :WORD | :file | :line}` — put what is under
+      the cursor in the buffer on the command line
     * `{:search, source, direction}` — remember this as the last search
       (`source` is `%{source:, no_scs: true}` for a search `*` or `#` made,
       being made again)
@@ -25,6 +31,7 @@ defmodule VimScenic.Core.Vim do
     * `{:command, name, args, count}` — a key bound to a named command
     * `{:incsearch, source | nil}` — the search being typed, for highlighting
     * `:complete` — Tab on the command line
+    * `:lang_toggle` — CTRL-^ where text is typed: switch `:lmap` mappings
     * `:escape` — Esc with nothing pending
     * `{:unsupported, what}` — a key Vim has and this editor has not built;
       `what` begins the sentence that says so ("gq is", "Marks are")
@@ -59,6 +66,10 @@ defmodule VimScenic.Core.Vim do
             insert_count: 1,
             cmdline: nil,
             history: %{},
+            # the text the last insert typed (Vim's `".`), and the commands
+            # that typed it
+            inserted: nil,
+            inserted_cmds: [],
             recording: false,
             # the count and the register typed for the last command that
             # was completed, and the count of the one before it (Vim's
@@ -143,13 +154,51 @@ defmodule VimScenic.Core.Vim do
   @spec new() :: t
   def new, do: %__MODULE__{}
 
-  @doc "Feed one key."
-  @spec feed(t, Keys.key(), ctx) :: {t, [term]}
+  @doc """
+  Feed one key. In a key's place may come `{:command, name, args}`: what a
+  mapping to a command stands for (`VimScenic.Core.Typeahead`). It takes the
+  count and the register typed before it, as a key would.
+  """
+  @spec feed(t, Keys.key() | {:command, String.t(), list}, ctx) :: {t, [term]}
   def feed(state, key, ctx \\ %{})
+
+  def feed(%__MODULE__{mode: :insert} = st, {:command, name, args}, ctx) do
+    {st, cmds} = bound(%{st | keys: []}, {name, args}, nil, ctx)
+    {record(st, cmds), cmds}
+  end
+
+  def feed(%__MODULE__{mode: :cmdline} = st, {:command, name, args}, _ctx),
+    do: {%{st | keys: []}, [{:command, name, args, nil}]}
+
+  def feed(%__MODULE__{keys: keys} = st, {:command, name, args}, ctx) do
+    {register, count} =
+      case take_prefix(keys) do
+        {register, count, _rest, _counting} -> {register, count}
+        _ -> {nil, nil}
+      end
+
+    {st, cmds} = bound(%{st | keys: []}, {name, args}, {register, count}, ctx)
+    {%{st | prev_count: st.count, count: count || 0, register: register}, cmds}
+  end
+
   def feed(%__MODULE__{mode: :insert} = st, key, ctx), do: insert(st, key, ctx)
   def feed(%__MODULE__{mode: :cmdline} = st, key, ctx), do: cmdline(st, key, ctx)
 
-  def feed(%__MODULE__{} = st, key, ctx) do
+  # `"=`: the expression register. Its expression is asked for on a command
+  # line of its own, and the command goes on from there with the register
+  # named.
+  def feed(%__MODULE__{keys: [_ | _] = keys} = st, "=", ctx) do
+    if take_prefix(keys) == :wait do
+      st = prompt(st, "=", :expression)
+      {%{st | cmdline: %{st.cmdline | resume: keys ++ ["="]}}, []}
+    else
+      feed_command(st, "=", ctx)
+    end
+  end
+
+  def feed(%__MODULE__{} = st, key, ctx), do: feed_command(st, key, ctx)
+
+  defp feed_command(st, key, ctx) do
     keys = st.keys ++ [key]
 
     case command(st, keys, ctx) do
@@ -159,11 +208,50 @@ defmodule VimScenic.Core.Vim do
     end
   end
 
+  @doc """
+  What the next key is to the interpreter, which decides what may stand for
+  it (`VimScenic.Core.Typeahead.next/4`):
+
+    * `map`: the mode whose mappings apply: `:normal` or `:visual` where a
+      command begins (after a count and a register too), `:operator` where
+      an operator waits for its motion, `:insert`, `:cmdline`; `nil` where
+      a command has begun and takes this key itself, as `f`, `"`, `g`,
+      `CTRL-W` and `i_CTRL-R` do: Vim maps nothing there;
+    * `zero`: a count is being typed, so a `0` is a digit of it;
+    * `command`: the key is read as a command and not as text (the
+      character after `f`, `t` and `r` is text, and so is all of Insert
+      mode and the command line): `'langmap'` applies to commands only.
+  """
+  @spec expects(t) :: %{map: atom | nil, zero: boolean, command: boolean}
+  def expects(%__MODULE__{mode: mode, keys: keys}) when mode in [:insert, :cmdline],
+    do: %{map: if(keys == [], do: mode), zero: false, command: false}
+
+  def expects(%__MODULE__{mode: mode, keys: keys}) do
+    begins = if mode == :normal, do: :normal, else: :visual
+
+    case take_prefix(keys) do
+      # the name of the register
+      wait when wait in [:wait, :invalid] ->
+        %{map: nil, zero: false, command: true}
+
+      {_register, _count, rest, counting} ->
+        with [_ | _] <- rest,
+             :normal <- begins,
+             {:operator, _op, _keys, after_op} <- split_operator(rest),
+             {count, []} <- take_count(after_op) do
+          %{map: :operator, zero: count != nil, command: true}
+        else
+          [] -> %{map: begins, zero: counting, command: true}
+          _ -> %{map: nil, zero: false, command: List.last(keys) not in ~w(f F t T r)}
+        end
+    end
+  end
+
   # What was typed before the command just completed: its register, and its
   # count (for an operator, its own count times its motion's: `2d3w` is 6).
   defp remember_prefix(st, keys) do
-    {register, rest} = take_register(keys)
-    {count, rest} = take_count(rest)
+    {register, count, rest, _counting} =
+      with other when is_atom(other) <- take_prefix(keys), do: {nil, nil, keys, false}
 
     inner =
       case split_operator(rest) do
@@ -235,7 +323,10 @@ defmodule VimScenic.Core.Vim do
       hist: nil,
       return: return,
       op: nil,
-      count: nil
+      count: nil,
+      # the keys of a command that was being typed, to go on with after
+      # (`"=` asks for its expression in the middle of one)
+      resume: []
     }
 
     %{st | mode: :cmdline, cmdline: line, keys: []}
@@ -274,8 +365,7 @@ defmodule VimScenic.Core.Vim do
   def mode_name(%__MODULE__{mode: :normal, keys: []}), do: "n"
 
   def mode_name(%__MODULE__{mode: :normal, keys: keys}) do
-    with {_register, rest} <- take_register(keys),
-         {_count, rest} = take_count(rest),
+    with {_register, _count, rest, _counting} <- take_prefix(keys),
          {:operator, _op, _keys, _after} <- split_operator(rest) do
       "no"
     else
@@ -303,12 +393,15 @@ defmodule VimScenic.Core.Vim do
   # ── normal and visual: one command ──────────────────────────────────────
 
   defp command(st, keys, ctx) do
-    case take_register(keys) do
+    case take_prefix(keys) do
       :wait ->
         :wait
 
-      {register, rest} ->
-        {count, rest} = take_count(rest)
+      # what was typed after `"` names no register: the command is off
+      :invalid ->
+        :invalid
+
+      {register, count, rest, _counting} ->
         mode = if st.mode == :normal, do: :normal, else: :visual
 
         cond do
@@ -361,9 +454,31 @@ defmodule VimScenic.Core.Vim do
 
   defp unsupported(entry), do: {:unsupported, entry.shown <> " is"}
 
-  defp take_register(["\""]), do: :wait
-  defp take_register(["\"", name | rest]), do: {name, rest}
-  defp take_register(keys), do: {nil, keys}
+  # What may come before a command: counts and registers, in any order and
+  # as many as are typed (`3"ap`, `"a3p`; in `2"a"b3p` the counts multiply
+  # and the last register is the one). `:wait` while a register's name is
+  # still to come, `:invalid` when what came is the name of no register;
+  # else the register, the count, the keys that follow, and whether the
+  # last thing typed was a digit of a count.
+  defp take_prefix(keys), do: take_prefix(keys, nil, nil, false)
+
+  defp take_prefix(keys, register, count, counting) do
+    case take_count(keys) do
+      {nil, ["\""]} ->
+        :wait
+
+      {nil, ["\"", name | rest]} ->
+        if name =~ ~r{^[A-Za-z0-9/.%:=#"\-_*+]$},
+          do: take_prefix(rest, name, count, false),
+          else: :invalid
+
+      {nil, rest} ->
+        {register, count, rest, counting}
+
+      {n, rest} ->
+        take_prefix(rest, register, times(count, n), true)
+    end
+  end
 
   defp take_count([<<d>> | _] = keys) when d in ?1..?9 do
     {digits, rest} = Enum.split_while(keys, &(&1 =~ ~r/^\d$/))
@@ -561,6 +676,13 @@ defmodule VimScenic.Core.Vim do
       ["Y"] ->
         operate(st, register, :yank, :line, count)
 
+      # `".p` is the last insert made again, after the cursor (`".P`:
+      # before it): typed, not put, as Vim does it
+      [key] when key in ["p", "P"] and register == "." and st.inserted_cmds != [] ->
+        begin = [{:buf, {:insert_begin, if(key == "p", do: :after, else: :before)}, nil}]
+        change = {:insert, begin, st.inserted_cmds, count || 1}
+        {%{st | pending_change: change}, commands(change)}
+
       ["p"] ->
         put(st, [{:paste, :after, register, count}])
 
@@ -574,7 +696,7 @@ defmodule VimScenic.Core.Vim do
         {st, [{:buf, {:redo, count}, nil}]}
 
       ["."] ->
-        repeat(st, count)
+        repeat(st, count, register)
 
       ["J"] ->
         change(st, [{:buf, {:join, count}, nil}])
@@ -772,14 +894,43 @@ defmodule VimScenic.Core.Vim do
   defp opposite(:forward), do: :backward
   defp opposite(:backward), do: :forward
 
-  defp repeat(%{last_change: nil} = st, _count), do: {st, []}
+  defp repeat(%{last_change: nil} = st, _count, _register), do: {st, []}
 
   # A count given to `.` takes the place of the count the change was made
   # with, and is the count the next `.` repeats.
-  defp repeat(%{last_change: change} = st, count) do
-    change = recount(change, count)
+  # A register given to `.` is the one the change is made with again, when
+  # the change named none itself.
+  defp repeat(%{last_change: change} = st, count, register) do
+    change = change |> recount(count) |> next_register() |> in_register(register)
     {%{st | pending_change: change}, commands(change)}
   end
+
+  defp in_register(change, nil), do: change
+
+  defp in_register({:insert, [{:buf, cmd, nil}], typed, times}, register),
+    do: {:insert, [{:buf, cmd, register}], typed, times}
+
+  defp in_register([{:buf, cmd, nil} | rest], register), do: [{:buf, cmd, register} | rest]
+
+  defp in_register([{:paste, where, nil, n} | rest], register),
+    do: [{:paste, where, register, n} | rest]
+
+  defp in_register(change, _register), do: change
+
+  # A change that named one of the registers "1 to "8 is repeated with the
+  # next one: `"1pu.u.u.` goes back through what was deleted.
+  defp next_register({:insert, [{:buf, cmd, reg}], typed, times}),
+    do: {:insert, [{:buf, cmd, numbered(reg)}], typed, times}
+
+  defp next_register([{:buf, cmd, reg} | rest]), do: [{:buf, cmd, numbered(reg)} | rest]
+
+  defp next_register([{:paste, where, reg, n} | rest]),
+    do: [{:paste, where, numbered(reg), n} | rest]
+
+  defp next_register(change), do: change
+
+  defp numbered(<<digit>>) when digit in ?1..?8, do: <<digit + 1>>
+  defp numbered(reg), do: reg
 
   defp recount(change, nil), do: change
 
@@ -950,12 +1101,44 @@ defmodule VimScenic.Core.Vim do
     end
   end
 
-  defp insert_key(%{keys: ["<C-r>"]} = st, key) do
+  # CTRL-R = asks for an expression and inserts what it comes to
+  defp insert_key(%{keys: ["<C-r>"]} = st, "="),
+    do: {prompt(%{st | keys: []}, "=", {:expression, :insert}), []}
+
+  # CTRL-R CTRL-R, CTRL-R CTRL-O and CTRL-R CTRL-P: the register is still to come
+  defp insert_key(%{keys: ["<C-r>"]} = st, key) when key in ["<C-r>", "<C-o>", "<C-p>"],
+    do: {%{st | keys: ["<C-r>", key]}, []}
+
+  defp insert_key(%{keys: ["<C-r>" | how]} = st, key)
+       when how in [[], ["<C-r>"], ["<C-o>"], ["<C-p>"]] do
     st = %{st | keys: []}
 
-    if Keys.printable?(key),
-      do: typed(st, {:insert_register, key}),
-      else: unbuilt_insert(st, ["<C-r>", key])
+    cmd =
+      case how do
+        # as if it were typed
+        [] -> {:insert_register, key}
+        # as it is (here that is the same: a register holds no keys)
+        ["<C-r>"] -> {:insert_register, key}
+        # as it is, and with no indent given to it
+        ["<C-o>"] -> {:insert_register, key, :literal}
+        # as it is, with its indent made that of the line
+        ["<C-p>"] -> {:insert_register, key, :fix_indent}
+      end
+
+    cond do
+      # the last inserted text is typed again, whichever form asks for it
+      key == "." ->
+        Enum.reduce(st.inserted_cmds, {st, []}, fn cmd, {st, acc} ->
+          {st, cmds} = typed(st, cmd)
+          {st, acc ++ cmds}
+        end)
+
+      Keys.printable?(key) ->
+        typed(st, cmd)
+
+      true ->
+        unbuilt_insert(st, ["<C-r>"] ++ how ++ [key])
+    end
   end
 
   # keys held back as the start of one of Vim's commands that is not built
@@ -1007,6 +1190,10 @@ defmodule VimScenic.Core.Vim do
       "<C-r>" ->
         {%{st | keys: ["<C-r>"]}, []}
 
+      # switch :lmap mappings on or off for what is typed here
+      "<C-^>" ->
+        {st, [:lang_toggle]}
+
       k ->
         if Keys.printable?(k),
           do: typed(st, {:buf, {:insert_text, k}, nil}),
@@ -1042,20 +1229,83 @@ defmodule VimScenic.Core.Vim do
     cmds = typed_again(begin, typed, st.insert_count) ++ [{:buf, :insert_end, nil}]
     change = {:insert, begin, typed, st.insert_count}
 
-    st = %{st | mode: :normal, rec: nil, insert_count: 1, pending_change: change}
+    # (an insert that typed nothing leaves `".` empty, as in Vim)
+    {inserted, inserted_cmds} =
+      case text_typed(typed) do
+        "" -> {nil, []}
+        text -> {text, typed}
+      end
+
+    st = %{
+      st
+      | mode: :normal,
+        rec: nil,
+        insert_count: 1,
+        pending_change: change,
+        inserted: inserted,
+        inserted_cmds: inserted_cmds
+    }
+
     {st, cmds}
   end
+
+  # The text an insert typed: its characters, tabs and line breaks, with
+  # what Backspace took back taken back. (Vim keeps the Backspace itself in
+  # `".`, as a key.)
+  defp text_typed(typed) do
+    Enum.reduce(typed, "", fn
+      {:buf, {:insert_text, text}, _}, acc -> acc <> text
+      {:buf, :insert_tab, _}, acc -> acc <> "\t"
+      {:buf, :insert_backspace, _}, acc -> String.slice(acc, 0..-2//1)
+      _other, acc -> acc
+    end)
+  end
+
+  @doc """
+  The register an insert named with CTRL-R was typed out as these commands:
+  they take its place in what the insert is repeated as, so that `.` types
+  the same text again whatever the register holds by then, as in Vim.
+  """
+  @spec typed_out(t, term, [term]) :: t
+  def typed_out(%__MODULE__{rec: rec} = st, register_cmd, cmds) when is_list(rec) do
+    case Enum.find_index(Enum.reverse(rec), &(&1 == register_cmd)) do
+      nil ->
+        st
+
+      back ->
+        at = length(rec) - 1 - back
+        {before, [_ | rest]} = Enum.split(rec, at)
+        %{st | rec: before ++ Enum.map(cmds, &{:buf, &1, nil}) ++ rest}
+    end
+  end
+
+  def typed_out(%__MODULE__{} = st, _register_cmd, _cmds), do: st
+
+  @doc "The text the last insert typed, or nil when it typed none: what the register `\".` holds."
+  @spec last_inserted(t) :: String.t() | nil
+  def last_inserted(%__MODULE__{inserted: inserted}), do: inserted
 
   # ── the command line ────────────────────────────────────────────────────
 
   defp cmdline(%{cmdline: line} = st, key, ctx) do
     case {st.keys, key} do
-      {["<C-r>"], k} ->
+      # CTRL-R CTRL-W, CTRL-A, CTRL-F and CTRL-L: what is under the cursor
+      # in the buffer
+      {["<C-r>"], k} when k in ["<C-w>", "<C-a>", "<C-f>", "<C-l>"] ->
+        kind = %{"<C-w>" => :word, "<C-a>" => :WORD, "<C-f>" => :file, "<C-l>" => :line}[k]
+        {%{st | keys: []}, [{:cmdline_object, kind}]}
+
+      # CTRL-R CTRL-R, CTRL-O and CTRL-P: the register is still to come (on
+      # a command line all of them put it in as it is)
+      {["<C-r>"], k} when k in ["<C-r>", "<C-o>", "<C-p>"] ->
+        {%{st | keys: ["<C-r>", k]}, []}
+
+      {["<C-r>" | how], k} when how in [[], ["<C-r>"], ["<C-o>"], ["<C-p>"]] ->
         st = %{st | keys: []}
 
         if Keys.printable?(k),
           do: {st, [{:cmdline_register, k}]},
-          else: unbuilt_cmdline(st, ["<C-r>", k], ctx)
+          else: unbuilt_cmdline(st, ["<C-r>"] ++ how ++ [k], ctx)
 
       # keys held back as the start of one of Vim's commands that is not built
       {[_ | _] = held, k} ->
@@ -1110,6 +1360,9 @@ defmodule VimScenic.Core.Vim do
       {_, "<C-r>"} ->
         {%{st | keys: ["<C-r>"]}, []}
 
+      {_, "<C-^>"} ->
+        {st, [:lang_toggle]}
+
       # the desktop's paste keys put the clipboard on the line, as `<C-r>+` does
       {_, k} when k in ["<C-S-v>", "<S-Insert>"] ->
         {st, [{:cmdline_register, "+"}]}
@@ -1155,7 +1408,13 @@ defmodule VimScenic.Core.Vim do
   end
 
   defp accept_cmdline(%{cmdline: line} = st, ctx) do
-    st = %{st | mode: line.return, cmdline: nil, keys: [], history: remember(st.history, line)}
+    st = %{
+      st
+      | mode: line.return,
+        cmdline: nil,
+        keys: line.resume,
+        history: remember(st.history, line)
+    }
 
     case line.tag do
       {:search, dir} ->
@@ -1169,6 +1428,14 @@ defmodule VimScenic.Core.Vim do
           end
 
         search(st, what, dir, line.op, line.count)
+
+      # the expression of `"=`: the command it was asked for goes on
+      :expression ->
+        {st, [{:expression, line.text}]}
+
+      # of CTRL-R = in Insert mode: what it comes to is inserted
+      {:expression, :insert} ->
+        {record(st, [{:insert_register, "="}]), [{:expression, line.text}, {:insert_register, "="}]}
 
       tag ->
         {st, [{:prompt, tag, line.text}]}

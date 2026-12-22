@@ -62,7 +62,7 @@ defmodule VimScenic.Runtime.BarAndEvalTest do
       assert %{query: "pane.cl", pos: 7} = picker()
       keys("<S-Insert>")
       assert picker().query == "pane.clpane.cl"
-      Agent.update(Clipboard, fn _ -> nil end)
+      Clipboard.clear()
       keys("<C-u><C-S-v>")
       assert picker().query == ""
     end

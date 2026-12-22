@@ -16,8 +16,18 @@ defmodule VimScenic.API do
       text() |> String.length()
   """
 
-  alias VimScenic.Core.{Keymap, VimRegex}
-  alias VimScenic.Runtime.{Commands, Document, Events, Options, Session, Vars, Workspace}
+  alias VimScenic.Core.{Typeahead, VimRegex}
+
+  alias VimScenic.Runtime.{
+    Commands,
+    Document,
+    Events,
+    Mappings,
+    Options,
+    Session,
+    Vars,
+    Workspace
+  }
 
   # ── doing things ────────────────────────────────────────────────────────
 
@@ -129,12 +139,64 @@ defmodule VimScenic.API do
   @doc "The cursor of a pane as `{line, column}`."
   def cursor(pane \\ nil), do: pane(pane).cursor
 
-  @doc "The text in a register, or nil. The unnamed register is `\"\\\"\"`."
+  @doc """
+  The text in a register, or nil when it holds none: Vim's `getreg()`. The
+  unnamed register is `"\\""`, and the rest are Vim's: `"0"` the last yank,
+  `"1"` to `"9"` deletes of a line or more, `"-"` smaller ones, `"a"` to
+  `"z"`, `"+"` the clipboard and `"*"` the selection, `"."` the last
+  inserted text, `":"` the last command line, `"%"` the name of the file,
+  `"/"` the last search pattern.
+
+      register("0")
+  """
   def register(name \\ "\"") do
     Workspace.read(fn s ->
       case Session.get_register(s, name) do
         nil -> nil
         %{text: text} -> text
+      end
+    end)
+  end
+
+  @doc """
+  Whether a register holds whole lines (`:line`) or characters (`:char`),
+  or nil when it holds nothing: Vim's `getregtype()`.
+  """
+  @spec register_type(String.t()) :: :line | :char | nil
+  def register_type(name \\ "\"") do
+    Workspace.read(fn s ->
+      case Session.get_register(s, name) do
+        nil -> nil
+        %{linewise: true} -> :line
+        %{} -> :char
+      end
+    end)
+  end
+
+  @doc """
+  Put text in a register: Vim's `setreg()`. Nothing is shifted, as nothing
+  was deleted. `linewise: true` makes it whole lines (so does a text that
+  ends in a line break); a capital letter adds to its register. `"/"` sets
+  the last search pattern; the other read-only registers are refused.
+
+      set_register("a", "one two")
+      set_register("b", "a whole line", linewise: true)
+  """
+  @spec set_register(String.t(), String.t(), keyword) :: :ok | {:error, String.t()}
+  def set_register(name, text, opts \\ []) when is_binary(name) and is_binary(text) do
+    linewise = opts[:linewise] || String.ends_with?(text, "\n")
+    value = %{text: String.trim_trailing(text, "\n"), linewise: !!linewise}
+
+    Workspace.update(fn s ->
+      cond do
+        name in [".", ":", "%", "#", "="] ->
+          {s, {:error, "E354: Invalid register name: '#{name}'"}}
+
+        not (VimScenic.Core.Registers.writable?(name) or name == "/") ->
+          {s, {:error, "E354: Invalid register name: '#{name}'"}}
+
+        true ->
+          {Session.put_register(s, name, value), :ok}
       end
     end)
   end
@@ -452,37 +514,107 @@ defmodule VimScenic.API do
   end
 
   @doc """
-  Bind keys in a mode (`:normal`, `:visual` or `:insert`) to a command name,
-  or to other keys with `{:keys, "..."}`.
+  Map keys in a mode to a command, by its name (or `{name, args}`), or to
+  other keys with `{:keys, "..."}`: Vim's `:map`.
 
       map(:normal, "<Space>w", "buffer.save")
       map(:insert, "jk", {:keys, "<Esc>"})
+      map([:normal, :visual], "<Leader>y", {:keys, "\"+y"})
 
-  With `buffer: true` (this buffer) or `buffer: number` the binding is that
-  buffer's alone: it is looked up before the editor's, as Vim's `<buffer>`
-  mappings are, and it goes when the buffer does.
+  The modes are `:normal`, `:visual`, `:operator` (where an operator waits
+  for its motion), `:insert`, `:cmdline`, `:lang` (Vim's `:lmap`: what is
+  typed as text while `'iminsert'` is 1), `:select` and `:terminal`; a list
+  maps in each.
 
-      map(:normal, "K", "my.lookup", buffer: true)
+  Keys are read through mappings as they are in Vim. The longest mapping
+  the keys spell is the one taken, so while they could still become a
+  longer one the editor waits: for `'timeoutlen'` milliseconds, or for ever
+  with `'notimeout'`. No mapping applies where a command takes a character
+  itself (after `f`, `"`, `g`, `CTRL-W`), and one that stands for itself is
+  stopped after `'maxmapdepth'` rounds with E223.
+
+  Options:
+
+    * `remap: true`: the keys on the right are themselves mapped again
+      (`:map`); without it they are not (`:noremap`);
+    * `nowait: true`: do not wait for a longer mapping of the editor's
+      (Vim's `<nowait>`, which goes with `buffer:`);
+    * `buffer: true` (this buffer) or `buffer: number`: the mapping is that
+      buffer's alone. It is looked up before the editor's, and goes when
+      the buffer does;
+    * `desc: "..."`.
+
+  `<Leader>` and `<LocalLeader>` in the keys are `g:mapleader` and
+  `g:maplocalleader` as they are when the mapping is made (a backslash when
+  unset).
+
+      map(:normal, "K", "my.lookup", buffer: true, nowait: true)
   """
-  @spec map(atom, String.t(), String.t() | {:keys, String.t()}, keyword) ::
+  @spec map(
+          atom | [atom],
+          String.t(),
+          String.t() | {String.t(), list} | {:keys, String.t()},
+          keyword
+        ) ::
           :ok | {:error, String.t()}
   def map(mode, keys, binding, opts \\ []) do
-    Workspace.update(fn s ->
-      case opts[:buffer] do
-        nil -> {%{s | keymap: Keymap.put(s.keymap, mode, keys, binding)}, :ok}
-        buffer -> buffer_keymap(s, buffer, &Keymap.put(&1, mode, keys, binding))
-      end
-    end)
+    Workspace.update(&Mappings.map(&1, mode, keys, binding, opts))
   end
 
-  # Change the keymap that belongs to one buffer.
-  defp buffer_keymap(s, buffer, fun) do
-    id = if buffer == true, do: elem(Session.doc_of(s), 0), else: buffer
+  @doc """
+  The mappings of a mode, this buffer's first, newest first: each `%{lhs:,
+  rhs:, mode:, buffer:, remap:, nowait:, silent:, desc:}`, where `rhs` is
+  `{:keys, keys}` or `{:command, name, args}`.
+  """
+  @spec mappings(atom) :: [map]
+  def mappings(mode \\ :normal), do: Workspace.read(&Mappings.list(&1, mode))
 
-    case s.docs[id] do
-      nil -> {s, {:error, "E86: Buffer #{id} does not exist"}}
-      doc -> {put_in(s.docs[id], %{doc | keymap: fun.(doc.keymap || Keymap.new())}), :ok}
-    end
+  @doc """
+  Put keys in the typeahead, to be read as if they came from the keyboard:
+  Vim's `feedkeys()`. They are read when the script that calls this is
+  done, after any keys already waiting.
+
+  `flags` is a string of Vim's letters: `m` the keys are mapped (so by
+  default), `n` they are not, `t` they count as typed, `i` they go before
+  what is waiting instead of after it, `x` they are read now, and so is
+  everything else that waits, before this returns.
+
+      feedkeys("ggVG")
+      feedkeys("<Esc>", "n")
+  """
+  @spec feedkeys(String.t(), String.t()) :: :ok
+  def feedkeys(keys, flags \\ "m") when is_binary(keys) and is_binary(flags) do
+    has? = &String.contains?(flags, &1)
+    opts = [remap: not has?.("n"), typed: has?.("t"), front: has?.("i")]
+    parsed = VimScenic.Core.Keys.parse(keys, simplify: false)
+
+    Workspace.update(fn s ->
+      {%{s | typeahead: Typeahead.feed(s.typeahead, parsed, opts)}, :ok}
+    end)
+
+    # with `x` the keys are read here and now: typing nothing does that
+    if has?.("x"), do: Workspace.keys(""), else: :ok
+  end
+
+  @doc """
+  Put the keys that are waiting to be read aside, so that a prompt opened
+  next does not take them for its answer: Vim's `inputsave()`.
+  `inputrestore/0` brings them back.
+  """
+  @spec inputsave() :: :ok
+  def inputsave do
+    Workspace.update(fn s -> {%{s | typeahead: Typeahead.save(s.typeahead)}, :ok} end)
+  end
+
+  @doc "Bring back the keys `inputsave/0` put aside. An error when it was not called first."
+  @spec inputrestore() :: :ok | {:error, String.t()}
+  def inputrestore do
+    Workspace.update(fn s ->
+      case Typeahead.restore(s.typeahead) do
+        {:ok, typeahead} -> {%{s | typeahead: typeahead}, :ok}
+        :error -> {s, {:error, "called inputrestore() more often than inputsave()"}}
+      end
+    end)
   end
 
   @doc """
@@ -499,15 +631,16 @@ defmodule VimScenic.API do
     end)
   end
 
-  @doc "Remove a key binding; with `buffer:`, one that belongs to a buffer."
-  @spec unmap(atom, String.t(), keyword) :: :ok | {:error, String.t()}
+  @doc """
+  Remove a mapping; with `buffer:`, one that belongs to a buffer. Where
+  there is no mapping for the keys, a key binding the editor ships with is
+  removed instead, so a default can be taken away:
+
+      unmap(:normal, "<F10>")
+  """
+  @spec unmap(atom | [atom], String.t(), keyword) :: :ok | {:error, String.t()}
   def unmap(mode, keys, opts \\ []) do
-    Workspace.update(fn s ->
-      case opts[:buffer] do
-        nil -> {%{s | keymap: Keymap.delete(s.keymap, mode, keys)}, :ok}
-        buffer -> buffer_keymap(s, buffer, &Keymap.delete(&1, mode, keys))
-      end
-    end)
+    Workspace.update(&Mappings.unmap(&1, mode, keys, opts))
   end
 
   @doc """
@@ -535,7 +668,7 @@ defmodule VimScenic.API do
           name: name,
           doc: command.doc,
           ex: command.ex,
-          keys: Keymap.keys_for(s.keymap, :normal, name)
+          keys: Mappings.keys_for(s, :normal, name)
         }
       end
     end)

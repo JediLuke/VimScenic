@@ -14,7 +14,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-171 entries: 137 to do, 9 adapted, 25 excluded.
+171 entries: 2 done, 135 to do, 9 adapted, 25 excluded.
 
 The Elixir API (step 6.3) covers each of these under its own name; `VimScenic.API.Nvim` offers them under Neovim's names.
 
@@ -30,7 +30,7 @@ The Elixir API (step 6.3) covers each of these under its own name; `VimScenic.AP
 | to do | `nvim_echo()` | Prints a message given by a list of `[text, hl_group]` "chunks". Emits a | [6.5](phase-6-plugin-platform.md#65-floating-windows-and-ui-hooks) |  |
 | to do | `nvim_eval_statusline()` | Evaluates statusline string. | [6.5](phase-6-plugin-platform.md#65-floating-windows-and-ui-hooks) |  |
 | adapted | `nvim_exec_lua()` | Executes Lua code. Arguments are available as `...` inside the chunk. The | [6.3](phase-6-plugin-platform.md#63-editor-api) | evaluates Elixir |
-| to do | `nvim_feedkeys()` | Sends input-keys to Nvim, subject to various quirks controlled by `mode` | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| done | `nvim_feedkeys()` | Sends input-keys to Nvim, subject to various quirks controlled by `mode` | [6.3](phase-6-plugin-platform.md#63-editor-api) | as feedkeys(keys, flags): the same flags; keys in Vim's notation, so there is no escape_ks to give |
 | adapted | `nvim_get_api_info()` | Returns a 2-tuple (Array), where item 0 is the current channel id and item | [6.9](phase-6-plugin-platform.md#69-remote-control) | over the remote socket; process info comes from the BEAM and the OS |
 | to do | `nvim_get_chan_info()` | Gets information about a channel. | [6.6](phase-6-plugin-platform.md#66-processes-timers-channels) |  |
 | to do | `nvim_get_color_by_name()` | Returns the 24-bit RGB value of a \|nvim_get_color_map()\| color name or | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
@@ -51,7 +51,7 @@ The Elixir API (step 6.3) covers each of these under its own name; `VimScenic.AP
 | to do | `nvim_get_runtime_file()` | Finds files in runtime directories, in 'runtimepath' order. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_get_var()` | Gets a global (g:) variable. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_get_vvar()` | Gets a v: variable. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `nvim_input()` | Queues raw user-input. Unlike \|nvim_feedkeys()\|, this uses a low-level | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| done | `nvim_input()` | Queues raw user-input. Unlike \|nvim_feedkeys()\|, this uses a low-level | [6.3](phase-6-plugin-platform.md#63-editor-api) | as keys(string): typed as from the keyboard, mapped, and waited for |
 | to do | `nvim_input_mouse()` | Send mouse event from GUI. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_list_bufs()` | Gets the current list of buffers. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_list_chans()` | Get information about all open channels. | [6.6](phase-6-plugin-platform.md#66-processes-timers-channels) |  |

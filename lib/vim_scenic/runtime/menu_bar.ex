@@ -86,7 +86,13 @@ defmodule VimScenic.Runtime.MenuBar do
 
   defp hint(s, %{command: name} = item) do
     args = item[:args] || []
-    bound = for {:normal, keys, {^name, ^args}} <- Keymap.to_list(s.keymap), do: keys
+    # the keys mapped to it, then those it ships with
+    mapped =
+      for table <- VimScenic.Runtime.Mappings.tables(s),
+          %{rhs: {:command, ^name, ^args}, lhs: lhs} <- VimScenic.Core.Maps.list(table, :normal),
+          do: Keys.format(lhs)
+
+    bound = mapped ++ for {:normal, keys, {^name, ^args}} <- Keymap.to_list(s.keymap), do: keys
 
     cond do
       bound != [] -> bound |> Enum.min_by(&String.length/1) |> Keys.describe()

@@ -17,6 +17,22 @@ defmodule VimScenic.GUI.Window do
     end
   end
 
+  @doc """
+  Close the window, if one is open. The editor goes on without it, and
+  `start/1` opens another.
+  """
+  def stop do
+    case Process.whereis(@viewport) do
+      nil ->
+        :ok
+
+      pid ->
+        {:ok, viewport} = Scenic.ViewPort.info(pid)
+        Scenic.ViewPort.stop(viewport)
+        :ok
+    end
+  end
+
   def config(opts \\ []) do
     title = opts[:title] || Application.get_env(:vim_scenic, :window_title, "VimScenic")
     size = opts[:size] || Application.get_env(:vim_scenic, :window_size, {1440, 900})

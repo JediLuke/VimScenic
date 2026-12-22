@@ -71,6 +71,10 @@ defmodule VimScenic.Core.Buffer do
             # every line was deleted, and what is left is the one empty line
             # a text always has (Vim's ML_EMPTY): there is nothing to delete
             no_lines: false,
+            # how to ask whether Ctrl-C has been pressed: whoever owns the
+            # buffer says, and a search through a long text asks between
+            # lines (nil: nothing can stop one)
+            interrupt: nil,
             # Change records (see `listen/2`): whether they are kept, and
             # those made since they were last taken, newest first.
             listening: false,
@@ -413,6 +417,7 @@ defmodule VimScenic.Core.Buffer do
 
   defp insert_cmd?(cmd) when cmd in @insert_cmds, do: true
   defp insert_cmd?({:insert_text, _}), do: true
+  defp insert_cmd?({:insert_register, _, _}), do: true
   defp insert_cmd?({:insert_move, _}), do: true
   defp insert_cmd?({:insert_goto, _}), do: true
   defp insert_cmd?(_), do: false
@@ -544,6 +549,7 @@ defmodule VimScenic.Core.Buffer do
   # ── operators ───────────────────────────────────────────────────────────
 
   defp run(buf, id, v, {:operate, op, target, count}) do
+    reg_one = reg_one?(target)
     {target, buf, search} = prepare_target(buf, v, op, target)
 
     {buf, receipt} =
@@ -566,7 +572,9 @@ defmodule VimScenic.Core.Buffer do
         how = %{
           operator: Map.get(%{delete: "d", yank: "y", change: "c"}, op, "d"),
           visual: v.visual != nil,
-          inclusive: v.visual != nil and not receipt.register.linewise
+          inclusive: v.visual != nil and not receipt.register.linewise,
+          # after these motions a delete goes to register 1 however small
+          reg_one: reg_one
         }
 
         %{receipt | yank: how}
@@ -738,6 +746,49 @@ defmodule VimScenic.Core.Buffer do
   end
 
   defp run(buf, id, v, {:insert_text, text}), do: insert_text(buf, id, v, text)
+
+  # A register put into the text being typed, as it is (CTRL-R CTRL-O and
+  # CTRL-R CTRL-P): a put before the cursor, with the cursor left after it.
+  # Whole lines go above the line being typed. With `fix`, what is put is
+  # given the indent of the line it is put in, as `]p` gives it.
+  defp run(buf, id, v, {:insert_register, %{text: text, linewise: true}, fix}) do
+    {l, _c} = v.cursor
+    lines = String.split(text, "\n")
+
+    lines =
+      if fix, do: reindent(buf, lines, indent_width(buf, Text.line!(buf.text, l))), else: lines
+
+    buf = edit(buf, id, Edit.insert({l, 0}, Enum.join(lines, "\n") <> "\n"))
+    {%{set_cursor(buf, id, {l + length(lines), 0}) | ai: false}, receipt()}
+  end
+
+  defp run(buf, id, v, {:insert_register, %{text: text}, fix}) do
+    {l, c} = v.cursor
+
+    case String.split(text, "\n") do
+      [first | [_ | _] = rest] when fix ->
+        # the lines after the first are lines of their own, the last of them
+        # with what stood after the cursor: those are given the indent
+        line = Text.line!(buf.text, l)
+        tail = String.slice(line, c..-1//1)
+        {middle, [last]} = Enum.split(rest, -1)
+        fixed = reindent(buf, middle ++ [last <> tail], indent_width(buf, line))
+
+        buf =
+          edit(
+            buf,
+            id,
+            Edit.new({l, c}, {l, String.length(line)}, Enum.join([first | fixed], "\n"))
+          )
+
+        grown = String.length(List.last(fixed)) - String.length(last <> tail)
+        cursor = {l + length(rest), max(String.length(last) + grown, 0)}
+        {%{set_cursor(buf, id, cursor) | ai: false}, receipt()}
+
+      _ ->
+        insert_text(buf, id, v, text)
+    end
+  end
 
   defp run(buf, id, v, :insert_tab) do
     buf = %{buf | ai: false}
@@ -1095,6 +1146,50 @@ defmodule VimScenic.Core.Buffer do
 
   defp prepare_motion(buf, _v, motion), do: {motion, buf, nil}
 
+  @doc """
+  The text under the cursor of a view, as the command line's CTRL-R CTRL-W
+  and its kin put it there: the `:word` (the identifier at or after the
+  cursor, as `*` takes it), the `:WORD` (up to white space either side),
+  the `:file` name (characters a file name is made of), or the `:line`.
+  Nil when there is none.
+  """
+  @spec under_cursor(t, term, :word | :WORD | :file | :line) :: String.t() | nil
+  def under_cursor(%__MODULE__{} = buf, id, kind) do
+    {l, c} = buf.views[id].cursor
+    line = Text.line!(buf.text, l)
+
+    case kind do
+      :line ->
+        line
+
+      :word ->
+        with {_start, word} <- word_at(line, c), do: word
+
+      :WORD ->
+        run_at(line, c, &(&1 not in [" ", "\t"]))
+
+      # (the characters of 'isfname' at its default)
+      :file ->
+        run_at(line, c, &(&1 =~ ~r/^[\p{L}\p{N}\/.\-_+,#$%~=]$/u))
+    end
+  end
+
+  # the run of characters `test` holds for that the column is in, or the
+  # first such run after it
+  defp run_at(line, col, test) do
+    chars = String.graphemes(line)
+
+    case Enum.find(col..(length(chars) - 1)//1, &test.(Enum.at(chars, &1))) do
+      nil ->
+        nil
+
+      at ->
+        before = chars |> Enum.take(at) |> Enum.reverse() |> Enum.take_while(test) |> Enum.reverse()
+        rest = chars |> Enum.drop(at) |> Enum.take_while(test)
+        Enum.join(before ++ rest)
+    end
+  end
+
   # The identifier at or after `col`: a run of word characters. When the
   # rest of the line has none, the run of other characters there, up to the
   # next white space. (Vim's find_ident_under_cursor.)
@@ -1135,6 +1230,17 @@ defmodule VimScenic.Core.Buffer do
   end
 
   defp prepare_target(buf, _v, _op, target), do: {target, buf, nil}
+
+  # The motions after which Vim puts what is deleted in register 1 even
+  # when it is less than a line, as Vi did: `%`, `{`, `}`, `/`, `?`, `n`,
+  # `N`, `*` and `#` (and `(`, `)` and a jump to a mark, when they are
+  # built).
+  defp reg_one?({:motion, motion}) when motion in [:match_pair, :para_fwd, :para_back], do: true
+  defp reg_one?({:motion, {:search, _, _}}), do: true
+  defp reg_one?({:motion, {:typed_search, _, _}}), do: true
+  # (`*` and `#` are searches to Vim's code, though its manual leaves them out)
+  defp reg_one?({:motion, {:search_word, _}}), do: true
+  defp reg_one?(_target), do: false
 
   # `cw` on a word behaves like `ce`.
   defp change_motion(buf, v, :change, motion) when motion in [:word_fwd, :WORD_fwd] do
@@ -2148,6 +2254,31 @@ defmodule VimScenic.Core.Buffer do
       else: white
   end
 
+  # how many columns wide the white space a line starts with is
+  defp indent_width(buf, line) do
+    white = Motion.leading_ws(line)
+    {width, _} = Cells.span(white <> "x", String.length(white), max(opt(buf, "tabstop"), 1))
+    width
+  end
+
+  # Lines with their indent made over, as Vim's put does with PUT_FIXINDENT:
+  # the first line that is not empty is given `width`, and the ones after it
+  # keep their indent relative to that one. Empty lines stay empty.
+  defp reindent(buf, lines, width) do
+    {lines, _diff} =
+      Enum.map_reduce(lines, nil, fn
+        "", diff ->
+          {"", diff}
+
+        line, diff ->
+          own = indent_width(buf, line)
+          diff = diff || width - own
+          {indent_string(max(own + diff, 0), buf) <> String.replace(line, ~r/^[ \t]+/, ""), diff}
+      end)
+
+    lines
+  end
+
   defp indent_string(width, buf) do
     tab = max(opt(buf, "tabstop"), 1)
 
@@ -2204,7 +2335,8 @@ defmodule VimScenic.Core.Buffer do
     VimRegex.context(buf.text, v.cursor,
       tabstop: tab,
       marks: marks,
-      visual: visual_area(buf, v, tab)
+      visual: visual_area(buf, v, tab),
+      interrupt: buf.interrupt
     )
   end
 

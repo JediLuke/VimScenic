@@ -57,7 +57,7 @@ defmodule VimScenic.Core.Options do
       "With 'ignorecase', a pattern that has a capital letter in it matches case after all",
     "scrolloff" => "How many lines are kept in view above and below the cursor",
     "clipboard" =>
-      "With unnamedplus, yanks and deletes also go to the system clipboard and puts come from it",
+      "With unnamedplus, yanks and deletes also go to the system clipboard and puts come from it; with unnamed, the selection",
     "updatetime" =>
       "How many milliseconds pass without a key in Normal mode before CursorHold is announced",
     "maxmempattern" =>
@@ -65,7 +65,26 @@ defmodule VimScenic.Core.Options do
     "redrawtime" =>
       "How many milliseconds highlighting what the last search matches may take, before it is left out",
     "regexpengine" =>
-      "Which of Vim's two pattern engines to use: taken, and ignored (there is one here)"
+      "Which of Vim's two pattern engines to use: taken, and ignored (there is one here)",
+    "timeout" =>
+      "Keys that begin a mapping are waited on for 'timeoutlen' only; without it, until the next key",
+    "timeoutlen" => "How many milliseconds the rest of a mapping is waited for",
+    "ttimeout" =>
+      "A terminal's key code is waited on for 'ttimeoutlen' only: taken, and ignored (keys come whole from the window)",
+    "ttimeoutlen" =>
+      "How many milliseconds the rest of a terminal's key code is waited for: taken, and ignored",
+    "maxmapdepth" =>
+      "How many times in a row mappings may stand for mappings before it is given up with E223",
+    "langmap" =>
+      "Characters of another keyboard layout, and the command characters they are in Normal mode",
+    "langremap" => "'langmap' applies to what a mapping gives as well as to what is typed",
+    "langnoremap" => "The opposite of 'langremap', and kept in step with it",
+    "iminsert" =>
+      "1: what is typed as text in Insert mode goes through :lmap mappings; CTRL-^ switches it",
+    "imsearch" => "As 'iminsert', for a search pattern being typed; -1 is the value of 'iminsert'",
+    "imdisable" =>
+      "Use no input method: taken, and ignored (characters come composed from the window)",
+    "imcmdline" => "Use an input method on the command line: taken, and ignored"
   }
 
   @file_path Path.expand("../../../priv/options.exs", __DIR__)
@@ -196,8 +215,15 @@ defmodule VimScenic.Core.Options do
       name in ~w(tabstop) and value < 1 ->
         {:error, "E487: Argument must be positive"}
 
-      name in ~w(shiftwidth scrolloff) and value < 0 ->
+      name in ~w(shiftwidth scrolloff timeoutlen) and value < 0 ->
         {:error, "E487: Argument must be positive"}
+
+      # (Neovim has no input method of its own: 2 is not a value there)
+      name == "iminsert" and value not in 0..1 ->
+        {:error, "E474: Invalid argument"}
+
+      name == "imsearch" and value not in -1..1 ->
+        {:error, "E474: Invalid argument"}
 
       true ->
         :ok
@@ -205,9 +231,17 @@ defmodule VimScenic.Core.Options do
   end
 
   def check(%{type: :string, name: "clipboard"}, value) when is_binary(value) do
-    # the one value VimScenic acts on yet; Vim's others are refused, not
-    # taken and ignored, since they would change where yanked text goes
-    if value in ["", "unnamedplus"], do: :ok, else: {:error, "E474: Invalid argument"}
+    # `unnamed` (the selection, `"*`), `unnamedplus` (the clipboard, `"+`)
+    # or both
+    flags = String.split(value, ",", trim: true)
+
+    if Enum.all?(flags, &(&1 in ["unnamed", "unnamedplus"])) and flags == Enum.uniq(flags),
+      do: :ok,
+      else: {:error, "E474: Invalid argument"}
+  end
+
+  def check(%{type: :string, name: "langmap"}, value) when is_binary(value) do
+    with {:ok, _table} <- VimScenic.Core.Langmap.parse(value), do: :ok
   end
 
   def check(%{type: :string}, value) when is_binary(value), do: :ok

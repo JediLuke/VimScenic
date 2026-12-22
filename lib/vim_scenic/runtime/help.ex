@@ -21,9 +21,9 @@ defmodule VimScenic.Runtime.Help do
   help.
   """
 
-  alias VimScenic.Core.{Events, Keymap, Vim}
+  alias VimScenic.Core.{Events, Vim}
   alias VimScenic.Core.Ex.Table, as: ExTable
-  alias VimScenic.Runtime.{Commands, Session, Workspace}
+  alias VimScenic.Runtime.{Commands, Mappings, Session, Workspace}
 
   @sections [
     {"normal", "NORMAL MODE"},
@@ -147,7 +147,7 @@ defmodule VimScenic.Runtime.Help do
     rows =
       for {name, command} <- Enum.sort(s.commands) do
         ex = Enum.map_join(command.ex, " ", &Commands.ex_shown/1)
-        keys = s.keymap |> Keymap.keys_for(:normal, name) |> Enum.join(" ")
+        keys = s |> Mappings.keys_for(:normal, name) |> Enum.join(" ")
         {[name, ex, keys, command.doc], [name | Enum.map(command.ex, &(":" <> &1))]}
       end
 

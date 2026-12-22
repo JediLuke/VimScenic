@@ -14,7 +14,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-364 entries: 10 done, 3 partial, 334 to do, 17 excluded.
+364 entries: 20 done, 4 partial, 323 to do, 17 excluded.
 
 | Status | Option | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -152,10 +152,10 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'icon'` | let Vim set the text of the window icon (boolean, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'iconstring'` | string to use for the Vim icon text (string, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | done | `'ignorecase'` | ignore case in search patterns (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | \c and \C in a pattern override it |
-| to do | `'imcmdline'` | use IM when starting to edit a command line | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
-| to do | `'imdisable'` | do not use the IM in any mode | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
-| to do | `'iminsert'` | use :lmap or IM in Insert mode (number, local to buffer) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
-| to do | `'imsearch'` | use :lmap or IM when typing a search pattern (number, local to buffer) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
+| done | `'imcmdline'` | use IM when starting to edit a command line | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | taken and ignored |
+| done | `'imdisable'` | do not use the IM in any mode | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | taken and ignored |
+| partial | `'iminsert'` | use :lmap or IM in Insert mode (number, local to buffer) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | 1 puts what is typed as text in Insert mode, and the character f t r take, through :lmap mappings; CTRL-^ switches it. Not yet: set by 'keymap' (step 6.1) |
+| done | `'imsearch'` | use :lmap or IM when typing a search pattern (number, local to buffer) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | as 'iminsert', for a search pattern being typed; -1 is the value of 'iminsert' |
 | to do | `'inccommand'` | (string, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `'include'` | pattern to be used to find an include file (string, global or local to buffer) | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `'includeexpr'` | expression used to process an include line (string, local to buffer) | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
@@ -171,9 +171,9 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'keymap'` | name of a keyboard mapping (string, local to buffer) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
 | to do | `'keymodel'` | enable starting/stopping selection with keys (string, global) | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | to do | `'keywordprg'` | program to use for the "K" command (string, global or local to buffer) | [7.8](phase-7-built-in-subsystems.md#78-help) |  |
-| to do | `'langmap'` | alphabetic characters for other language mode (string, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
+| done | `'langmap'` | alphabetic characters for other language mode (string, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | typed characters are read as the command characters they stand for where a command is expected, before mappings; not for text (Insert mode, the command line, after f t r) |
 | excluded | `'langmenu'` | language to be used for the menus (string, global) |  | translated menus are not planned |
-| to do | `'langremap'` | do apply 'langmap' to mapped characters (boolean, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
+| done | `'langremap'` | do apply 'langmap' to mapped characters (boolean, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | 'langmap' applies to what a mapping gives too |
 | to do | `'laststatus'` | tells when last window has status lines (number, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'lazyredraw'` | don't redraw while executing macros (boolean, global) | [8.3](phase-8-application.md#83-performance-limits) |  |
 | to do | `'lhistory'` | maximum number of location lists in history (number, local to window) | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
@@ -193,7 +193,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'matchtime'` | tenths of a second to show matching paren (number, global) | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `'maxcombine'` | maximum nr of combining characters displayed | [4.3](phase-4-display.md#43-characters-and-cells) |  |
 | excluded | `'maxfuncdepth'` | maximum recursive depth for user functions (number, global) |  | a Vimscript limit |
-| to do | `'maxmapdepth'` | maximum recursive depth for mapping (number, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
+| done | `'maxmapdepth'` | maximum recursive depth for mapping (number, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | mappings that stand for mappings this many times in a row without a key coming of it are given up with E223 |
 | partial | `'maxmempattern'` | maximum memory (in Kbyte) used for pattern search (number, global) | [0.5](phase-0-foundations.md#05-vim-regular-expressions) | a match that goes too far is given up with E363, as in Vim; here the measure is steps of matching (2000 for each kilobyte), not memory |
 | to do | `'maxsearchcount'` | (number, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `'menuitems'` | maximum number of items in a menu (number, global) | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
@@ -328,14 +328,14 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'thesaurus'` | list of thesaurus files for keyword completion (string, global or local to buffer) | [7.4](phase-7-built-in-subsystems.md#74-completion-and-snippets) |  |
 | to do | `'thesaurusfunc'` | function to be used for thesaurus completion (string, global or local to buffer) | [7.4](phase-7-built-in-subsystems.md#74-completion-and-snippets) |  |
 | to do | `'tildeop'` | tilde command "~" behaves like an operator (boolean, global) | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| to do | `'timeout'` | time out on mappings and key codes (boolean, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
-| to do | `'timeoutlen'` | time out time in milliseconds (number, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
+| done | `'timeout'` | time out on mappings and key codes (boolean, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | keys that begin a mapping wait for 'timeoutlen' and are then read as they are; without it they wait for the next key |
+| done | `'timeoutlen'` | time out time in milliseconds (number, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | how long the rest of a mapping is waited for; 0 does not wait |
 | to do | `'title'` | let Vim set the title of the window (boolean, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'titlelen'` | percentage of 'columns' used for window title (number, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'titleold'` | old title, restored when exiting (string, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'titlestring'` | string to use for the Vim window title (string, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
-| to do | `'ttimeout'` | time out on mappings (boolean, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
-| to do | `'ttimeoutlen'` | time out time for key codes in milliseconds (number, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
+| done | `'ttimeout'` | time out on mappings (boolean, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | taken and ignored |
+| done | `'ttimeoutlen'` | time out time for key codes in milliseconds (number, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | taken and ignored |
 | excluded | `'ttyfast'` | (boolean, global) |  | terminal UI only; VimScenic draws its own window |
 | excluded | `'ttytype'` | alias for 'term' |  | terminal UI only; VimScenic draws its own window |
 | to do | `'undodir'` | where to store undo files (string, global) | [5.3](phase-5-files-persistence-lists.md#53-persistent-undo) |  |
