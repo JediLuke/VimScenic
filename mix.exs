@@ -119,7 +119,7 @@ defmodule VimScenic.MixProject do
         :sexy_spex,
         "../spex",
         "https://github.com/JediLuke/spex.git",
-        "fc1c21f74913c9d6899821b8265b1607c505b48b",
+        "bd9c228fabd4dd9b2a8a33c5e4cbc0b2f05c0895",
         only: [:test, :dev],
         override: true
       ),
