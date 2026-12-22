@@ -23,20 +23,20 @@ defmodule VimScenic.Runtime.Picker do
       %{
         name: "command.palette",
         doc: "Find a command by name and run it",
-        ex: ~w(palette),
+        ex: ~w(Palette),
         run: &palette/2
       },
       %{
         name: "picker.files",
         doc: "Find a file in the project by name",
-        ex: ~w(files),
+        ex: ~w(Files),
         run: &files/2
       },
-      %{name: "picker.buffers", doc: "Find an open buffer by name", ex: ~w(pick), run: &buffers/2},
+      %{name: "picker.buffers", doc: "Find an open buffer by name", ex: ~w(Pick), run: &buffers/2},
       %{
         name: "picker.grep",
         doc: "Search the project as you type",
-        ex: ~w(livegrep lg),
+        ex: ~w(LiveGrep),
         run: &grep/2
       }
     ]

@@ -134,8 +134,9 @@ defmodule VimScenic.Core.Keymap do
           {:normal, "[q", "search.previous_result"},
           {:normal, "]c", "diff.next_hunk"},
           {:normal, "[c", "diff.previous_hunk"},
-          {:normal, "]f", "diff.next_file"},
-          {:normal, "[f", "diff.previous_file"},
+          # (`]f` and `[f` are Vim's, the same as `gf`)
+          {:normal, "]F", "diff.next_file"},
+          {:normal, "[F", "diff.previous_file"},
           # misc
           {:normal, "<C-l>", "search.clear_highlight"},
           {:normal, "<C-g>", "buffer.info"},

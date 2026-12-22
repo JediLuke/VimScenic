@@ -178,7 +178,7 @@ defmodule VimScenic.RecoverySpex do
     scenario "the tree's document dies: the dock closes and can be opened again" do
       given_ "the tree beside a file", context do
         Window.start_with(%{"a.txt" => "alpha\n"}, open: "a.txt")
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -199,8 +199,8 @@ defmodule VimScenic.RecoverySpex do
         {:ok, context}
       end
 
-      and_ ":tree opens a fresh one", context do
-        Window.keys(":tree<CR>")
+      and_ ":Tree opens a fresh one", context do
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)

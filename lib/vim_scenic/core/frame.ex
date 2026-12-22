@@ -55,7 +55,7 @@ defmodule VimScenic.Core.Frame do
   def build(%Buffer{} = buf, view_id, opts \\ []) do
     v = Map.fetch!(buf.views, view_id)
     decorate = Keyword.get(opts, :decorate, fn _line, _text -> {[], nil} end)
-    tab = buf.opts.tab_width
+    tab = Buffer.option(buf, "tabstop")
     total = Text.line_count(buf.text)
     selection = selection(v)
 

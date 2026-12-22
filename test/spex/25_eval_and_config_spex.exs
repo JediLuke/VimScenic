@@ -30,7 +30,7 @@ defmodule VimScenic.EvalAndConfigSpex do
     "demo.stamp",
     "Put STAMP at the start of the line",
     fn _args -> keys("ISTAMP <Esc>") end,
-    ex: ["stamp"]
+    ex: ["Stamp"]
   )
 
   map(:normal, "<Space>s", "demo.stamp")
@@ -200,14 +200,14 @@ defmodule VimScenic.EvalAndConfigSpex do
       end
     end
 
-    scenario ":evalbuffer evaluates the buffer" do
+    scenario ":EvalBuffer evaluates the buffer" do
       given_ "a buffer of Elixir", context do
         Window.start_with(%{"calc.exs" => "a = 20\nb = 22\na + b\n"}, open: "calc.exs")
         {:ok, context}
       end
 
-      when_ ":evalbuffer is run", context do
-        Window.keys(":evalbuffer<CR>")
+      when_ ":EvalBuffer is run", context do
+        Window.keys(":EvalBuffer<CR>")
         {:ok, context}
       end
 
@@ -243,7 +243,7 @@ defmodule VimScenic.EvalAndConfigSpex do
       end
 
       and_ "its ex name runs it", context do
-        Window.keys("j:stamp<CR>")
+        Window.keys("j:Stamp<CR>")
         Window.await_text(1, "STAMP third")
         {:ok, context}
       end
@@ -343,7 +343,7 @@ defmodule VimScenic.EvalAndConfigSpex do
       end
 
       then_ "before it is sourced, the command does not exist", context do
-        Window.keys(":stamp<CR>")
+        Window.keys(":Stamp<CR>")
         Window.await_message("Not an editor command")
         {:ok, context}
       end
@@ -351,7 +351,7 @@ defmodule VimScenic.EvalAndConfigSpex do
       and_ "after :source, it does", context do
         Window.keys(":source extra.exs<CR>")
         Window.await(fn -> Enum.any?(VimScenic.API.commands(), &(&1.name == "demo.stamp")) end)
-        Window.keys(":stamp<CR>")
+        Window.keys(":Stamp<CR>")
         Window.await_all_rows(1, ["STAMP line"])
         {:ok, context}
       end
@@ -414,7 +414,7 @@ defmodule VimScenic.EvalAndConfigSpex do
         Window.start_with(%{"a.txt" => "safe\n"}, open: "a.txt")
 
         Window.keys(
-          ~s|:eval define_command("demo.bad", "Always fails", fn _ -> raise "nope" end, ex: ["bad"])<CR>|
+          ~s|:eval define_command("demo.bad", "Always fails", fn _ -> raise "nope" end, ex: ["Bad"])<CR>|
         )
 
         Window.await(fn -> Enum.any?(VimScenic.API.commands(), &(&1.name == "demo.bad")) end)
@@ -422,7 +422,7 @@ defmodule VimScenic.EvalAndConfigSpex do
       end
 
       when_ "it is run", context do
-        Window.keys(":bad<CR>")
+        Window.keys(":Bad<CR>")
         {:ok, context}
       end
 
@@ -439,7 +439,7 @@ defmodule VimScenic.EvalAndConfigSpex do
         Window.start_with(%{"a.txt" => "one\ntwo\n"}, open: "a.txt")
 
         Window.keys(
-          ~s|:eval define_command("demo.slow", "Waits", fn _ -> Process.sleep(500); keys("Gdd") end, ex: ["slow"])<CR>|
+          ~s|:eval define_command("demo.slow", "Waits", fn _ -> Process.sleep(500); keys("Gdd") end, ex: ["Slow"])<CR>|
         )
 
         Window.await(fn -> Enum.any?(VimScenic.API.commands(), &(&1.name == "demo.slow")) end)
@@ -447,7 +447,7 @@ defmodule VimScenic.EvalAndConfigSpex do
       end
 
       when_ "it is started and keys are pressed straight away", context do
-        Window.keys(":slow<CR>")
+        Window.keys(":Slow<CR>")
         Window.keys("x")
         {:ok, context}
       end
@@ -463,7 +463,7 @@ defmodule VimScenic.EvalAndConfigSpex do
       end
     end
 
-    scenario ":evalbuffer with a range runs only those lines" do
+    scenario ":EvalBuffer with a range runs only those lines" do
       given_ "a buffer of four lines of Elixir, the third with a side effect", context do
         code = "a = 2\nb = a * 21\nmessage(\"should not run\")\nb + 1\n"
         Window.start_with(%{"code.exs" => code}, open: "code.exs")
@@ -471,7 +471,7 @@ defmodule VimScenic.EvalAndConfigSpex do
       end
 
       when_ "lines 1 and 2 are evaluated", context do
-        Window.keys(":1,2evalbuffer<CR>")
+        Window.keys(":1,2EvalBuffer<CR>")
         {:ok, context}
       end
 
@@ -482,7 +482,7 @@ defmodule VimScenic.EvalAndConfigSpex do
       end
 
       and_ "a selection evaluates the lines selected", context do
-        Window.keys("ggV:evalbuffer<CR>")
+        Window.keys("ggV:EvalBuffer<CR>")
         Window.await_message("=> 2")
         assert Window.mode(1) == "NORMAL"
         {:ok, context}

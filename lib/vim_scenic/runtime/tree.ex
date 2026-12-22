@@ -10,12 +10,12 @@ defmodule VimScenic.Runtime.Tree do
 
   def commands do
     [
-      %{name: "tree.toggle", doc: "Show or hide the file tree", ex: ~w(tree), run: &toggle/2},
+      %{name: "tree.toggle", doc: "Show or hide the file tree", ex: ~w(Tree), run: &toggle/2},
       %{name: "tree.focus", doc: "Go to the file tree, opening it if needed", run: &focus/2},
       %{
         name: "tree.reveal",
         doc: "Show the current file in the tree",
-        ex: ~w(reveal),
+        ex: ~w(Reveal),
         run: &reveal/2
       },
       %{

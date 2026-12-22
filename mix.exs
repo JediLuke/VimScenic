@@ -31,14 +31,21 @@ defmodule VimScenic.MixProject do
   end
 
   def cli do
-    [preferred_envs: [spex: :test, precommit: :test, "test.oracle": :test]]
+    [preferred_envs: [spex: :test, precommit: :test, "test.oracle": :test, parity: :test]]
   end
 
   defp aliases do
     [
       precommit: [&strict_compile/1, "format --check-formatted", "test"],
       # only the tests that compare VimScenic with the real Neovim
-      "test.oracle": ["test --only oracle"]
+      "test.oracle": ["test --only oracle"],
+      # regenerate the parity tables (docs/parity, priv) and say how far each step is
+      parity: [
+        "cmd python3 scripts/parity/ex_table.py",
+        "cmd python3 scripts/parity/key_table.py",
+        "cmd python3 scripts/parity/options_table.py",
+        "cmd python3 scripts/parity/render.py --steps"
+      ]
     ]
   end
 

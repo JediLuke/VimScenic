@@ -174,6 +174,16 @@ defmodule VimScenic.Oracle do
     end)
   end
 
+  @doc """
+  Run Lua in a Neovim started for the purpose and return what it returns:
+  `code` is a chunk, `args` what it finds in `...`.
+
+      Oracle.lua("return vim.fn.fullcommand(...)", ["s"])
+      #=> "substitute"
+  """
+  @spec lua(String.t(), [term]) :: term
+  def lua(code, args \\ []), do: session(&request(&1, "nvim_exec_lua", [code, args]))
+
   @doc false
   def fixture({lines, cursor}) when is_list(lines), do: {lines, cursor}
 

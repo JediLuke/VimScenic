@@ -8,8 +8,8 @@ Counts of Neovim v0.13.0 entries by table.
 
 | Table | Entries | Done | Partial | To do | Adapted | Excluded |
 |---|---|---|---|---|---|---|
-| Insert mode | 98 | 20 | 2 | 75 | 0 | 1 |
-| Normal mode | 199 | 108 | 10 | 80 | 1 | 0 |
+| Insert mode | 98 | 22 | 2 | 73 | 0 | 1 |
+| Normal mode | 199 | 109 | 10 | 79 | 1 | 0 |
 | Text objects | 38 | 32 | 0 | 6 | 0 | 0 |
 | Window commands (CTRL-W) | 75 | 24 | 0 | 51 | 0 | 0 |
 | Square bracket commands | 48 | 0 | 2 | 46 | 0 | 0 |
@@ -17,14 +17,14 @@ Counts of Neovim v0.13.0 entries by table.
 | Commands starting with z | 52 | 3 | 3 | 46 | 0 | 0 |
 | Operator-pending mode | 3 | 0 | 0 | 3 | 0 | 0 |
 | Visual mode | 85 | 57 | 0 | 28 | 0 | 0 |
-| Command-line editing | 53 | 15 | 9 | 29 | 0 | 0 |
-| Ex commands | 564 | 28 | 18 | 447 | 15 | 56 |
-| Options | 364 | 3 | 6 | 338 | 0 | 17 |
+| Command-line editing | 53 | 17 | 9 | 27 | 0 | 0 |
+| Ex commands | 564 | 34 | 17 | 442 | 15 | 56 |
+| Options | 364 | 8 | 1 | 338 | 0 | 17 |
 | Events | 136 | 0 | 0 | 130 | 5 | 1 |
 | API functions | 171 | 0 | 0 | 137 | 9 | 25 |
 | Vimscript functions | 446 | 0 | 0 | 269 | 150 | 27 |
 | Lua API functions | 459 | 0 | 0 | 322 | 137 | 0 |
-| **All** | **2857** | **298** | **50** | **2065** | **317** | **127** |
+| **All** | **2857** | **314** | **44** | **2055** | **317** | **127** |
 
 Entries each step closes. A step also has work no table row names; its checklist is in the phase file.
 
@@ -42,30 +42,30 @@ Entries each step closes. A step also has work no table row names; its checklist
 | [1.4](phase-1-grammar.md#14-macros) Macros | 9 | 0 | 0 | 9 |
 | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) Visual block, Select mode, the rest of Visual | 30 | 8 | 0 | 22 |
 | [1.6](phase-1-grammar.md#16-replace-modes) Replace modes | 3 | 0 | 0 | 3 |
-| [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) Remaining motions and scrolling | 121 | 61 | 7 | 53 |
+| [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) Remaining motions and scrolling | 121 | 62 | 7 | 52 |
 | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) Remaining operators and Normal commands | 82 | 43 | 1 | 38 |
 | [1.9](phase-1-grammar.md#19-text-objects) Text objects | 76 | 64 | 0 | 12 |
-| [1.10](phase-1-grammar.md#110-insert-mode) Insert mode | 85 | 23 | 2 | 60 |
+| [1.10](phase-1-grammar.md#110-insert-mode) Insert mode | 85 | 25 | 2 | 58 |
 | [1.11](phase-1-grammar.md#111-formatting-text) Formatting text | 14 | 0 | 0 | 14 |
-| [1.12](phase-1-grammar.md#112-indenting) Indenting | 33 | 6 | 4 | 23 |
+| [1.12](phase-1-grammar.md#112-indenting) Indenting | 33 | 10 | 0 | 23 |
 | [1.13](phase-1-grammar.md#113-undo-tree) Undo tree | 13 | 2 | 0 | 11 |
 | [1.14](phase-1-grammar.md#114-search-and-substitute) Search and substitute | 29 | 9 | 3 | 17 |
 | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) Repeat, counts, forced motions | 14 | 9 | 1 | 4 |
 | [1.16](phase-1-grammar.md#116-multiple-cursors) Multiple cursors | 4 | 0 | 0 | 4 |
 | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) Ex parser: ranges, modifiers, bars | 25 | 5 | 0 | 20 |
 | [2.2](phase-2-command-line.md#22-ex-editing-commands) Ex editing commands | 31 | 0 | 0 | 31 |
-| [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) Command-line editing, completion, history, cmdwin | 67 | 15 | 9 | 43 |
-| [2.4](phase-2-command-line.md#24-set-and-friends) `:set` and friends | 4 | 0 | 1 | 3 |
+| [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) Command-line editing, completion, history, cmdwin | 67 | 17 | 9 | 41 |
+| [2.4](phase-2-command-line.md#24-set-and-friends) `:set` and friends | 4 | 0 | 3 | 1 |
 | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) Mappings, abbreviations, user commands, menus | 99 | 0 | 0 | 99 |
 | [2.6](phase-2-command-line.md#26-messages) Messages | 23 | 0 | 0 | 23 |
 | [2.7](phase-2-command-line.md#27-scripting-commands-in-elixir) Scripting commands in Elixir | 12 | 0 | 2 | 10 |
 | [2.8](phase-2-command-line.md#28-shell-and-directories) Shell and directories | 25 | 1 | 1 | 23 |
-| [3.1](phase-3-windows-buffers-tabs.md#31-windows) Windows | 95 | 28 | 3 | 64 |
-| [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) Buffer list | 53 | 8 | 2 | 43 |
+| [3.1](phase-3-windows-buffers-tabs.md#31-windows) Windows | 95 | 30 | 1 | 64 |
+| [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) Buffer list | 53 | 10 | 1 | 42 |
 | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) Argument list | 25 | 0 | 0 | 25 |
 | [3.4](phase-3-windows-buffers-tabs.md#34-tab-pages) Tab pages | 26 | 0 | 0 | 26 |
 | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) Finding files and include search | 44 | 0 | 0 | 44 |
-| [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) Wrapping and sideways scrolling | 21 | 0 | 1 | 20 |
+| [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) Wrapping and sideways scrolling | 21 | 1 | 0 | 20 |
 | [4.2](phase-4-display.md#42-columns-beside-the-text) Columns beside the text | 9 | 0 | 0 | 9 |
 | [4.3](phase-4-display.md#43-characters-and-cells) Characters and cells | 11 | 0 | 0 | 11 |
 | [4.4](phase-4-display.md#44-folding) Folding | 48 | 0 | 0 | 48 |
@@ -74,7 +74,7 @@ Entries each step closes. A step also has work no table row names; its checklist
 | [4.7](phase-4-display.md#47-file-types-and-syntax-colouring) File types and syntax colouring | 10 | 0 | 0 | 10 |
 | [4.8](phase-4-display.md#48-popup-menu-and-floating-surfaces) Popup menu and floating surfaces | 7 | 0 | 0 | 7 |
 | [4.9](phase-4-display.md#49-mouse) Mouse | 29 | 4 | 0 | 25 |
-| [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) Reading and writing files | 36 | 9 | 0 | 27 |
+| [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) Reading and writing files | 36 | 11 | 0 | 25 |
 | [5.2](phase-5-files-persistence-lists.md#52-swap-files-and-recovery) Swap files and recovery | 7 | 0 | 0 | 7 |
 | [5.3](phase-5-files-persistence-lists.md#53-persistent-undo) Persistent undo | 5 | 0 | 0 | 5 |
 | [5.4](phase-5-files-persistence-lists.md#54-shada) ShaDa | 5 | 0 | 0 | 5 |

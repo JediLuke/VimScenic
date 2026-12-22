@@ -133,7 +133,7 @@ Vim's quickfix, and project search fills it.
       (items, title, context, idx, id, nr, size, changedtick, winid,
       qfbufnr, quickfixtextfunc, lines + efm).
 - [ ] **`QuickFixCmdPre`, `QuickFixCmdPost`.**
-- [ ] The existing `:replace` preview stays as it is, listed in the plan
+- [ ] The existing `:Replace` preview stays as it is, listed in the plan
       as a bundled plugin on top of this list (6.10).
 
 **Where:** new pure `core/quickfix.ex`; `providers/search.ex` and

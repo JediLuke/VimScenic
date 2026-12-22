@@ -63,97 +63,151 @@ how far along we are.
       phase 2 that only change text, cursor, registers or marks. (The
       oracle already takes `:command<CR>` as keys; what is missing is the
       runtime's Ex commands on the VimScenic side of the comparison, which
-      today's simulator has only a few of.)
-- [ ] **Progress report.** `scripts/parity/render.py` regenerates the tables
-      in this directory from `scripts/parity/have.json`; `mix parity` runs it
+      today's simulator has only a few of.) One part is in place because it
+      needs no editing: which command a typed name stands for is checked
+      against Neovim's own `fullcommand()` for every prefix of every
+      command name and every name of one to three letters
+      (`test/oracle/ex_names_test.exs`).
+- [x] **Progress report.** `mix parity` regenerates the tables in this
+      directory from `scripts/parity/have.json`, and the two tables the
+      editor itself reads (`priv/ex_commands.exs`, `priv/vim_keys.exs`: the
+      names of Vim's Ex commands and its keys, from the same inventory),
       and prints the count of entries done per step. A step is not finished
       until its rows in `have.json` say `have` and the tables are
-      regenerated in the same commit. (The script and the tables are there;
-      the `mix parity` task is not.)
-- [ ] **Documentation gate.** Documentation is on the list, not after
+      regenerated in the same commit; `test/core/parity_tables_test.exs`
+      fails when they are stale.
+- [x] **Documentation gate.** Documentation is on the list, not after
       it. Every command (Vim's and VimScenic's own), key binding, option
       and API function carries a description where it is defined, and the
       program shows it: `:help {name}`, `:Commands`, the command bar and
-      the menus. A test fails when anything registered has no description,
-      and when a row is marked `done` with no help entry. Until the manual
-      of step 7.8 exists, `:help` is generated from these descriptions.
-- [ ] **Recognition test.** A test loads the key tables and checks that
-      every key marked `have` is accepted by `Core.Vim` (does not come back
-      as unknown) and every key not yet built is answered with "not in this
-      version" and not silently taken for something else.
+      the menus (the message line says what the selected item does). A
+      test fails when anything registered has no description, and when a
+      row is marked `done` with no help entry
+      (`test/runtime/documentation_test.exs`). Until the manual of step 7.8
+      exists, `:help` is one page generated from these descriptions
+      (`runtime/help.ex`); `:help dd`, `:help i_CTRL-W`, `:help :w` and
+      `:help 'tabstop'` open it at the entry, by Vim's own help tags. The
+      keys' descriptions are in `core/vim/help.ex`. From here on a step
+      that sets a row to `have` writes its line of help in the same commit,
+      or the gate fails.
+- [x] **Recognition test.** `test/core/recognition_test.exs` types every
+      key of Neovim's key indexes at the interpreter, in its mode, and
+      checks that every key marked `have` is taken as a command and every
+      key not yet built is answered with "not in this version" and is
+      neither read as something else nor dropped without a word. To make
+      that true the interpreter was given Vim's whole key table
+      (`core/vim/table.ex`): a key its grammar does not know is looked up
+      there, and one Vim has is answered as not built after taking what it
+      takes in Vim: an operator its motion (`gqap` is no longer `a` and a
+      typed `p`), a key that takes a character that character (`]f` is no
+      longer `f` waiting for one). The same holds for the command line
+      (step 2.1's table: `E319` for a command of Vim's that is not built).
 
 **Where:** `test/support/`, `test/oracle/`, `scripts/parity/`, `mix.exs`
-(aliases). Nothing in `lib/`.
+(aliases); in `lib/`, the two tables of Vim's names and the help page
+(`core/ex/table.ex`, `core/vim/table.ex`, `core/vim/help.ex`,
+`runtime/help.ex`).
 **Done when:** the existing grammar passes 10,000 generated oracle cases, or
 each difference found is either fixed or written down in the tables as a
 `partial` with its reason.
-**Where it stands:** the first four items and the table check are done. The
-existing grammar passes 10,000 generated cases of each kind; getting there
-is what the "corrections" at the head of [phase 1](phase-1-grammar.md)
-record, with the differences still open written down beside them.
+**Where it stands:** done, except Ex cases through the oracle, which wait
+for the Ex commands of phase 2 to exist on VimScenic's side. The existing
+grammar passes 10,000 generated cases of each kind; getting there is what
+the "corrections" at the head of [phase 1](phase-1-grammar.md) record, with
+the differences still open written down beside them.
 
 ## 0.2 Options system
 
-Today six options live in a map on the buffer and `:set` changes them for
-every buffer. Neovim has 364, each with a type, a scope and a default.
+Before this step six options lived in a map on the buffer and `:set`
+changed them for every buffer. Neovim has 379 (364 in its manual, and the
+old names it still takes), each with a type, a scope and a default.
 
-- [ ] **`Core.Options` registry.** One entry per option: name, short name,
+- [x] **`Core.Options` registry.** One entry per option: name, short name,
       type (`:boolean | :number | :string`), for strings whether it is a
       comma list, a flag list or free text, scope (`:global`, `:buffer`,
-      `:window`, or global-local), default, a validator, and whether it is
-      *implemented*, *accepted and ignored* (so configs do not fail), or
+      `:window`, `:tab`, and whether it is global-local), default, a check
+      of its values, and whether it is *built* (it has its line of help),
+      *known* (taken, kept and given back, so configs do not fail), or
       *unknown*. The registry is generated at compile time from
-      `priv/options.exs`, which lists all 364.
+      `priv/options.exs`, which lists all 379 and is written by
+      `scripts/parity/options_table.py` from Neovim's own table
+      (`nvim_get_all_options_info()`); `test/oracle/options_test.exs` holds
+      it to that table. A default that depends on the machine Neovim runs
+      on is left for the step that builds the option to work out.
 - [ ] **Four scopes, four stores.** Global values in the session; buffer
-      values in `Core.Buffer`; window values in the pane's view; and
-      tab-page values (`'cmdheight'` is tab-local in 0.13).
-      Window-local options have Vim's three layers: the value in this
-      window, the window's own "global" value that a new buffer shown in
-      it starts from, and the value remembered per buffer and window. Reading an option for
-      a window resolves window, then buffer, then global, as Vim does for
-      global-local options (`'autoread'`, `'makeprg'`, `'statusline'` …).
-- [ ] **A new window or buffer copies** the values Vim copies: a split
+      values in `Core.Buffer`; window values with the pane and in its view.
+      Reading an option for a window resolves window, then buffer, then
+      global, as Vim does for global-local options (`'autoread'`,
+      `'makeprg'`, `'statusline'` …). *Done so far:* those three stores and
+      the resolution, with a property test. *Still to do:* tab-page values
+      (`'cmdheight'` is tab-local in 0.13; kept with the global values
+      until there are tab pages, step 3.4), and Vim's three layers for
+      window-local options (the value in this window, the window's own
+      "global" value that a new buffer shown in it starts from, and the
+      value remembered per buffer and window): a window has one layer here,
+      which goes with it from buffer to buffer.
+- [x] **A new window or buffer copies** the values Vim copies: a split
       takes the window options of the window it came from; a new buffer
-      takes the global values of buffer options.
-- [ ] **`Options.set/4` is the only way in.** It validates, stores, and
-      emits `OptionSet` (step 0.4) with old and new value and the scope.
-      Steps that implement an option register a function to run on change
-      (for example `'number'` asks every pane showing the buffer for a new
-      frame).
-- [ ] **Options that name a function.** `'operatorfunc'`, `'omnifunc'`,
+      takes the global values of buffer options, and from then on they are
+      its own (`:setglobal` changes no buffer that is open).
+- [ ] **`Runtime.Options.set/4` is the only way in.** It validates and
+      stores, for `:set` (here and globally), `:setlocal` and `:setglobal`,
+      with what each leaves in each store checked against Neovim
+      (`test/oracle/options_test.exs`). *Still to do:* emit `OptionSet`
+      (step 0.4) with old and new value and the scope, and let a step that
+      implements an option register a function to run on change (for
+      example `'number'` asks every pane showing the buffer for a new
+      frame). Nothing built so far needs one: a document redraws its panes
+      when an option of its own changes.
+- [x] **Options that name a function.** `'operatorfunc'`, `'omnifunc'`,
       `'completefunc'`, `'tagfunc'`, `'findfunc'`, `'formatexpr'`,
       `'foldexpr'`, `'indentexpr'`, `'includeexpr'`, `'statuscolumn'` and
       the other "func" and "expr" options accept an Elixir function value
-      from scripts, or the text `Module.function` from `:set` (what
-      `v:lua.` does in Neovim). Reading one back gives the function to
-      Elixir and a printable hint to `:set opt?` and remote callers. Each
-      such option documents what it is called with (`v:lnum`, `v:count`,
-      `v:char`, `v:fname` and so on become arguments).
-- [ ] **Old names Neovim still accepts** are accepted: `'gdefault'`,
-      `'magic'`, `'paste'`, `'langnoremap'`, `'viminfo'`, with their
-      behaviour where 0.13 still has it.
+      from scripts (`set_option/2`), or the text `Module.function` from
+      `:set` (what `v:lua.` does in Neovim). Reading one back gives the
+      function to Elixir and a printable hint to `:set opt?`. What each is
+      called with (`v:lnum`, `v:count`, `v:char`, `v:fname` and so on
+      become arguments) is documented by the step that builds it.
+- [x] **Old names Neovim still accepts** are accepted: `'gdefault'`,
+      `'magic'`, `'paste'`, `'langnoremap'`, `'compatible'`, and `viminfo`
+      for `'shada'`; a terminal's key codes (`t_Co`) are taken and ignored.
+      Their behaviour, where 0.13 still has it, comes with the steps that
+      build what they change.
 - [ ] **`OptionSet` data as Vim's:** `v:option_new`, `_old`, `_oldlocal`,
       `_oldglobal`, `_type` and `_command`; a change of the modified flag
-      is announced this way too.
+      is announced this way too. (With the event bus, step 0.4.)
 - [ ] **Path options expand** `~` and environment variables however they
       are set, and list options edit by item (`+=`, `^=`, `-=` on
-      `key:value` lists replace by key).
-- [ ] **Move the six.** `tabstop`, `shiftwidth`, `expandtab`, `autoindent`
-      become buffer options, `scrolloff` global-local to window, `clipboard`
-      global. The `opts` map on `Core.Buffer` goes away.
-- [ ] **Behaviour for unknown and ignored options:** `E518: Unknown option`
+      `key:value` lists replace by key). (With the full `:set` syntax,
+      step 2.4.)
+- [x] **Move the six** (nine by now). `tabstop`, `shiftwidth`, `expandtab`,
+      `autoindent` are buffer options, `scrolloff` global-local to window,
+      `startofline`, `ignorecase`, `smartcase` and `clipboard` global. The
+      `opts` map on `Core.Buffer` is gone. Their defaults are Neovim's:
+      a tab of eight columns, `'shiftwidth'` 8, `'noexpandtab'`,
+      `'scrolloff'` 0. (The tests and spex written against two-column
+      indents of spaces start their editors with those values, as a
+      configuration would: `config :vim_scenic, options:` in
+      `config/test.exs`.)
+- [x] **Behaviour for unknown and ignored options:** `E518: Unknown option`
       for a name not in Neovim's list; a known but unimplemented option is
       stored and reported back by `:set opt?` so a config that sets it keeps
-      working, and `:checkhealth` (8.4) lists the ones a config set that do
-      nothing yet.
+      working. (`:checkhealth`, step 8.4, will list the ones a config set
+      that do nothing yet.)
 
-The full `:set` syntax is step 2.4; each option is implemented by the step
-its row names in [options.md](options.md).
+The full `:set` syntax is step 2.4 (`:set`, `:setlocal` and `:setglobal`
+take the forms `opt`, `noopt`, `opt?` and `opt=value` so far, and say of the
+others that they are to come); each option is implemented by the step its
+row names in [options.md](options.md).
 
-**Where:** new `core/options.ex`, `priv/options.exs`; changes in
-`core/buffer.ex`, `runtime/session.ex`, `runtime/commands.ex`.
+**Where:** `core/options.ex`, `priv/options.exs`, `runtime/options.ex`;
+changes in `core/buffer.ex`, `runtime/session.ex`, `runtime/document.ex`,
+`runtime/commands.ex`; `set_option/3` and `option/2` in the API.
 **Done when:** the existing tests pass on the new stores, and a property
 test shows window → buffer → global resolution for every scope.
+**Where it stands:** that bar is met. What is left waits on other steps:
+the `OptionSet` event (0.4), tab-page values and the three layers of
+window options (3.1, 3.4), and the list and path forms of `:set` (2.4).
 
 ## 0.3 Handles and scoped state
 

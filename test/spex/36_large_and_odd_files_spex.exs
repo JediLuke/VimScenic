@@ -232,7 +232,7 @@ defmodule VimScenic.LargeAndOddFilesSpex do
       end
 
       and_ "the tree lists it and opens it", context do
-        Window.keys(":reveal<CR>")
+        Window.keys(":Reveal<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -256,8 +256,8 @@ defmodule VimScenic.LargeAndOddFilesSpex do
         {:ok, context}
       end
 
-      and_ ":reveal opens every directory down to it", context do
-        Window.keys(":reveal<CR>")
+      and_ ":Reveal opens every directory down to it", context do
+        Window.keys(":Reveal<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -270,7 +270,7 @@ defmodule VimScenic.LargeAndOddFilesSpex do
       end
 
       and_ "the file picker finds it by name", context do
-        Window.keys(":files<CR>")
+        Window.keys(":Files<CR>")
         Window.await(fn -> Window.picker() != nil end)
         Window.keys("deep")
         Window.await(fn -> (picker = Window.picker()) && picker.items == [context.path] end)
@@ -291,7 +291,7 @@ defmodule VimScenic.LargeAndOddFilesSpex do
       end
 
       when_ "it is opened in the tree", context do
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)

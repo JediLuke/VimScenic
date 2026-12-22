@@ -14,7 +14,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-364 entries: 3 done, 6 partial, 338 to do, 17 excluded.
+364 entries: 8 done, 1 partial, 338 to do, 17 excluded.
 
 | Status | Option | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -26,7 +26,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'autocomplete'` | enable automatic completion in insert mode (boolean, global or local to buffer) | [7.4](phase-7-built-in-subsystems.md#74-completion-and-snippets) |  |
 | to do | `'autocompletedelay'` | delay in msec before menu appears after typing (number, global) | [7.4](phase-7-built-in-subsystems.md#74-completion-and-snippets) |  |
 | to do | `'autocompletetimeout'` | initial decay timeout for autocompletion algorithm (number, global) | [7.4](phase-7-built-in-subsystems.md#74-completion-and-snippets) |  |
-| partial | `'autoindent'` | take indent for new line from previous line (boolean, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) | on by default, as in Neovim; README: :set changes it for every buffer, open now or opened later; there is no local value; README lists it, the command's own doc line does not |
+| done | `'autoindent'` | take indent for new line from previous line (boolean, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) |  |
 | to do | `'autoread'` | autom. read file when changed outside of Vim (boolean, global or local to buffer) | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | today: not an option here: a clean buffer always reloads when its file changes on disk (polled every 1.5 s) |
 | to do | `'autowrite'` | automatically write file if changed (boolean, global) | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `'autowriteall'` | as 'autowrite', but works with more commands (boolean, global) | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
@@ -105,7 +105,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'errorformat'` | description of the lines in the error file (string, global or local to buffer) | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) |  |
 | to do | `'eventignore'` | autocommand events that are ignored (string, global) | [6.2](phase-6-plugin-platform.md#62-autocommands) |  |
 | to do | `'eventignorewin'` | autocommand events that are ignored in a window (string, local to window) | [6.2](phase-6-plugin-platform.md#62-autocommands) |  |
-| partial | `'expandtab'` | use spaces when &lt;Tab> is inserted (boolean, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) | on by default (Vim off); README: :set changes it for every buffer, open now or opened later; there is no local value |
+| done | `'expandtab'` | use spaces when &lt;Tab> is inserted (boolean, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) |  |
 | to do | `'exrc'` | read init files in the current directory (boolean, global) | [5.9](phase-5-files-persistence-lists.md#59-modelines-editorconfig-exrc-and-trust) |  |
 | to do | `'fileencoding'` | file encoding for multibyte text (string, local to buffer) | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
 | to do | `'fileencodings'` | automatically detected character encodings (string, global) | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
@@ -151,7 +151,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'hlsearch'` | highlight matches with last search pattern (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | today: not an option here: the last search is always highlighted until :noh or Ctrl-l |
 | to do | `'icon'` | let Vim set the text of the window icon (boolean, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'iconstring'` | string to use for the Vim icon text (string, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
-| done | `'ignorecase'` | ignore case in search patterns (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | off by default, as in Neovim; one value for every buffer; / ? :s and * # follow it (a pattern's own \c and \C come with step 0.5) |
+| done | `'ignorecase'` | ignore case in search patterns (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | a pattern's own \c and \C come with step 0.5 |
 | to do | `'imcmdline'` | use IM when starting to edit a command line | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
 | to do | `'imdisable'` | do not use the IM in any mode | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
 | to do | `'iminsert'` | use :lmap or IM in Insert mode (number, local to buffer) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
@@ -253,7 +253,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'scrollback'` | (number, local to buffer) | [7.5](phase-7-built-in-subsystems.md#75-terminal) |  |
 | to do | `'scrollbind'` | scroll in window as other windows scroll (boolean, local to window) | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `'scrolljump'` | minimum number of lines to scroll (number, global) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) |  |
-| partial | `'scrolloff'` | minimum nr. of lines above and below cursor (number, global or local to window) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) | default 2 (Vim 0); one value for all panes; zt zb H and L do not keep to it at once (see those rows) |
+| done | `'scrolloff'` | minimum nr. of lines above and below cursor (number, global or local to window) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) | global-local to a window, as in Vim; capped at half the window |
 | to do | `'scrolloffpad'` | vertically center cursor at end of file (number, global or local to window) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) |  |
 | to do | `'scrollopt'` | how 'scrollbind' should behave (string, global) | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `'sections'` | nroff macros that separate sections (string, global) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
@@ -273,7 +273,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'shellxescape'` | characters to escape when 'shellxquote' is ( (string, global) | [2.8](phase-2-command-line.md#28-shell-and-directories) |  |
 | to do | `'shellxquote'` | like 'shellquote', but include redirection (string, global) | [2.8](phase-2-command-line.md#28-shell-and-directories) |  |
 | to do | `'shiftround'` | round indent to multiple of shiftwidth (boolean, global) | [1.12](phase-1-grammar.md#112-indenting) |  |
-| partial | `'shiftwidth'` | number of spaces to use for (auto)indent step (number, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) | default 2 (Vim 8); README: :set changes it for every buffer, open now or opened later; there is no local value; 0 becomes 1 where Vim takes it to mean 'tabstop'; it is also the step of &lt;Tab> and &lt;BS> in insert mode |
+| done | `'shiftwidth'` | number of spaces to use for (auto)indent step (number, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) | 0 stands for 'tabstop', as in Vim; it is also the step of &lt;Tab> and &lt;BS> in an indent |
 | to do | `'shortmess'` | list of flags, reduce length of messages (string, global) | [2.6](phase-2-command-line.md#26-messages) |  |
 | to do | `'showbreak'` | string to use at the start of wrapped lines (string, global or local to window) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) |  |
 | to do | `'showcmd'` | show (partial) command somewhere (boolean, global) | [2.6](phase-2-command-line.md#26-messages) |  |
@@ -285,7 +285,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'sidescroll'` | minimum number of columns to scroll horizontal (number, global) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) |  |
 | to do | `'sidescrolloff'` | min. nr. of columns to left and right of cursor (number, global or local to window) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) |  |
 | to do | `'signcolumn'` | when and how to display the sign column (string, local to window) | [4.2](phase-4-display.md#42-columns-beside-the-text) |  |
-| done | `'smartcase'` | no ignore case when pattern has uppercase (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) | off by default, as in Neovim; / ? and :s follow it, * and # do not, as in Vim |
+| done | `'smartcase'` | no ignore case when pattern has uppercase (boolean, global) | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `'smartindent'` | smart autoindenting for C programs (boolean, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) |  |
 | to do | `'smarttab'` | &lt;Tab> in leading whitespace indents by 'shiftwidth' (boolean, global) | [1.12](phase-1-grammar.md#112-indenting) |  |
 | to do | `'smoothscroll'` | scroll by screen lines when 'wrap' is set (boolean, local to window) | [4.1](phase-4-display.md#41-wrapping-and-sideways-scrolling) |  |
@@ -299,7 +299,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'splitbelow'` | new window from split is below the current one (boolean, global) | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | today: not an option here: a new pane is always below |
 | to do | `'splitkeep'` | determines scroll behavior for split windows (string, global) | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `'splitright'` | new window is put right of the current one (boolean, global) | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | today: not an option here: a new pane is always on the right |
-| done | `'startofline'` | commands move cursor to first non-blank in line (boolean, global) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | off by default, as in Neovim: G gg H M L, a line number, and linewise d &lt;&lt; >> keep the cursor's column; on, they go to the first non-blank. Ctrl-D Ctrl-U Ctrl-F Ctrl-B do not consult it yet (step 1.7) |
+| done | `'startofline'` | commands move cursor to first non-blank in line (boolean, global) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | Ctrl-D Ctrl-U Ctrl-F Ctrl-B do not consult it yet (step 1.7) |
 | to do | `'statuscolumn'` | custom format for the status column (string, local to window) | [4.2](phase-4-display.md#42-columns-beside-the-text) |  |
 | to do | `'statusline'` | custom format for the status line (string, global or local to window) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'suffixes'` | suffixes that are ignored with multiple match (string, global) | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
@@ -311,7 +311,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'tabclose'` | which tabpage to focus when closing a tab (string, global) | [3.4](phase-3-windows-buffers-tabs.md#34-tab-pages) |  |
 | to do | `'tabline'` | custom format for the console tabpages line (string, global) | [4.6](phase-4-display.md#46-status-line-tab-line-window-bar-title) |  |
 | to do | `'tabpagemax'` | maximum number of tabpages for \|-p\| and "tab all" (number, global) | [3.4](phase-3-windows-buffers-tabs.md#34-tab-pages) |  |
-| partial | `'tabstop'` | number of columns between two tab stops (number, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) | default 4 (Vim 8); README: :set changes it for every buffer, open now or opened later; there is no local value; 0 becomes 1 |
+| done | `'tabstop'` | number of columns between two tab stops (number, local to buffer) | [1.12](phase-1-grammar.md#112-indenting) |  |
 | to do | `'tagbsearch'` | use binary searching in tags files (boolean, global) | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | to do | `'tagcase'` | how to handle case when searching in tags files (string, global or local to buffer) | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | to do | `'tagfunc'` | function to get list of tag matches (string, local to buffer) | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |

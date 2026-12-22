@@ -238,7 +238,7 @@ defmodule VimScenic.MenuBarPixelsSpex do
       end
 
       when_ "the bar is hidden", context do
-        Window.keys(":menubar<CR>")
+        Window.keys(":Menubar<CR>")
         Window.await(fn -> Window.menu_bar() == nil end)
         Window.await(fn -> Window.bounds(1).top == 0 end)
         {:ok, Map.put(context, :shot, Screen.settled())}
@@ -254,7 +254,7 @@ defmodule VimScenic.MenuBarPixelsSpex do
       and_ "the first line of the file is at the very top of the window", context do
         %{left: left, width: width} = Window.bounds(1)
         assert Screen.ink(context.shot, {left, 2, width / 4, 18}) != nil
-        Window.keys(":menubar<CR>")
+        Window.keys(":Menubar<CR>")
         Window.await(fn -> Window.menu_bar() != nil end)
         {:ok, context}
       end

@@ -21,33 +21,27 @@ defmodule VimScenic.Parity do
 
   @fields [:lines, :cursor, :mode, :registers]
 
-  # The core's own names for the options it knows.
-  @option_names %{
-    tabstop: :tab_width,
-    shiftwidth: :shift_width,
-    expandtab: :expand_tab,
-    autoindent: :auto_indent,
-    scrolloff: :scrolloff,
-    startofline: :startofline,
-    ignorecase: :ignorecase,
-    smartcase: :smartcase
-  }
-
   @doc "Load the fixture into VimScenic's core, type `keys`, and read the state back."
   @spec run(String.t() | {[String.t()], {non_neg_integer, non_neg_integer}}, String.t(), keyword) ::
           map
   def run(fixture, keys, opts \\ []) do
     set = Keyword.merge(Oracle.defaults(), opts[:set] || [])
 
-    buffer_opts =
-      for {name, value} <- set do
-        {Map.get(@option_names, name) || raise("VimScenic has no option #{name} yet"), value}
+    # both editors are given the same values, by the options' own names
+    options =
+      for {name, value} <- set, into: %{} do
+        name = to_string(name)
+
+        unless Enum.any?(VimScenic.Core.Options.built(), &(&1.name == name)),
+          do: raise("VimScenic has not built '#{name}' yet")
+
+        {name, value}
       end
 
     sim =
       fixture
       |> Oracle.fixture()
-      |> Sim.start(rows: opts[:rows] || 20, cols: opts[:cols] || 80, buffer_opts: buffer_opts)
+      |> Sim.start(rows: opts[:rows] || 20, cols: opts[:cols] || 80, options: options)
       |> Sim.keys(keys)
 
     names = opts[:registers] || Map.keys(sim.registers)

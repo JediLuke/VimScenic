@@ -14,13 +14,13 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-564 entries: 28 done, 18 partial, 447 to do, 15 adapted, 56 excluded.
+564 entries: 34 done, 17 partial, 442 to do, 15 adapted, 56 excluded.
 
 | Status | Command | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
 | done | `:` | nothing | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) | an empty line does nothing |
-| done | `:{range}` | go to last line in {range} | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) | addresses: a number, . $ % '&lt; '> and +N/-N offsets. Marks ('a), /patterns/ and a bare + or - are not addresses, and such a line does nothing, without a message: ran: '\|a\nb\nc' :'a&lt;CR> -> '\|a\nb\nc', ran: '\|a\nb\nc' :+&lt;CR> -> '\|a\nb\nc'. A ; between addresses is not read: Ex.parse gives :1;3 the range of line 1 alone |
-| to do | `:!` | filter lines or execute an external command | [2.8](phase-2-command-line.md#28-shell-and-directories) | today: accepted without a message and nothing is run; the same goes for :& :> :&lt; :~ :@ and other commands that are not letters |
+| done | `:{range}` | go to last line in {range} | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) | addresses: a number, . $ % * '&lt; '> and +N/-N offsets, a sign alone being one line. Marks ('a) and patterns (/pat/, ?pat?, \/ \? \&) are read and refused by name until steps 1.2 and 2.1; no ; between addresses |
+| to do | `:!` | filter lines or execute an external command | [2.8](phase-2-command-line.md#28-shell-and-directories) | today: answered E319 (not available in this version), as every command of Vim's that is not built is: :& :> :&lt; :~ :@ := :# and the rest |
 | to do | `:!!` | repeat last ":!" command | [2.8](phase-2-command-line.md#28-shell-and-directories) |  |
 | to do | `:#` | same as ":number" | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
 | to do | `:&` | repeat last ":substitute" | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
@@ -53,21 +53,21 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:au[tocmd]` | enter or show autocommands | [6.2](phase-6-plugin-platform.md#62-autocommands) |  |
 | to do | `:aug[roup]` | select the autocommand group to use | [6.2](phase-6-plugin-platform.md#62-autocommands) |  |
 | to do | `:aun[menu]` | remove menu for all modes | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
-| done | `:b[uffer]` | go to specific buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | accepted: :b :buffer (not :bu :buf :buff :buffe). by number, or by a part of the name that fits one buffer; :b alone is an error; no :b#, no +cmd, no ! |
-| done | `:bN[ext]` | go to previous buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | accepted: :bN (not :bNe :bNex :bNext). no count |
+| done | `:b[uffer]` | go to specific buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | by number, or by a part of the name that fits one buffer; :b alone is an error; no :b#, no +cmd, no ! |
+| done | `:bN[ext]` | go to previous buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | no count |
 | to do | `:ba[ll]` | open a window for each buffer in the buffer list | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `:bad[d]` | add buffer to the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:balt` | like ":badd" but also set the alternate file | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:bc[d]` | change directory for buffer | [2.8](phase-2-command-line.md#28-shell-and-directories) |  |
 | to do | `:bch[dir]` | change directory for buffer | [2.8](phase-2-command-line.md#28-shell-and-directories) |  |
-| partial | `:bd[elete]` | remove a buffer from the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | accepted: :bd :bdelete (not :bde :bdel :bdele :bdelet). always the current buffer: a number or a name after it is ignored (:bd 3 closes this one); :bd! drops unsaved changes; the last buffer is replaced by an empty one |
+| done | `:bd[elete]` | remove a buffer from the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | :bd, :bd N, :bd name and :bd!; one buffer at a time (no list of buffers, no range); the last buffer is replaced by an empty one |
 | to do | `:bel[owright]` | make split window appear right or below | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) |  |
 | to do | `:bf[irst]` | go to first buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:bl[ast]` | go to last buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:bm[odified]` | go to next buffer in the buffer list that has been modified | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
-| done | `:bn[ext]` | go to next buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | accepted: :bn :bnext (not :bne :bnex). no count |
+| done | `:bn[ext]` | go to next buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | no count |
 | to do | `:bo[tright]` | make split window appear at bottom or far right | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) |  |
-| done | `:bp[revious]` | go to previous buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | accepted: :bp :bprevious (not :bpr :bpre :bprev :bprevi :bprevio :bpreviou). no count |
+| done | `:bp[revious]` | go to previous buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | no count |
 | to do | `:br[ewind]` | go to first buffer in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | excluded | `:brea[k]` | break out of while loop |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
 | excluded | `:breaka[dd]` | add a debugger breakpoint |  | Vimscript debugger and profiler; Elixir's own tools apply to .exs scripts |
@@ -75,11 +75,11 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | excluded | `:breakl[ist]` | list debugger breakpoints |  | Vimscript debugger and profiler; Elixir's own tools apply to .exs scripts |
 | adapted | `:bro[wse]` | use file selection dialog | [7.9](phase-7-built-in-subsystems.md#79-plugins-in-the-box) | :browse oldfiles is a pick list (5.4); :browse edit and the like open the directory browser; there are no file dialogs, as in Neovim |
 | to do | `:bufd[o]` | execute command in each listed buffer | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
-| done | `:buffers` | list all files in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | accepted: :buffers. as :ls |
+| done | `:buffers` | list all files in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | as :ls |
 | to do | `:bun[load]` | unload a specific buffer | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:bw[ipeout]` | really delete a buffer | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:c[hange]` | replace a line or series of lines | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
-| partial | `:cN[ext]` | go to previous error | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | accepted: :cN :cNext (not :cNe :cNex). works on the editor's list of project-search results, its stand-in for the quickfix list; no count. Not in the README |
+| partial | `:cN[ext]` | go to previous error | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | works on the editor's list of project-search results, its stand-in for the quickfix list; no count. |
 | to do | `:cNf[ile]` | go to last error in previous file | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:ca[bbrev]` | like ":abbreviate" but for Command-line mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:cabc[lear]` | clear all abbreviations for Command-line mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
@@ -96,7 +96,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:cb[uffer]` | parse error messages and jump to first error | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cc` | go to specific error | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:ccl[ose]` | close quickfix window | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
-| partial | `:cd` | change directory | [2.8](phase-2-command-line.md#28-shell-and-directories) | accepted: :cd. changes the editor's project directory (what the tree, the searches and relative names use), not the process's; with no argument it shows the directory (Vim on Unix goes home); no :cd - |
+| partial | `:cd` | change directory | [2.8](phase-2-command-line.md#28-shell-and-directories) | changes the editor's project directory (what the tree, the searches and relative names use), not the process's; with no argument it shows the directory (Vim on Unix goes home); no :cd - |
 | to do | `:cdo` | execute command in each valid error list entry | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cfd[o]` | execute command in each file in error list | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:ce[nter]` | format lines at the center | [1.11](phase-1-grammar.md#111-formatting-text) |  |
@@ -115,11 +115,11 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:cla[st]` | go to the specified error, default last one | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cle[arjumps]` | clear the jump list | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) |  |
 | to do | `:cl[ist]` | list all errors | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
-| done | `:clo[se]` | close current window | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | accepted: :clo :close (not :clos). refuses the last pane; no ! and no count. Not in the README |
+| done | `:clo[se]` | close current window | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | refuses the last pane; no ! and no count. |
 | to do | `:cm[ap]` | like ":map" but for Command-line mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:cmapc[lear]` | clear all mappings for Command-line mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:cme[nu]` | add menu for Command-line mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
-| partial | `:cn[ext]` | go to next error | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | accepted: :cn :cnext (not :cne :cnex). works on the editor's list of project-search results, its stand-in for the quickfix list; no count |
+| partial | `:cn[ext]` | go to next error | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | works on the editor's list of project-search results, its stand-in for the quickfix list; no count |
 | to do | `:cnew[er]` | go to newer error list | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cnf[ile]` | go to first error in next file | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cno[remap]` | like ":noremap" but for Command-line mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
@@ -134,15 +134,15 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | excluded | `:con[tinue]` | go back to :while |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
 | to do | `:conf[irm]` | prompt user when confirmation required | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) |  |
 | excluded | `:cons[t]` | create a variable as a constant |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
-| partial | `:cope[n]` | open quickfix window | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | accepted: :copen (not :cope). shows the project-search results again in a pane below, or says there are none; no height. Not in the README |
-| partial | `:cp[revious]` | go to previous error | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | accepted: :cp :cprevious (not :cpr :cpre :cprev :cprevi :cprevio :cpreviou). works on the editor's list of project-search results, its stand-in for the quickfix list; no count |
+| partial | `:cope[n]` | open quickfix window | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | shows the project-search results again in a pane below, or says there are none; no height. |
+| partial | `:cp[revious]` | go to previous error | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | works on the editor's list of project-search results, its stand-in for the quickfix list; no count |
 | to do | `:cpf[ile]` | go to last error in previous file | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cq[uit]` | quit Vim with an error code | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cr[ewind]` | go to the specified error, default first one | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cu[nmap]` | like ":unmap" but for Command-line mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:cuna[bbrev]` | like ":unabbrev" but for Command-line mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:cunme[nu]` | remove menu for Command-line mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
-| partial | `:cw[indow]` | open or close quickfix window | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | accepted: :cw (not :cwi :cwin :cwind :cwindo :cwindow). always opens the results; it never closes them when there are none. Not in the README |
+| partial | `:cw[indow]` | open or close quickfix window | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | always opens the results; it never closes them when there are none. |
 | to do | `:d[elete]` | delete lines | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
 | excluded | `:deb[ug]` | run a command in debugging mode |  | Vimscript debugger and profiler; Elixir's own tools apply to .exs scripts |
 | excluded | `:debugg[reedy]` | read debug mode commands from normal input |  | Vimscript debugger and profiler; Elixir's own tools apply to .exs scripts |
@@ -151,15 +151,15 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | excluded | `:delf[unction]` | delete a user function |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
 | to do | `:delm[arks]` | delete marks | [1.2](phase-1-grammar.md#12-marks) |  |
 | excluded | `:detach` | detach the current UI |  | remote UIs are not planned: the window and the editor are one program (see 6.9) |
-| to do | `:dif[fupdate]` | update 'diff' buffers | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) | today: accepted: :diff (not :dif :diffu :diffup :diffupd :diffupda :diffupdat :diffupdate). :diff, an abbreviation of :diffupdate in Vim, opens the editor's differ (diff.open); the comparison there updates itself as you type |
+| to do | `:dif[fupdate]` | update 'diff' buffers | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) | today: answered E319; :diff no longer opens the editor's differ, which is :Changes |
 | to do | `:diffg[et]` | remove differences in current buffer | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) |  |
-| partial | `:diffo[ff]` | switch off diff mode | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) | accepted: :diffoff (not :diffo :diffof). leaves the editor's own differ: the base pane and the list of changed files close. There is no per-window 'diff' mode to switch off, and no ! |
+| partial | `:diffo[ff]` | switch off diff mode | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) | leaves the editor's own differ: the base pane and the list of changed files close. There is no per-window 'diff' mode to switch off, and no ! |
 | to do | `:diffp[atch]` | apply a patch and show differences | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) |  |
 | to do | `:diffpu[t]` | remove differences in other buffer | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) |  |
 | to do | `:diffs[plit]` | show differences with another file | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) |  |
 | to do | `:difft[his]` | make current window a diff window | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) |  |
 | to do | `:dig[raphs]` | show or enter digraphs | [1.10](phase-1-grammar.md#110-insert-mode) |  |
-| done | `:di[splay]` | display registers | [1.1](phase-1-grammar.md#11-registers) | accepted: :di :display (not :dis :disp :displ :displa). as :registers |
+| done | `:di[splay]` | display registers | [1.1](phase-1-grammar.md#11-registers) | as :registers |
 | to do | `:dj[ump]` | jump to #define | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `:dl` | short for \|:delete\| with the 'l' flag | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
 | to do | `:dli[st]` | list #defines | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
@@ -169,7 +169,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:dr[op]` | jump to window editing file or edit file in current window | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:ds[earch]` | list one #define | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `:dsp[lit]` | split window and jump to #define | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
-| done | `:e[dit]` | edit a file | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | accepted: :e :edit (not :ed :edi). :e {file}, :e! (reload from disk), :e! {file}. :e alone is an error (Vim edits the current file again); no +cmd, ++opt, wildcards, % or #; the rest of the line is the name, spaces and all |
+| done | `:e[dit]` | edit a file | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | :e {file}, :e! (reload from disk), :e! {file}. :e alone is an error (Vim edits the current file again); no +cmd, ++opt, wildcards, % or #; the rest of the line is the name, spaces and all |
 | to do | `:ea[rlier]` | go to older change, undo | [1.13](phase-1-grammar.md#113-undo-tree) |  |
 | adapted | `:ec[ho]` | echoes the result of expressions | [2.7](phase-2-command-line.md#27-scripting-commands-in-elixir) | takes an Elixir expression instead of a Vimscript one |
 | adapted | `:echoe[rr]` | like :echo, show like an error and use history | [2.7](phase-2-command-line.md#27-scripting-commands-in-elixir) | takes an Elixir expression instead of a Vimscript one |
@@ -184,16 +184,16 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | excluded | `:endf[unction]` | end of a user function started with :function |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
 | excluded | `:endt[ry]` | end previous :try |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
 | excluded | `:endw[hile]` | end previous :while |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
-| done | `:ene[w]` | edit a new, unnamed buffer | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | accepted: :enew (not :ene). never refuses: the buffer left behind stays open |
-| partial | `:ev[al]` | evaluate an expression and discard the result | [2.7](phase-2-command-line.md#27-scripting-commands-in-elixir) | accepted: :ev :eval (not :eva). evaluates Elixir, with VimScenic.API imported, not a Vim expression, and shows the value (Vim discards it) |
+| done | `:ene[w]` | edit a new, unnamed buffer | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | never refuses: the buffer left behind stays open |
+| partial | `:ev[al]` | evaluate an expression and discard the result | [2.7](phase-2-command-line.md#27-scripting-commands-in-elixir) | evaluates Elixir, with VimScenic.API imported, not a Vim expression, and shows the value (Vim discards it) |
 | to do | `:ex` | same as ":edit" | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | adapted | `:exe[cute]` | execute result of expressions | [2.7](phase-2-command-line.md#27-scripting-commands-in-elixir) | takes an Elixir expression instead of a Vimscript one |
-| to do | `:exi[t]` | same as ":xit" | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
+| done | `:exi[t]` | same as ":xit" | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | as :xit |
 | to do | `:exm[ode]` | switch to \|Ex-mode\| | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `:exu[sage]` | overview of Ex commands | [7.8](phase-7-built-in-subsystems.md#78-help) |  |
 | to do | `:fc[lose]` | close floating window | [6.5](phase-6-plugin-platform.md#65-floating-windows-and-ui-hooks) |  |
-| partial | `:f[ile]` | show or set the current file name | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | accepted: :f :file (not :fi :fil). shows the name, [Modified], the line count and how far down the cursor is; :file {name} does not rename the buffer (the argument is ignored) |
-| to do | `:files` | list all files in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | today: accepted: :files. :files opens the file picker (picker.files), not the list of buffers |
+| partial | `:f[ile]` | show or set the current file name | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | shows the name, [Modified], the line count and how far down the cursor is; :file {name} does not rename the buffer (the argument is ignored) |
+| done | `:files` | list all files in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | as :ls |
 | to do | `:filet[ype]` | switch file type detection on/off | [4.7](phase-4-display.md#47-file-types-and-syntax-colouring) |  |
 | to do | `:filt[er]` | filter output of following command | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) |  |
 | to do | `:fin[d]` | find file in 'path' and edit it | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
@@ -209,11 +209,11 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | excluded | `:fu[nction]` | define a user function |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
 | to do | `:g[lobal]` | execute commands for matching lines | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
 | to do | `:go[to]` | go to byte in the buffer | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
-| partial | `:gr[ep]` | run 'grepprg' and jump to first match | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) | accepted: :gr :grep (not :gre). the editor's own project search, in Elixir: no 'grepprg'; the whole argument is one PCRE pattern, after the flags -F -i -s -w -g GLOB; the matches go to a list in a pane below and the cursor does not jump to the first |
+| partial | `:gr[ep]` | run 'grepprg' and jump to first match | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) | the editor's own project search, in Elixir: no 'grepprg'; the whole argument is one PCRE pattern, after the flags -F -i -s -w -g GLOB; the matches go to a list in a pane below and the cursor does not jump to the first |
 | to do | `:grepa[dd]` | like :grep, but append to current list | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) |  |
 | adapted | `:gu[i]` | start the GUI | [8.2](phase-8-application.md#82-the-window-fonts-cursor-clipboard) | VimScenic is already a window: does nothing |
 | adapted | `:gv[im]` | start the GUI | [8.2](phase-8-application.md#82-the-window-fonts-cursor-clipboard) | VimScenic is already a window: does nothing |
-| partial | `:h[elp]` | open a help window | [7.8](phase-7-built-in-subsystems.md#78-help) | accepted: :h :help (not :he :hel). opens a read-only [Help] buffer in a split that lists every command with its : names and keys; a subject is ignored: there are no help topics |
+| partial | `:h[elp]` | open a help window | [7.8](phase-7-built-in-subsystems.md#78-help) | opens a read-only [Help] page in a split: every command with its Ex names and keys, every key by mode, every option, each with a line of what it does; :help {subject} opens it at the entry for a key's help tag, an Ex command, an option or a command name. One page written from the descriptions in the code, not Vim's manual with its topics and links (step 7.8) |
 | to do | `:helpc[lose]` | close one help window | [7.8](phase-7-built-in-subsystems.md#78-help) |  |
 | to do | `:helpg[rep]` | like ":grep" but searches help files | [7.8](phase-7-built-in-subsystems.md#78-help) |  |
 | to do | `:helpt[ags]` | generate help tags for a directory | [7.8](phase-7-built-in-subsystems.md#78-help) |  |
@@ -275,7 +275,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:lfir[st]` | go to the specified location, default first one | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:lgetb[uffer]` | get locations from buffer | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:lgete[xpr]` | get locations from expr | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
-| to do | `:lg[etfile]` | read file with locations | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | today: accepted: :lg (not :lge :lget :lgetf :lgetfi :lgetfil :lgetfile). :lg, an abbreviation of :lgetfile in Vim, opens the editor's search-as-you-type picker (picker.grep) |
+| to do | `:lg[etfile]` | read file with locations | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) | today: answered E319; the search-as-you-type picker is :LiveGrep |
 | to do | `:lgr[ep]` | run 'grepprg' and jump to first match | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) |  |
 | to do | `:lgrepa[dd]` | like :grep, but append to current list | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) |  |
 | to do | `:lh[elpgrep]` | like ":helpgrep" but uses location list | [7.8](phase-7-built-in-subsystems.md#78-help) |  |
@@ -300,7 +300,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:lp[revious]` | go to previous location | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:lpf[ile]` | go to last location in previous file | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:lr[ewind]` | go to the specified location, default first one | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
-| done | `:ls` | list all buffers | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | accepted: :ls. its own layout: number, % a/h = +, name, line count; no flags argument |
+| done | `:ls` | list all buffers | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) | its own layout: number, % a/h = +, name, line count; no flags argument |
 | to do | `:lsp` | language server protocol | [7.2](phase-7-built-in-subsystems.md#72-language-server-client) |  |
 | to do | `:lt[ag]` | jump to tag and add matching tags to the location list | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | to do | `:lu[nmap]` | like ":unmap!" but includes Lang-Arg mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
@@ -327,7 +327,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:mkvie[w]` | write view of current window to a file | [5.5](phase-5-files-persistence-lists.md#55-sessions-and-views) |  |
 | to do | `:mod[e]` | show or change the screen mode | [2.6](phase-2-command-line.md#26-messages) | clears and redraws; takes no argument |
 | to do | `:n[ext]` | go to next file in the argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
-| partial | `:new` | create a new empty window | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | accepted: :new. splits, but with no name the new pane shows the current buffer, not an empty one; :new {file} is :split {file}. Not in the README |
+| done | `:new` | create a new empty window | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | :new (an empty buffer in a new pane) and :new {file}; no count, no +cmd |
 | to do | `:nm[ap]` | like ":map" but for Normal mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:nmapc[lear]` | clear all mappings for Normal mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:nme[nu]` | add menu for Normal mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
@@ -335,7 +335,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:nnoreme[nu]` | like ":noremenu" but for Normal mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
 | to do | `:noa[utocmd]` | following commands don't trigger autocommands | [6.2](phase-6-plugin-platform.md#62-autocommands) |  |
 | to do | `:no[remap]` | enter a mapping that will not be remapped | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
-| done | `:noh[lsearch]` | suspend 'hlsearch' highlighting | [1.14](phase-1-grammar.md#114-search-and-substitute) | accepted: :noh :nohlsearch (not :nohl :nohls :nohlse :nohlsea :nohlsear :nohlsearc). clears the highlight in every pane; the next search or n shows it again |
+| done | `:noh[lsearch]` | suspend 'hlsearch' highlighting | [1.14](phase-1-grammar.md#114-search-and-substitute) | clears the highlight in every pane; the next search or n shows it again |
 | to do | `:norea[bbrev]` | enter an abbreviation that will not be remapped | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:noreme[nu]` | enter a menu that will not be remapped | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
 | to do | `:norm[al]` | execute Normal mode commands | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
@@ -347,7 +347,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:om[ap]` | like ":map" but for Operator-pending mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:omapc[lear]` | remove all mappings for Operator-pending mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:ome[nu]` | add menu for Operator-pending mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
-| done | `:on[ly]` | close all windows except the current one | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | accepted: :on :only (not :onl). the tree's dock stays; from the dock it keeps the file pane you came from |
+| done | `:on[ly]` | close all windows except the current one | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | the tree's dock stays; from the dock it keeps the file pane you came from |
 | to do | `:ono[remap]` | like ":noremap" but for Operator-pending mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:onoreme[nu]` | like ":noremenu" but for Operator-pending mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
 | to do | `:opt[ions]` | open the options-window | [2.4](phase-2-command-line.md#24-set-and-friends) |  |
@@ -382,7 +382,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:ptr[ewind]` | \|:trewind\| in preview window | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | to do | `:pts[elect]` | \|:tselect\| and show tag in preview window | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | to do | `:pu[t]` | insert contents of register in the text | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
-| done | `:pw[d]` | print current directory | [2.8](phase-2-command-line.md#28-shell-and-directories) | accepted: :pwd (not :pw). shows the project directory (the same command as :cd, so :pwd {dir} changes it) |
+| done | `:pw[d]` | print current directory | [2.8](phase-2-command-line.md#28-shell-and-directories) | shows the project directory (the same command as :cd, so :pwd {dir} changes it) |
 | excluded | `:py3` | execute Python 3 command |  | other-language hosts are not planned; Elixir is the scripting language |
 | excluded | `:python3` | same as :py3 |  | other-language hosts are not planned; Elixir is the scripting language |
 | excluded | `:py3d[o]` | execute Python 3 command for each line |  | other-language hosts are not planned; Elixir is the scripting language |
@@ -394,9 +394,9 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | excluded | `:pythonx` | same as :pyx |  | other-language hosts are not planned; Elixir is the scripting language |
 | excluded | `:pyxd[o]` | execute \|python_x\| command for each line |  | other-language hosts are not planned; Elixir is the scripting language |
 | excluded | `:pyxf[ile]` | execute \|python_x\| script file |  | other-language hosts are not planned; Elixir is the scripting language |
-| done | `:q[uit]` | quit current window (when one window quit Vim) | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | accepted: :q :quit (not :qu :qui). closes the pane; on the last one it quits, and refuses while any buffer has unsaved changes unless ! |
-| done | `:quita[ll]` | quit Vim | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | accepted: :quita :quitall (not :quital). |
-| done | `:qa[ll]` | quit Vim | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | accepted: :qa :qall (not :qal). |
+| done | `:q[uit]` | quit current window (when one window quit Vim) | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | closes the pane; on the last one it quits, and refuses while any buffer has unsaved changes unless ! |
+| done | `:quita[ll]` | quit Vim | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
+| done | `:qa[ll]` | quit Vim | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
 | to do | `:r[ead]` | read file into the text | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
 | to do | `:rec[over]` | recover a file from a swap file | [5.2](phase-5-files-persistence-lists.md#52-swap-files-and-recovery) |  |
 | to do | `:red[o]` | redo one undone change | [1.13](phase-1-grammar.md#113-undo-tree) |  |
@@ -404,7 +404,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:redr[aw]` | force a redraw of the display | [2.6](phase-2-command-line.md#26-messages) |  |
 | to do | `:redraws[tatus]` | force a redraw of the status line(s) and window bar(s) | [2.6](phase-2-command-line.md#26-messages) |  |
 | to do | `:redrawt[abline]` | force a redraw of the tabline | [2.6](phase-2-command-line.md#26-messages) |  |
-| done | `:reg[isters]` | display the contents of registers | [1.1](phase-1-grammar.md#11-registers) | accepted: :reg :registers (not :regi :regis :regist :registe :register). lists every register that holds something, with l or c for its kind; an argument naming registers is ignored |
+| done | `:reg[isters]` | display the contents of registers | [1.1](phase-1-grammar.md#11-registers) | lists every register that holds something, with l or c for its kind; an argument naming registers is ignored |
 | to do | `:res[ize]` | change current window height | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `:restart` | restart the Nvim server | [8.4](phase-8-application.md#84-health-version-logs-restart) |  |
 | to do | `:ret[ab]` | change tab size | [1.12](phase-1-grammar.md#112-indenting) |  |
@@ -418,12 +418,12 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | excluded | `:rubyf[ile]` | execute Ruby script file |  | other-language hosts are not planned; Elixir is the scripting language |
 | to do | `:rund[o]` | read undo information from a file | [5.3](phase-5-files-persistence-lists.md#53-persistent-undo) |  |
 | to do | `:ru[ntime]` | source vim scripts in 'runtimepath' | [6.1](phase-6-plugin-platform.md#61-runtime-directories-and-startup-order) |  |
-| partial | `:s[ubstitute]` | find and replace text | [1.14](phase-1-grammar.md#114-search-and-substitute) | accepted: :s :substitute (not :su :sub :subs :subst :substi :substit :substitu :substitut). README: patterns are PCRE with smartcase, not Vim's dialect (ran: '\|ab' :s/\(a\)\(b\)/\2\1/&lt;CR> -> '\|ab' [message: Pattern not found: \(a\)\(b\)]). Flags g and i only; c n e & and a count are ignored (ran: '\|a a' :s/a/b/c&lt;CR> -> '\|b a'). The replacement takes & \1 \n \t: \n is a line break where Vim wants \r (ran: '\|a,b' :s/,/\r/&lt;CR> -> '\|a\rb'), no ~ and no \=. :s alone does not repeat (ran: '\|a a' :s/a/b/&lt;CR>:s&lt;CR> -> '\|b a' [message: No previous substitute]) |
+| partial | `:s[ubstitute]` | find and replace text | [1.14](phase-1-grammar.md#114-search-and-substitute) | patterns are PCRE, not Vim's dialect (step 0.5). Flags g i I n e; the others (& c p # l r) and a count are refused by name, never dropped; :s alone and :s with only flags (repeat the last substitute) say they are not in this version |
 | to do | `:sN[ext]` | split window and go to previous file in argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
 | to do | `:san[dbox]` | execute a command in the sandbox | [5.9](phase-5-files-persistence-lists.md#59-modelines-editorconfig-exrc-and-trust) |  |
 | to do | `:sa[rgument]` | split window and go to specific file in argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
 | to do | `:sal[l]` | open a window for each file in argument list | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
-| to do | `:sav[eas]` | save file under another name. | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
+| done | `:sav[eas]` | save file under another name. | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | writes to the name, and the buffer is that file from then on; a file that exists is not written over without ! |
 | to do | `:sb[uffer]` | split window and go to specific file in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:sbN[ext]` | split window and go to previous file in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:sba[ll]` | open a window for each file in the buffer list | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
@@ -435,10 +435,10 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:sbr[ewind]` | split window and go to first file in the buffer list | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:scr[iptnames]` | list names of all sourced Vim scripts | [6.1](phase-6-plugin-platform.md#61-runtime-directories-and-startup-order) |  |
 | excluded | `:scripte[ncoding]` | encoding used in sourced Vim script |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
-| partial | `:se[t]` | show or set options | [2.4](phase-2-command-line.md#24-set-and-friends) | accepted: :se :set. six options only (see options_have). Forms: :set, :set opt, :set opt?, :set noopt, :set opt=value, several on a line. No :set all, opt!, invopt, opt&, +=, -=, ^=; every setting is for all buffers; :set alone lists all six, not those changed |
+| partial | `:se[t]` | show or set options | [2.4](phase-2-command-line.md#24-set-and-friends) | every option of Vim's, with Vim's scopes: the value here and the global one. Forms: :set (those not at their defaults), :set opt, :set opt?, :set noopt, :set opt=value, several on a line. The other forms say they are not in this version until step 2.4: :set all, opt!, invopt, opt&, opt&lt;, +=, -=, ^=, opt:value |
 | to do | `:setf[iletype]` | set 'filetype', unless it was set already | [4.7](phase-4-display.md#47-file-types-and-syntax-colouring) |  |
-| to do | `:setg[lobal]` | show global values of options | [2.4](phase-2-command-line.md#24-set-and-friends) |  |
-| to do | `:setl[ocal]` | show or set options locally | [2.4](phase-2-command-line.md#24-set-and-friends) |  |
+| partial | `:setg[lobal]` | show global values of options | [2.4](phase-2-command-line.md#24-set-and-friends) | as :set, for the global value only; the same forms |
+| partial | `:setl[ocal]` | show or set options locally | [2.4](phase-2-command-line.md#24-set-and-friends) | as :set, for the value here only; the same forms |
 | to do | `:sf[ind]` | split current window and edit file in 'path' | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `:sfir[st]` | split window and go to first file in the argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
 | to do | `:sig[n]` | manipulate signs | [6.4](phase-6-plugin-platform.md#64-decorations) |  |
@@ -455,7 +455,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:snor[emap]` | like ":noremap" but for Select mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:snoreme[nu]` | like ":noremenu" but for Select mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
 | to do | `:sor[t]` | sort lines | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
-| partial | `:so[urce]` | read Vim or Ex commands from a file | [2.7](phase-2-command-line.md#27-scripting-commands-in-elixir) | accepted: :so :source (not :sou :sour :sourc). evaluates an Elixir file as init.exs is; it cannot read Vim script, Lua or Ex commands |
+| partial | `:so[urce]` | read Vim or Ex commands from a file | [2.7](phase-2-command-line.md#27-scripting-commands-in-elixir) | evaluates an Elixir file as init.exs is; it cannot read Vim script, Lua or Ex commands |
 | to do | `:spelld[ump]` | split window and fill with all correct words | [7.7](phase-7-built-in-subsystems.md#77-spelling) |  |
 | to do | `:spe[llgood]` | add good word for spelling | [7.7](phase-7-built-in-subsystems.md#77-spelling) |  |
 | to do | `:spelli[nfo]` | show info about loaded spell files | [7.7](phase-7-built-in-subsystems.md#77-spelling) |  |
@@ -463,7 +463,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:spellr[epall]` | replace all bad words like last \|z=\| | [7.7](phase-7-built-in-subsystems.md#77-spelling) |  |
 | to do | `:spellu[ndo]` | remove good or bad word | [7.7](phase-7-built-in-subsystems.md#77-spelling) |  |
 | to do | `:spellw[rong]` | add spelling mistake | [7.7](phase-7-built-in-subsystems.md#77-spelling) |  |
-| done | `:sp[lit]` | split current window | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | accepted: :sp :split (not :spl :spli). :sp and :sp {file}; the new pane is below and takes focus (as with 'splitbelow'); no count, no +cmd |
+| done | `:sp[lit]` | split current window | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | :sp and :sp {file}; the new pane is below and takes focus (as with 'splitbelow'); no count, no +cmd |
 | to do | `:spr[evious]` | split window and go to previous file in the argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
 | to do | `:sre[wind]` | split window and go to first file in the argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
 | adapted | `:st[op]` | suspend the editor or escape to a shell | [8.2](phase-8-application.md#82-the-window-fonts-cursor-clipboard) | minimises the window; there is no shell to suspend to |
@@ -539,10 +539,10 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:up[date]` | write buffer if modified | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
 | to do | `:upt[ime]` | show Nvim's uptime | [8.4](phase-8-application.md#84-health-version-logs-restart) |  |
 | to do | `:v[global]` | execute commands for not matching lines | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
-| done | `:ve[rsion]` | print version number and other info | [8.4](phase-8-application.md#84-health-version-logs-restart) | accepted: :version (not :ve :ver :vers :versi :versio). one line: the editor's name and version. Not in the README's command tables |
+| done | `:ve[rsion]` | print version number and other info | [8.4](phase-8-application.md#84-health-version-logs-restart) | one line: the editor's name and version. |
 | to do | `:verb[ose]` | execute command with 'verbose' set | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) |  |
 | to do | `:vert[ical]` | make following command split vertically | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) |  |
-| partial | `:vim[grep]` | search for pattern in files | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) | accepted: :vimgrep (not :vim :vimg :vimgr :vimgre). no /pattern/[gj] {file} form: the whole argument is the pattern and the whole project is searched. Not in the README |
+| partial | `:vim[grep]` | search for pattern in files | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) | no /pattern/[gj] {file} form: the whole argument is the pattern and the whole project is searched. |
 | to do | `:vimgrepa[dd]` | like :vimgrep, but append to current list | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) |  |
 | to do | `:vi[sual]` | same as ":edit", but turns off "Ex" mode | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
 | to do | `:viu[sage]` | overview of Normal mode commands | [7.8](phase-7-built-in-subsystems.md#78-help) |  |
@@ -550,28 +550,28 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:vm[ap]` | like ":map" but for Visual+Select mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:vmapc[lear]` | remove all mappings for Visual+Select mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:vme[nu]` | add menu for Visual+Select mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
-| partial | `:vne[w]` | create a new empty window, vertically split | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | accepted: :vnew (not :vne). as :new, side by side. Not in the README |
+| done | `:vne[w]` | create a new empty window, vertically split | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | as :new, side by side |
 | to do | `:vn[oremap]` | like ":noremap" but for Visual+Select mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:vnoreme[nu]` | like ":noremenu" but for Visual+Select mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
-| done | `:vs[plit]` | split current window vertically | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | accepted: :vs :vsplit (not :vsp :vspl :vspli). the new pane is on the right and takes focus (as with 'splitright') |
+| done | `:vs[plit]` | split current window vertically | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | the new pane is on the right and takes focus (as with 'splitright') |
 | to do | `:vu[nmap]` | like ":unmap" but for Visual+Select mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:vunme[nu]` | remove menu for Visual+Select mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
 | to do | `:wind[o]` | execute command in each window | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
-| done | `:w[rite]` | write to a file | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | accepted: :w :write (not :wr :wri :writ). :w, :w!, :w {file}. :w {file} also makes that file the buffer's own, as :saveas does; no range, no >>, no :w !cmd, no ++opt |
+| done | `:w[rite]` | write to a file | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | :w, :w!, :w {file} (a copy is written and the buffer keeps its name, unless it had none), :w! {file} over a file that exists; no range, no >>, no :w !cmd, no ++opt |
 | to do | `:wN[ext]` | write to a file and go to previous file in argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
-| done | `:wa[ll]` | write all (changed) buffers | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | accepted: :wa :wall (not :wal). |
+| done | `:wa[ll]` | write all (changed) buffers | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
 | excluded | `:wh[ile]` | execute loop for as long as condition met |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
 | excluded | `:wi[nsize]` | get or set window size (obsolete) |  | obsolete in Vim itself; :resize, 'lines' and 'columns' do this |
 | to do | `:winc[md]` | execute a Window (CTRL-W) command | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `:winp[os]` | get or set window position | [8.2](phase-8-application.md#82-the-window-fonts-cursor-clipboard) |  |
 | to do | `:wn[ext]` | write to a file and go to next file in argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
 | to do | `:wp[revious]` | write to a file and go to previous file in argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
-| done | `:wq` | write to a file and quit window or Vim | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | accepted: :wq. writes only when the buffer is changed or a name is given, as :x; closes the pane, or quits on the last one |
-| done | `:wqa[ll]` | write all changed buffers and quit Vim | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | accepted: :wqa :wqall (not :wqal). |
+| done | `:wq` | write to a file and quit window or Vim | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | writes only when the buffer is changed or a name is given, as :x; closes the pane, or quits on the last one |
+| done | `:wqa[ll]` | write all changed buffers and quit Vim | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
 | to do | `:wsh[ada]` | write to ShaDa file | [5.4](phase-5-files-persistence-lists.md#54-shada) |  |
 | to do | `:wu[ndo]` | write undo information to a file | [5.3](phase-5-files-persistence-lists.md#53-persistent-undo) |  |
-| done | `:x[it]` | write if buffer changed and close window | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | accepted: :x :xit (not :xi). |
-| done | `:xa[ll]` | same as ":wqall" | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) | accepted: :xa :xall (not :xal). |
+| done | `:x[it]` | write if buffer changed and close window | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
+| done | `:xa[ll]` | same as ":wqall" | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
 | to do | `:xmapc[lear]` | remove all mappings for Visual mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:xm[ap]` | like ":map" but for Visual mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:xme[nu]` | add menu for Visual mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |

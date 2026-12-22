@@ -26,7 +26,7 @@ defmodule VimScenic.Runtime.MenuBar do
       %{
         name: "menu.toggle",
         doc: "Show or hide the menu bar",
-        ex: ~w(menubar),
+        ex: ~w(Menubar),
         run: &toggle/2
       }
     ]
@@ -42,7 +42,7 @@ defmodule VimScenic.Runtime.MenuBar do
     if s.menu.shown do
       Session.info(
         %{s | menu: Menu.show(s.menu, false)},
-        "Menu bar hidden. F10 or :menubar brings it back"
+        "Menu bar hidden. F10 or :Menubar brings it back"
       )
     else
       %{s | menu: Menu.show(s.menu, true)}
@@ -53,7 +53,18 @@ defmodule VimScenic.Runtime.MenuBar do
 
   @doc "The context `VimScenic.Core.Menu` works in: the window's size, facts about the session, and how to print an item's keys."
   def ctx(%Session{} = s) do
-    %{size: s.size, facts: facts(s), hint: &hint(s, &1)}
+    %{size: s.size, facts: facts(s), hint: &hint(s, &1), doc: &doc(s, &1)}
+  end
+
+  # What an item does: the description of the command it runs, or of the
+  # command its `:` line begins with.
+  defp doc(s, %{command: name}), do: (s.commands[name] || %{doc: ""}).doc
+
+  defp doc(s, %{ex: text}) do
+    case Workspace.ex_lookup(s, text) do
+      {:ok, name} -> s.commands[name].doc
+      {:error, _} -> ""
+    end
   end
 
   defp facts(s) do
@@ -84,7 +95,7 @@ defmodule VimScenic.Runtime.MenuBar do
     end
   end
 
-  defp ex_name(%{ex: [name | _]}), do: ":" <> name
+  defp ex_name(%{ex: [name | _]}), do: VimScenic.Runtime.Commands.ex_short(name)
   defp ex_name(_command), do: ""
 
   # ── input ───────────────────────────────────────────────────────────────
@@ -174,4 +185,12 @@ defmodule VimScenic.Runtime.MenuBar do
 
   @doc "What the view draws: see `VimScenic.Core.Menu.view/2`."
   def snapshot(%Session{} = s), do: Menu.view(s.menu, ctx(s))
+
+  @doc "What the selected item of the open menu does, in a line, or `nil`."
+  def tip(%Session{} = s) do
+    case snapshot(s) do
+      %{dropdown: %{tip: tip}} when is_binary(tip) -> tip
+      _ -> nil
+    end
+  end
 end

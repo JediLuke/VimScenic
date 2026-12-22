@@ -72,7 +72,9 @@ defmodule VimScenic.PanesSpex do
         assert Window.rows(first) == Window.rows(second)
         assert Window.focused_pane() == second
         assert Window.mode(second) == "NORMAL"
-        assert Window.mode(first) == nil
+        # the pane that lost the keyboard shows no mode, once it has been
+        # drawn again (it was last drawn with the command line open)
+        Window.await(fn -> Window.mode(first) == nil end)
         {:ok, context}
       end
 

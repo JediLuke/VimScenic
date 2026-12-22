@@ -16,7 +16,7 @@ defmodule VimScenic.Core.Buffer do
   This module is pure. `VimScenic.Runtime.Document` hosts one in a process.
   """
 
-  alias VimScenic.Core.{Cells, Edit, Motion, Pattern, Text, TextObject}
+  alias VimScenic.Core.{Cells, Edit, Motion, Options, Pattern, Text, TextObject}
 
   defmodule View do
     @moduledoc """
@@ -37,7 +37,10 @@ defmodule VimScenic.Core.Buffer do
               cols: 80,
               marks: %{},
               fill: %{},
-              lead: 0
+              lead: 0,
+              # the values this window has of options that are local to a
+              # window ('scrolloff', where it was set for this window)
+              options: %{}
 
     @type t :: %__MODULE__{}
   end
@@ -62,16 +65,13 @@ defmodule VimScenic.Core.Buffer do
             # every line was deleted, and what is left is the one empty line
             # a text always has (Vim's ML_EMPTY): there is nothing to delete
             no_lines: false,
-            opts: %{
-              tab_width: 4,
-              expand_tab: true,
-              shift_width: 2,
-              auto_indent: true,
-              scrolloff: 2,
-              startofline: false,
-              ignorecase: false,
-              smartcase: false
-            }
+            # Options (see `VimScenic.Core.Options`). `options` holds the
+            # values this buffer has of options that are local to a buffer;
+            # `globals` is the global values as the buffer was last told
+            # them, which is where every other option is read from. A view
+            # holds the values local to its window.
+            options: %{},
+            globals: %{}
 
   @type t :: %__MODULE__{}
   @type receipt :: %{
@@ -92,8 +92,62 @@ defmodule VimScenic.Core.Buffer do
       eol: Keyword.get(opts, :eol, "\n"),
       final_newline: Keyword.get(opts, :final_newline, true),
       blank: Keyword.get(opts, :blank, true),
-      read_only: Keyword.get(opts, :read_only, false)
+      read_only: Keyword.get(opts, :read_only, false),
+      options: Keyword.get(opts, :options, %{}),
+      globals: Keyword.get(opts, :globals, %{})
     }
+  end
+
+  @doc """
+  The value of an option as this buffer has it, or as the view `id` of it
+  has it: the window's value, then the buffer's, then the global one, then
+  the option's default.
+  """
+  @spec option(t, String.t()) :: Options.value()
+  def option(%__MODULE__{} = buf, name), do: Options.get(name, [buf.options, buf.globals])
+
+  @spec option(t, term, String.t()) :: Options.value()
+  def option(%__MODULE__{} = buf, id, name) do
+    case buf.views[id] do
+      %View{options: local} -> Options.get(name, [local, buf.options, buf.globals])
+      nil -> option(buf, name)
+    end
+  end
+
+  @doc """
+  Set an option's value in one of the buffer's stores: `:local` (this
+  buffer), `:global` (the global value as the buffer knows it) or
+  `{:window, id}` (the view `id`). `nil` takes a local value away, so that
+  the global one shows through again.
+  """
+  @spec put_option(t, :local | :global | {:window, term}, String.t(), Options.value()) :: t
+  def put_option(%__MODULE__{} = buf, :local, name, value),
+    do: %{buf | options: put_value(buf.options, name, value)}
+
+  def put_option(%__MODULE__{} = buf, :global, name, value),
+    do: %{buf | globals: put_value(buf.globals, name, value)}
+
+  def put_option(%__MODULE__{} = buf, {:window, id}, name, value) do
+    case buf.views[id] do
+      %View{} = v -> put_view(buf, id, %{v | options: put_value(v.options, name, value)})
+      nil -> buf
+    end
+  end
+
+  defp put_value(store, name, nil), do: Map.delete(store, name)
+  defp put_value(store, name, value), do: Map.put(store, name, value)
+
+  defp opt(buf, name), do: Options.get(name, [buf.options, buf.globals])
+
+  defp opt(buf, %View{options: local}, name),
+    do: Options.get(name, [local, buf.options, buf.globals])
+
+  # 'shiftwidth', where 0 stands for 'tabstop'.
+  defp shiftwidth(buf) do
+    case opt(buf, "shiftwidth") do
+      0 -> opt(buf, "tabstop")
+      n -> n
+    end
   end
 
   @spec from_string(binary, keyword) :: t
@@ -114,21 +168,27 @@ defmodule VimScenic.Core.Buffer do
   def attach(%__MODULE__{} = buf, id, opts \\ []) do
     base =
       case buf.views[opts[:from]] do
-        %View{} = v -> %View{cursor: v.cursor, want: v.want, top: v.top, left: v.left}
-        nil -> %View{}
+        # a window made from another starts where that one is, with its
+        # window options
+        %View{} = v ->
+          %View{cursor: v.cursor, want: v.want, top: v.top, left: v.left, options: v.options}
+
+        nil ->
+          %View{}
       end
 
     view = %{
       base
       | rows: Keyword.get(opts, :rows, base.rows),
-        cols: Keyword.get(opts, :cols, base.cols)
+        cols: Keyword.get(opts, :cols, base.cols),
+        options: Keyword.get(opts, :options, base.options)
     }
 
     {l, c} = cursor = Text.clamp(buf.text, Keyword.get(opts, :cursor, view.cursor), false)
 
     want =
       if opts[:cursor],
-        do: Cells.want(Text.line!(buf.text, l), c, buf.opts.tab_width),
+        do: Cells.want(Text.line!(buf.text, l), c, opt(buf, "tabstop")),
         else: view.want
 
     view = %{view | cursor: cursor, want: want}
@@ -288,7 +348,7 @@ defmodule VimScenic.Core.Buffer do
         # first cell; that is the column it then aims for.
         want =
           if typed_search?,
-            do: Cells.want(Text.line!(buf.text, l), c, buf.opts.tab_width, true),
+            do: Cells.want(Text.line!(buf.text, l), c, opt(buf, "tabstop"), true),
             else: want
 
         {set_cursor(buf, id, pos, want), receipt(search: search, error: motion_error(motion))}
@@ -551,39 +611,20 @@ defmodule VimScenic.Core.Buffer do
   # Enter. With 'autoindent' the new line starts with the indent of the text
   # before the cursor, and the text carried down to it loses its own leading
   # white space. An indent put in automatically and not typed after goes.
-  defp run(%{opts: %{auto_indent: true}} = buf, id, v, {:insert_text, "\n"}) do
-    {l, c} = v.cursor
-    line = Text.line!(buf.text, l)
-    before = String.slice(line, 0, c)
-    rest = String.slice(line, c..-1//1)
-
-    kept = if buf.ai, do: String.replace(before, ~r/[ \t]+$/, ""), else: before
-    carried = String.replace(rest, ~r/^[ \t]+/, "")
-    indent = auto_indent(buf, before)
-
-    from = {l, String.length(kept)}
-    to = {l, c + String.length(rest) - String.length(carried)}
-
-    buf =
-      buf
-      |> edit(id, Edit.new(from, to, "\n" <> indent))
-      |> set_cursor(id, {l + 1, String.length(indent)})
-
-    {%{buf | ai: indent != ""}, receipt()}
+  defp run(buf, id, v, {:insert_text, "\n"}) do
+    if opt(buf, "autoindent"),
+      do: insert_line_break(buf, id, v),
+      else: insert_text(buf, id, v, "\n")
   end
 
-  defp run(buf, id, v, {:insert_text, text}) do
-    {l, c} = v.cursor
-    buf = edit(buf, id, Edit.insert({l, c}, text))
-    {%{set_cursor(buf, id, Edit.end_of({l, c}, text)) | ai: false}, receipt()}
-  end
+  defp run(buf, id, v, {:insert_text, text}), do: insert_text(buf, id, v, text)
 
   defp run(buf, id, v, :insert_tab) do
     buf = %{buf | ai: false}
     {_, c} = v.cursor
-    sw = buf.opts.shift_width
-    text = if buf.opts.expand_tab, do: String.duplicate(" ", sw - rem(c, sw)), else: "\t"
-    run(buf, id, v, {:insert_text, text})
+    sw = max(shiftwidth(buf), 1)
+    text = if opt(buf, "expandtab"), do: String.duplicate(" ", sw - rem(c, sw)), else: "\t"
+    insert_text(buf, id, v, text)
   end
 
   defp run(buf, id, v, :insert_backspace) do
@@ -597,8 +638,8 @@ defmodule VimScenic.Core.Buffer do
         before = buf.text |> Text.line!(l) |> String.slice(0, c)
 
         if String.replace(before, [" ", "\t"], "") == "" do
-          tab = max(buf.opts.tab_width, 1)
-          sw = max(buf.opts.shift_width, 1)
+          tab = max(opt(buf, "tabstop"), 1)
+          sw = max(shiftwidth(buf), 1)
           {width, _} = Cells.span(before <> "x", c, tab)
           want = div(width - 1, sw) * sw
           kept = drop_to_width(before, want, tab)
@@ -806,6 +847,8 @@ defmodule VimScenic.Core.Buffer do
 
     {l1, l2} = line_range(buf, v, range)
     global? = "g" in flags
+    # `n` counts and changes nothing; with `e`, finding nothing is no error
+    count? = "n" in flags
     lines = Text.slice(buf.text, l1, l2 - l1 + 1)
     replacement = Pattern.replacement(replacement)
 
@@ -824,27 +867,20 @@ defmodule VimScenic.Core.Buffer do
         end
       end)
 
-    if hits == 0, do: fail("Pattern not found: #{source}")
+    cond do
+      hits == 0 and "e" in flags ->
+        {%{buf | pattern: regex}, receipt()}
 
-    new_lines = Enum.reverse(new_lines)
-    last_changed = hd(changed)
-    first_changed = List.last(changed)
+      hits == 0 ->
+        fail("Pattern not found: #{source}")
 
-    segment =
-      new_lines
-      |> Enum.slice(first_changed - l1, last_changed - first_changed + 1)
-      |> Enum.join("\n")
+      count? ->
+        {%{buf | pattern: regex},
+         receipt(message: counted(hits, "match", "matches", length(changed)))}
 
-    from = {first_changed, 0}
-    to = {last_changed, Text.line_len(buf.text, last_changed)}
-
-    buf = buf |> edit(id, Edit.new(from, to, segment)) |> end_visual(id)
-    buf = set_cursor(buf, id, {last_changed, Motion.first_nonblank(buf.text, last_changed)})
-    lines_word = if length(changed) == 1, do: "line", else: "lines"
-    hits_word = if hits == 1, do: "substitution", else: "substitutions"
-
-    {%{buf | pattern: regex},
-     receipt(message: "#{hits} #{hits_word} on #{length(changed)} #{lines_word}")}
+      true ->
+        substituted(buf, id, regex, l1, Enum.reverse(new_lines), hits, changed)
+    end
   end
 
   # Edits from outside the grammar (project replace). They must not overlap
@@ -872,7 +908,7 @@ defmodule VimScenic.Core.Buffer do
       {start, word} ->
         source = Pattern.word(word)
         # `*` and `#` follow 'ignorecase' but never 'smartcase'
-        word_case = if buf.opts.ignorecase, do: :insensitive, else: :sensitive
+        word_case = if opt(buf, "ignorecase"), do: :insensitive, else: :sensitive
         {:ok, regex} = Pattern.compile(source, case: word_case)
         {{:search, regex, dir, {l, start}}, %{buf | pattern: regex}, %{source: source, dir: dir}}
 
@@ -1226,11 +1262,11 @@ defmodule VimScenic.Core.Buffer do
 
   defp operate(buf, id, _v, :change, _target, %{kind: :line, l1: l1, l2: l2}, _count) do
     register = line_register(buf.text, l1, l2)
-    indent = if buf.opts.auto_indent, do: indent_of(buf, l1), else: ""
+    indent = if opt(buf, "autoindent"), do: indent_of(buf, l1), else: ""
     buf = buf |> touch(id) |> begin_session(id)
     buf = edit(buf, id, Edit.new({l1, 0}, {l2, Text.line_len(buf.text, l2)}, indent))
     # the indent that was kept goes again if nothing is typed after it
-    buf = %{buf | ai: buf.opts.auto_indent}
+    buf = %{buf | ai: opt(buf, "autoindent")}
 
     {buf |> end_visual(id) |> set_cursor(id, {l1, String.length(indent)}),
      receipt(register: register)}
@@ -1239,7 +1275,7 @@ defmodule VimScenic.Core.Buffer do
   defp operate(buf, id, v, op, _target, r, count) when op in [:indent, :outdent] do
     buf = touch(buf, id)
     {l1, l2} = region_lines(r)
-    sw = buf.opts.shift_width
+    sw = max(shiftwidth(buf), 1)
     # In visual mode the count is how far to shift; `3>>` shifts three lines once.
     steps = if r.visual, do: count || 1, else: 1
     by = if op == :indent, do: sw * steps, else: -sw * steps
@@ -1249,13 +1285,13 @@ defmodule VimScenic.Core.Buffer do
       |> Text.slice(l1, l2 - l1 + 1)
       |> Enum.map(fn
         "" -> ""
-        line -> shift_indent(line, by, buf.opts)
+        line -> shift_indent(line, by, buf)
       end)
 
     buf = replace_block(buf, id, l1, l2, lines) |> end_visual(id)
 
     cond do
-      buf.opts.startofline ->
+      opt(buf, "startofline") ->
         {set_cursor(buf, id, {l1, Motion.first_nonblank(buf.text, l1)}), receipt()}
 
       # over whole lines the cursor goes to the column it was aiming for
@@ -1266,7 +1302,7 @@ defmodule VimScenic.Core.Buffer do
       # named, if it named one), and aims from there afterwards
       true ->
         want = Map.get(r, :want) || v.want
-        col = Motion.want_col(buf.text, l1, want, false, buf.opts.tab_width)
+        col = Motion.want_col(buf.text, l1, want, false, opt(buf, "tabstop"))
         {set_cursor(buf, id, {l1, col}), receipt()}
     end
   end
@@ -1339,10 +1375,10 @@ defmodule VimScenic.Core.Buffer do
   # Move a line's indentation `by` columns, to the left when negative. The
   # indent is measured in columns, a tab reaching to its next stop, and is
   # written back as spaces, or as tabs then spaces under `noexpandtab`.
-  defp shift_indent(line, by, opts) do
+  defp shift_indent(line, by, buf) do
     ws = Motion.leading_ws(line)
     rest = binary_part(line, byte_size(ws), byte_size(line) - byte_size(ws))
-    tab = max(opts.tab_width, 1)
+    tab = max(opt(buf, "tabstop"), 1)
 
     width =
       ws
@@ -1352,7 +1388,7 @@ defmodule VimScenic.Core.Buffer do
         _, col -> col + 1
       end)
 
-    indent_string(max(width + by, 0), opts) <> rest
+    indent_string(max(width + by, 0), buf) <> rest
   end
 
   defp swap_case(text) do
@@ -1496,6 +1532,58 @@ defmodule VimScenic.Core.Buffer do
     {text, col}
   end
 
+  # Put the lines `:s` changed in place of the old ones, as one edit from
+  # the first changed line to the last.
+  defp substituted(buf, id, regex, l1, new_lines, hits, changed) do
+    last_changed = hd(changed)
+    first_changed = List.last(changed)
+
+    segment =
+      new_lines
+      |> Enum.slice(first_changed - l1, last_changed - first_changed + 1)
+      |> Enum.join("\n")
+
+    from = {first_changed, 0}
+    to = {last_changed, Text.line_len(buf.text, last_changed)}
+
+    buf = buf |> edit(id, Edit.new(from, to, segment)) |> end_visual(id)
+    buf = set_cursor(buf, id, {last_changed, Motion.first_nonblank(buf.text, last_changed)})
+
+    {%{buf | pattern: regex},
+     receipt(message: counted(hits, "substitution", "substitutions", length(changed)))}
+  end
+
+  defp counted(hits, one, many, lines) do
+    "#{hits} #{if hits == 1, do: one, else: many} on #{lines} #{if lines == 1, do: "line", else: "lines"}"
+  end
+
+  defp insert_text(buf, id, v, text) do
+    {l, c} = v.cursor
+    buf = edit(buf, id, Edit.insert({l, c}, text))
+    {%{set_cursor(buf, id, Edit.end_of({l, c}, text)) | ai: false}, receipt()}
+  end
+
+  defp insert_line_break(buf, id, v) do
+    {l, c} = v.cursor
+    line = Text.line!(buf.text, l)
+    before = String.slice(line, 0, c)
+    rest = String.slice(line, c..-1//1)
+
+    kept = if buf.ai, do: String.replace(before, ~r/[ \t]+$/, ""), else: before
+    carried = String.replace(rest, ~r/^[ \t]+/, "")
+    indent = auto_indent(buf, before)
+
+    from = {l, String.length(kept)}
+    to = {l, c + String.length(rest) - String.length(carried)}
+
+    buf =
+      buf
+      |> edit(id, Edit.new(from, to, "\n" <> indent))
+      |> set_cursor(id, {l + 1, String.length(indent)})
+
+    {%{buf | ai: indent != ""}, receipt()}
+  end
+
   # ── ranges for ex commands ──────────────────────────────────────────────
 
   defp line_range(buf, v, range) do
@@ -1520,10 +1608,10 @@ defmodule VimScenic.Core.Buffer do
   defp address({:cur, off}, _v, l, _last), do: l + off
   defp address({:last, off}, _v, _l, last), do: last + off
 
-  defp address({:mark, name, off}, v, l, _last) do
+  defp address({:mark, name, off}, v, _l, _last) do
     case v.marks[name] do
       {line, _} -> line + off
-      nil -> l
+      nil -> fail("E20: Mark not set")
     end
   end
 
@@ -1674,12 +1762,15 @@ defmodule VimScenic.Core.Buffer do
   # The indent a new line is given under 'autoindent': as wide as the white
   # space `line` starts with, made of tabs and spaces as 'expandtab' and
   # 'tabstop' say (not a copy of that white space).
-  defp auto_indent(%{opts: %{auto_indent: false}}, _line), do: ""
-
   defp auto_indent(buf, line) do
-    tab = max(buf.opts.tab_width, 1)
-    width = Cells.span(Motion.leading_ws(line) <> "x", String.length(Motion.leading_ws(line)), tab)
-    indent_string(elem(width, 0), buf.opts)
+    if opt(buf, "autoindent") do
+      tab = max(opt(buf, "tabstop"), 1)
+      white = Motion.leading_ws(line)
+      {width, _} = Cells.span(white <> "x", String.length(white), tab)
+      indent_string(width, buf)
+    else
+      ""
+    end
   end
 
   # `white` with characters taken off its end until it is no wider than `width`.
@@ -1691,10 +1782,10 @@ defmodule VimScenic.Core.Buffer do
       else: white
   end
 
-  defp indent_string(width, opts) do
-    tab = max(opts.tab_width, 1)
+  defp indent_string(width, buf) do
+    tab = max(opt(buf, "tabstop"), 1)
 
-    if opts.expand_tab,
+    if opt(buf, "expandtab"),
       do: String.duplicate(" ", width),
       else: String.duplicate("\t", div(width, tab)) <> String.duplicate(" ", rem(width, tab))
   end
@@ -1716,25 +1807,29 @@ defmodule VimScenic.Core.Buffer do
   end
 
   # How a search pattern takes case: 'ignorecase' and 'smartcase'.
-  defp search_case(%{opts: %{ignorecase: false}}), do: :sensitive
-  defp search_case(%{opts: %{smartcase: true}}), do: :smart
-  defp search_case(_buf), do: :insensitive
+  defp search_case(buf) do
+    cond do
+      not opt(buf, "ignorecase") -> :sensitive
+      opt(buf, "smartcase") -> :smart
+      true -> :insensitive
+    end
+  end
 
   defp motion_ctx(buf, v) do
     %{
       want: v.want,
       top: v.top,
       rows: v.rows,
-      tab: buf.opts.tab_width,
-      so: buf.opts.scrolloff,
-      sol: buf.opts.startofline,
+      tab: opt(buf, "tabstop"),
+      so: opt(buf, v, "scrolloff"),
+      sol: opt(buf, "startofline"),
       visual: v.visual != nil,
       past_end: v.insert or v.visual != nil
     }
   end
 
   # The column on line `l` that the view's wanted screen column lands on.
-  defp want_col(buf, v, l), do: Motion.want_col(buf.text, l, v.want, false, buf.opts.tab_width)
+  defp want_col(buf, v, l), do: Motion.want_col(buf.text, l, v.want, false, opt(buf, "tabstop"))
 
   # Put the cursor on a line a linewise command leaves it on. Under
   # 'startofline' that is the line's first non-blank; without it the cursor
@@ -1743,7 +1838,7 @@ defmodule VimScenic.Core.Buffer do
   # (`keep_want?`); after a delete the cursor aims from where it landed.
   defp rest_on(buf, id, v, l, keep_want?) do
     cond do
-      buf.opts.startofline -> set_cursor(buf, id, {l, Motion.first_nonblank(buf.text, l)})
+      opt(buf, "startofline") -> set_cursor(buf, id, {l, Motion.first_nonblank(buf.text, l)})
       keep_want? -> set_cursor(buf, id, {l, want_col(buf, v, l)}, v.want)
       true -> set_cursor(buf, id, {l, want_col(buf, v, l)})
     end
@@ -1762,7 +1857,7 @@ defmodule VimScenic.Core.Buffer do
     # On a tab the cursor is drawn at the tab's last cell, except in Insert
     # mode and at the near end of a selection, where it is at its first.
     start? = v.insert or (v.visual != nil and {l, c} <= v.visual.anchor)
-    want = want || Cells.want(Text.line!(buf.text, l), c, buf.opts.tab_width, start?)
+    want = want || Cells.want(Text.line!(buf.text, l), c, opt(buf, "tabstop"), start?)
     put_view(buf, id, %{v | cursor: {l, c}, want: want})
   end
 
@@ -1805,7 +1900,7 @@ defmodule VimScenic.Core.Buffer do
   defp reveal(buf, id) do
     v = buf.views[id]
     {l, _} = v.cursor
-    so = min(buf.opts.scrolloff, div(max(v.rows - 1, 0), 2))
+    so = min(opt(buf, v, "scrolloff"), div(max(v.rows - 1, 0), 2))
     last = Text.last_line(buf.text)
 
     top =
@@ -1840,7 +1935,7 @@ defmodule VimScenic.Core.Buffer do
 
   defp keep_cursor_in_view(buf, id, v) do
     {l, _} = v.cursor
-    so = min(buf.opts.scrolloff, div(max(v.rows - 1, 0), 2))
+    so = min(opt(buf, v, "scrolloff"), div(max(v.rows - 1, 0), 2))
     last = Text.last_line(buf.text)
     low = min(v.top + so, last)
     high = max(min(v.top + v.rows - 1 - so, last), low)

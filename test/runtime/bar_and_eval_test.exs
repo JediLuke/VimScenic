@@ -139,21 +139,21 @@ defmodule VimScenic.Runtime.BarAndEvalTest do
     test "searches an unsaved buffer as it is" do
       ex("e lib/app.ex")
       keys("Gounsaved_marker<Esc>")
-      ex("livegrep")
+      ex("LiveGrep")
       keys("unsaved_marker")
       eventually(fn -> picker().total == 1 end, 5_000)
       assert hd(picker().items).label == "lib/app.ex:4: unsaved_marker"
     end
 
     test "a pattern that is not a valid expression is looked for as plain text" do
-      ex("livegrep")
+      ex("LiveGrep")
       keys("hello(")
       eventually(fn -> picker().total == 1 end, 5_000)
       assert hd(picker().items).label =~ "def hello(x)"
     end
 
     test "emptying the line empties the results" do
-      ex("livegrep")
+      ex("LiveGrep")
       keys("hello")
       eventually(fn -> picker().total == 1 end, 5_000)
       keys("<C-u>")
@@ -163,7 +163,7 @@ defmodule VimScenic.Runtime.BarAndEvalTest do
     end
 
     test "results of a search that was overtaken, or whose bar has closed, are dropped" do
-      ex("livegrep")
+      ex("LiveGrep")
       keys("hello")
       eventually(fn -> picker().total == 1 end, 5_000)
       stale = %{files: [], lines: 0, truncated: false}
@@ -176,7 +176,7 @@ defmodule VimScenic.Runtime.BarAndEvalTest do
 
     test "closing the bar stops the search it was running" do
       before = Task.Supervisor.children(VimScenic.Jobs)
-      ex("livegrep")
+      ex("LiveGrep")
       keys("hello<Esc>")
       eventually(fn -> Task.Supervisor.children(VimScenic.Jobs) -- before == [] end)
     end
@@ -184,7 +184,7 @@ defmodule VimScenic.Runtime.BarAndEvalTest do
 
   describe "the file picker" do
     test "a list that arrives after the bar was closed is dropped" do
-      ex("files")
+      ex("Files")
       keys("<Esc>")
       mode()
       assert picker() == nil
@@ -201,10 +201,10 @@ defmodule VimScenic.Runtime.BarAndEvalTest do
     end
   end
 
-  describe ":evalbuffer" do
+  describe ":EvalBuffer" do
     test "runs the whole buffer" do
       ex("e code.exs")
-      assert :ok = ex("evalbuffer")
+      assert :ok = ex("EvalBuffer")
       log = eval_log()
       assert log =~ "iex> a = 2\n...> b = a * 21"
       assert log =~ "side effect\n43"
@@ -212,16 +212,16 @@ defmodule VimScenic.Runtime.BarAndEvalTest do
 
     test "with a range, runs only those lines" do
       ex("e code.exs")
-      assert :ok = ex("1,2evalbuffer")
+      assert :ok = ex("1,2EvalBuffer")
       eventually(fn -> message() == "=> 42" end)
       assert eval_pane() == nil
-      assert :ok = ex("1evalbuffer")
+      assert :ok = ex("1EvalBuffer")
       eventually(fn -> message() == "=> 2" end)
     end
 
     test "from a selection, runs the lines selected" do
       ex("e code.exs")
-      keys("Vj:evalbuffer<CR>")
+      keys("Vj:EvalBuffer<CR>")
       eventually(fn -> message() == "=> 42" end)
       assert mode() == :normal
     end
@@ -229,19 +229,18 @@ defmodule VimScenic.Runtime.BarAndEvalTest do
     test "addresses may be relative to the cursor or the end" do
       ex("e code.exs")
       keys("j")
-      assert :ok = ex(".-1,.evalbuffer")
+      assert :ok = ex(".-1,.EvalBuffer")
       eventually(fn -> message() == "=> 42" end)
-      assert :ok = ex("$-3,$-2evalbuffer")
+      assert :ok = ex("$-3,$-2EvalBuffer")
       eventually(fn -> message() == "=> 42" end)
       # a range that runs off the end stops at the end
-      assert :ok = ex("1,99evalbuffer")
+      assert :ok = ex("1,99EvalBuffer")
       assert eval_log() =~ "side effect\n43"
     end
 
-    test "'<,'> with no selection ever made is the line under the cursor" do
+    test "'<,'> with no selection ever made names no lines, as in Vim" do
       ex("e code.exs")
-      assert :ok = ex("'<,'>evalbuffer")
-      eventually(fn -> message() == "=> 2" end)
+      assert ex("'<,'>EvalBuffer") == {:error, "E20: Mark not set"}
     end
   end
 

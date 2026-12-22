@@ -44,16 +44,18 @@ defmodule VimScenic.HelpAndDiscoverabilitySpex do
     {"[q", "search.previous_result"},
     {"]c", "diff.next_hunk"},
     {"[c", "diff.previous_hunk"},
-    {"]f", "diff.next_file"},
-    {"[f", "diff.previous_file"},
+    {"]F", "diff.next_file"},
+    {"[F", "diff.previous_file"},
     {"<C-l>", "search.clear_highlight"},
     {"<C-g>", "buffer.info"}
   ]
 
-  # The ex names a user is told about.
-  @documented_ex ~w(w q wq x qa wqa e enew sp vs close only ls b bn bp bd s noh set reg
-                    tree reveal grep replace apply cn cp copen diff diffoff files pick
-                    livegrep palette eval evalbuffer source config help cd pwd)
+  # The Ex names a user is told about, as they are typed: Vim's cut short
+  # the way people cut them, the editor's own with their capital.
+  @documented_ex ~w(w q wq x qa wqa e enew sp vs new vnew close only ls b bn bp bd sav s noh
+                    set reg grep cn cp copen diffoff eval source help cd pwd
+                    Tree Reveal Replace Apply Changes Files Pick LiveGrep Palette
+                    EvalBuffer Config Commands Menubar)
 
   defp help_pane, do: Enum.find(Window.pane_ids(), &(Window.pane(&1).label == "[Help]"))
 
@@ -139,9 +141,13 @@ defmodule VimScenic.HelpAndDiscoverabilitySpex do
       end
 
       and_ "each line shows the command's ex names and keys", context do
+        # one of Vim's is written as its manual writes it, the part that
+        # may be left off in brackets: :w[rite]
         for c <- context.commands, ex <- c.ex do
           line = Enum.find(context.lines, &String.starts_with?(&1, c.name))
-          assert line =~ ":" <> ex, "#{c.name}'s line does not show :#{ex}"
+
+          assert String.replace(line, ~r/[\[\]]/, "") =~ ":" <> ex,
+                 "#{c.name}'s line does not show :#{ex}"
         end
 
         for c <- context.commands, key <- c.keys do
@@ -166,7 +172,7 @@ defmodule VimScenic.HelpAndDiscoverabilitySpex do
         Window.start_with(%{})
 
         Window.keys(
-          ~s|:eval define_command("my.thing", "Does my thing for me", fn _ -> :ok end, ex: ["mything"])<CR>|
+          ~s|:eval define_command("my.thing", "Does my thing for me", fn _ -> :ok end, ex: ["MyThing"])<CR>|
         )
 
         Window.await(fn -> Enum.any?(VimScenic.API.commands(), &(&1.name == "my.thing")) end)
@@ -181,7 +187,7 @@ defmodule VimScenic.HelpAndDiscoverabilitySpex do
       then_ "it is listed with its description and ex name", context do
         line = Enum.find(context.lines, &String.starts_with?(&1, "my.thing"))
         assert line =~ "Does my thing for me"
-        assert line =~ ":mything"
+        assert line =~ ":MyThing"
         {:ok, context}
       end
     end
@@ -209,11 +215,11 @@ defmodule VimScenic.HelpAndDiscoverabilitySpex do
     scenario "every documented ex name runs a command" do
       given_ "the editor's commands", context do
         Window.start_with(%{})
-        {:ok, Map.put(context, :ex, Enum.flat_map(VimScenic.API.commands(), & &1.ex))}
+        {:ok, context}
       end
 
-      then_ "each name is known", context do
-        missing = @documented_ex -- context.ex
+      then_ "each name, as typed, is a command the editor has", context do
+        missing = for typed <- @documented_ex, VimScenic.API.ex_command(typed) == nil, do: typed
         assert missing == [], "documented but unknown: #{inspect(missing)}"
         {:ok, context}
       end

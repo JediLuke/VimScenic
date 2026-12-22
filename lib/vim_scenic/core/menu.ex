@@ -38,7 +38,8 @@ defmodule VimScenic.Core.Menu do
   @type ctx :: %{
           required(:size) => {integer, integer},
           optional(:facts) => map,
-          optional(:hint) => (item -> String.t())
+          optional(:hint) => (item -> String.t()),
+          optional(:doc) => (item -> String.t())
         }
   @type t :: %__MODULE__{
           menus: [menu],
@@ -68,7 +69,7 @@ defmodule VimScenic.Core.Menu do
         ex("Open Folder…", "cd "),
         :divider,
         item("Save", "buffer.save"),
-        ex("Save As…", "w "),
+        ex("Save As…", "saveas "),
         item("Save All", "buffer.save_all"),
         :divider,
         item("Close Buffer", "buffer.delete"),
@@ -93,7 +94,7 @@ defmodule VimScenic.Core.Menu do
         :divider,
         ex("Find in Project…", "grep "),
         item("Find as You Type…", "picker.grep"),
-        ex("Replace in Project…", "replace "),
+        ex("Replace in Project…", "Replace "),
         :divider,
         item("Show Results", "search.results", enabled: :results),
         item("Next Result", "search.next_result", enabled: :results),
@@ -102,7 +103,7 @@ defmodule VimScenic.Core.Menu do
       menu("View", "v", [
         item("File Tree", "tree.toggle", checked: :tree),
         item("Reveal File in Tree", "tree.reveal"),
-        item("Changed Files", "diff.toggle", hint: ":diff", checked: :diff),
+        item("Changed Files", "diff.toggle", hint: ":Changes", checked: :diff),
         :divider,
         item("Split Right", "pane.split_vertical"),
         item("Split Down", "pane.split_horizontal"),
@@ -518,6 +519,14 @@ defmodule VimScenic.Core.Menu do
     end
   end
 
+  # What an item does, in a line: the description of the command it runs.
+  defp doc(item, ctx) do
+    case ctx[:doc] do
+      nil -> ""
+      fun -> fun.(item)
+    end
+  end
+
   # ── what the view draws ─────────────────────────────────────────────────
 
   @doc """
@@ -526,12 +535,13 @@ defmodule VimScenic.Core.Menu do
 
       %{shown: true, cols: 120,
         titles: [%{title: "File", x: 1, w: 6, underline: 0, state: :open | :hover | nil}],
-        dropdown: nil | %{title:, x:, w:, h:, label_x:, above:, below:,
-          rows: [%{kind: :item, index:, y:, label:, hint:, enabled:, checked:, selected:}
+        dropdown: nil | %{title:, x:, w:, h:, label_x:, above:, below:, tip:,
+          rows: [%{kind: :item, index:, y:, label:, hint:, doc:, enabled:, checked:, selected:}
                  | %{kind: :divider, y:}]}}
 
   `underline` is the position in the title of the letter that opens it with
-  Alt, or nil.
+  Alt, or nil. `doc` is what the item does, in a line, and `tip` the `doc` of
+  the item that is selected, for showing while the menu is open.
   """
   @spec view(t, ctx) :: map
   def view(%__MODULE__{} = m, %{size: {cols, _}} = ctx) do
@@ -578,6 +588,7 @@ defmodule VimScenic.Core.Menu do
                   y: y,
                   label: item.label,
                   hint: hint(item, ctx),
+                  doc: doc(item, ctx),
                   enabled: enabled?(item, ctx),
                   checked: checked(item, ctx),
                   selected: m.selected == index
@@ -585,9 +596,12 @@ defmodule VimScenic.Core.Menu do
             end
           end
 
+        tip =
+          Enum.find_value(rows, &((&1.kind == :item and &1.selected and &1.doc != "") && &1.doc))
+
         dropdown
         |> Map.take([:x, :w, :h, :label_x, :above, :below])
-        |> Map.merge(%{title: Enum.at(m.menus, m.open).title, rows: rows})
+        |> Map.merge(%{title: Enum.at(m.menus, m.open).title, rows: rows, tip: tip})
     end
   end
 end

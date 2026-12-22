@@ -123,9 +123,9 @@ defmodule VimScenic.Runtime.SearchTest do
     end
   end
 
-  describe ":replace" do
+  describe ":Replace" do
     test "shows each line before and after" do
-      ex("replace old_name new_name")
+      ex("Replace old_name new_name")
       wait_done()
 
       assert text() =~ "Replace \"old_name\" with \"new_name\"   3 lines in 3 files"
@@ -134,14 +134,14 @@ defmodule VimScenic.Runtime.SearchTest do
     end
 
     test "nothing changes until it is applied", %{dir: dir} do
-      ex("replace old_name new_name")
+      ex("Replace old_name new_name")
       wait_done()
       assert File.read!(Path.join(dir, "lib/a.ex")) =~ "old_name"
     end
 
     test "applies what was not dismissed", %{dir: dir} do
       ex("e lib/a.ex")
-      ex("replace -s old_name new_name")
+      ex("Replace -s old_name new_name")
       wait_done()
       # dismiss lib/b.ex as a whole file
       keys("/lib\\/b<CR>dd")
@@ -158,7 +158,7 @@ defmodule VimScenic.Runtime.SearchTest do
     end
 
     test "files that are not open are rewritten on disk", %{dir: dir} do
-      ex("replace -s old_name new_name")
+      ex("Replace -s old_name new_name")
       wait_done()
       keys("A")
       assert File.read!(Path.join(dir, "lib/a.ex")) == "def alpha do\n  new_name(1)\nend\n"
@@ -168,7 +168,7 @@ defmodule VimScenic.Runtime.SearchTest do
 
     test "a replace in an open buffer is one undo step" do
       ex("e lib/b.ex")
-      ex("replace -s old_name new_name")
+      ex("Replace -s old_name new_name")
       wait_done()
       keys("A<C-w>k")
       assert text() == "new_name(2) + new_name(3)\nnothing here"
@@ -177,7 +177,7 @@ defmodule VimScenic.Runtime.SearchTest do
     end
 
     test "a line that changed after the preview is not rewritten", %{dir: dir} do
-      ex("replace -s old_name new_name")
+      ex("Replace -s old_name new_name")
       wait_done()
       File.write!(Path.join(dir, "lib/a.ex"), "def alpha do\n  old_name(1, :changed)\nend\n")
       keys("A")
@@ -187,22 +187,22 @@ defmodule VimScenic.Runtime.SearchTest do
     end
 
     test "groups and the whole match can be used" do
-      ex("replace /old_(name)/[&:\\1]/")
+      ex("Replace /old_(name)/[&:\\1]/")
       wait_done()
       assert text() =~ "+   [old_name:name](1)"
     end
 
     test "-F replaces literally" do
-      ex(~s[replace -F "old_name(1)" "f(&)"])
+      ex(~s[Replace -F "old_name(1)" "f(&)"])
       wait_done()
       assert text() =~ "+   f(&)"
     end
 
     test "applying twice does nothing the second time" do
-      ex("replace -s old_name new_name")
+      ex("Replace -s old_name new_name")
       wait_done()
       keys("A")
-      assert {:error, "Nothing to apply"} = ex("apply")
+      assert {:error, "Nothing to apply"} = ex("Apply")
     end
   end
 end

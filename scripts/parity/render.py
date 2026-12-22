@@ -3,6 +3,10 @@
 
     python3 scripts/parity/render.py            # rewrite the tables
     python3 scripts/parity/render.py --check    # exit 1 if they are stale
+    python3 scripts/parity/render.py --steps    # rewrite, and print how far each step is
+
+`mix parity` runs the last of these, after the two scripts that write the
+command and key tables the editor itself reads (ex_table.py, key_table.py).
 
 Inputs, all beside this script:
   nvim.json   every key, Ex command, option, event and API function of the
@@ -282,7 +286,25 @@ def render():
         prog += "| %s %s | %d | %d | %d | %d |\n" % (
             step_link(step, steps), HEADINGS[step].replace("|", "\\|"), n, c.get("done", 0), c.get("partial", 0), left)
     files["progress.md"] = prog
+    if "--steps" in sys.argv:
+        print_steps(steps, per_step, grand)
     return files
+
+
+def print_steps(steps, per_step, grand):
+    """How far each step is, for the terminal."""
+    print("%-6s %-52s %7s %5s %7s %5s" % ("step", "", "entries", "done", "partial", "left"))
+    for step in steps:
+        c = per_step.get(step, {})
+        n = sum(c.values())
+        if n == 0:
+            continue
+        left = c.get("to do", 0) + c.get("adapted", 0)
+        print("%-6s %-52s %7d %5d %7d %5d" % (step, HEADINGS[step][:52], n, c.get("done", 0), c.get("partial", 0), left))
+    total = sum(grand.values())
+    done = grand.get("done", 0)
+    print("\nall entries: %d   done: %d   partial: %d   to do: %d   adapted: %d   excluded: %d" % (
+        total, done, grand.get("partial", 0), grand.get("to do", 0), grand.get("adapted", 0), grand.get("excluded", 0)))
 
 
 def main():

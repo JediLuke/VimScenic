@@ -67,7 +67,7 @@ defmodule VimScenic.KeyboardOwnershipSpex do
       end
 
       and_ "with the tree open and focused, the tree alone does", context do
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
         Window.await(fn -> length(Window.pane_ids()) == 3 end)
         assert owners() == 1
         assert Window.pane(Window.focused_pane()).type == :list
@@ -162,7 +162,7 @@ defmodule VimScenic.KeyboardOwnershipSpex do
     scenario "Enter in the editor does not act on the tree" do
       given_ "the tree's cursor on another file, and the editor focused", context do
         Window.start_with(Map.put(@files, "b.txt", "bee\n"), open: "a.txt")
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -205,7 +205,7 @@ defmodule VimScenic.KeyboardOwnershipSpex do
     scenario "keys in the tree do not edit the file beside it" do
       given_ "the tree focused beside a file", context do
         Window.start_with(@files, open: "a.txt")
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -239,7 +239,7 @@ defmodule VimScenic.KeyboardOwnershipSpex do
     scenario "typing in the editor with the tree open goes to the editor alone" do
       given_ "the tree open and the editor focused", context do
         Window.start_with(@files, open: "a.txt")
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)

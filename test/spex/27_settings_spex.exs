@@ -148,8 +148,8 @@ defmodule VimScenic.SettingsSpex do
   end
 
   spex "Asking and listing", description: ":set alone, :set name?, mistakes" do
-    scenario ":set alone lists every option as it stands" do
-      given_ "a fresh editor", context do
+    scenario ":set alone lists the options that are not at their defaults" do
+      given_ "a fresh editor, started with the values the spex are written against", context do
         Window.start_with(%{})
         {:ok, context}
       end
@@ -159,22 +159,48 @@ defmodule VimScenic.SettingsSpex do
         {:ok, context}
       end
 
-      then_ "each option is shown the way :set would take it back", context do
+      then_ "each is shown the way :set would take it back, under Vim's heading", context do
         Window.await(fn -> length(Window.messages()) >= 5 end)
         lines = Enum.map(Window.messages(), &String.trim/1)
+        assert hd(lines) == "--- Options ---"
         assert "tabstop=4" in lines
         assert "shiftwidth=2" in lines
         assert "expandtab" in lines
-        assert "autoindent" in lines
         assert "scrolloff=2" in lines
+        # 'autoindent' is on, which is its default: it is not listed
+        refute "autoindent" in lines
         refute Window.error?()
         {:ok, context}
       end
 
-      and_ "after changes, the list shows them", context do
-        Window.keys(":set tabstop=8 noexpandtab<CR>:set<CR>")
-        Window.await(fn -> Enum.any?(Window.messages(), &(String.trim(&1) == "tabstop=8")) end)
-        assert Enum.any?(Window.messages(), &(String.trim(&1) == "noexpandtab"))
+      and_ "an option set back to its default leaves the list, and one changed joins it", context do
+        Window.keys(":set tabstop=8 noexpandtab ignorecase<CR>:set<CR>")
+        Window.await(fn -> Enum.any?(Window.messages(), &(String.trim(&1) == "ignorecase")) end)
+        lines = Enum.map(Window.messages(), &String.trim/1)
+        refute Enum.any?(lines, &(&1 =~ "tabstop"))
+        refute Enum.any?(lines, &(&1 =~ "expandtab"))
+        {:ok, context}
+      end
+    end
+
+    scenario "with nothing configured the defaults are Neovim's" do
+      given_ "an editor started with no option values given", context do
+        Window.start_with(%{"a.txt" => "a\n"}, open: "a.txt", options: %{})
+        {:ok, context}
+      end
+
+      then_ ":set alone has nothing to list", context do
+        Window.keys(":set<CR>")
+        Window.await_message("--- Options ---")
+        assert Window.messages() == ["--- Options ---"]
+        {:ok, context}
+      end
+
+      and_ "a shift is one tab, drawn eight columns wide", context do
+        Window.keys(">>")
+        # the buffer holds a tab; the window draws it out to the eighth column
+        Window.await(fn -> VimScenic.API.text() == "\ta" end)
+        Window.await_all_rows(1, ["        a"])
         {:ok, context}
       end
     end
@@ -233,8 +259,8 @@ defmodule VimScenic.SettingsSpex do
     end
   end
 
-  spex "Options and buffers", description: "An option is for every buffer" do
-    scenario "an option set in one buffer holds in the others" do
+  spex "Options and buffers", description: "A buffer's options are its own, as in Vim" do
+    scenario "an option set in one buffer is that buffer's, and the one new buffers start from" do
       given_ "two files, one in each pane", context do
         Window.start_with(%{"a.txt" => "a\n", "b.txt" => "b\n"}, open: "a.txt")
         Window.keys(":vs b.txt<CR>")
@@ -249,9 +275,19 @@ defmodule VimScenic.SettingsSpex do
         {:ok, context}
       end
 
-      then_ "the first file shifts by five as well", context do
+      then_ "the first file, which was open already, shifts by what it had", context do
         Window.keys("<C-w>h>>")
-        Window.await_all_rows(context.a, ["     a"])
+        Window.await_all_rows(context.a, ["  a"])
+        {:ok, context}
+      end
+
+      and_ ":setlocal changes it there alone, and :setglobal for buffers still to come", context do
+        Window.keys(":setlocal shiftwidth=1<CR>>>")
+        Window.await_all_rows(context.a, ["   a"])
+        Window.keys(":setglobal shiftwidth=4<CR>>>")
+        Window.await_all_rows(context.a, ["    a"])
+        Window.keys(":enew<CR>ix<Esc>>>")
+        Window.await_all_rows(context.a, ["    x"])
         {:ok, context}
       end
     end

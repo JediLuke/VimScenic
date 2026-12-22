@@ -25,8 +25,10 @@ defmodule VimScenic.Sim do
 
   # `{lines, cursor}` is for a text that may itself contain a `|`.
   def start({lines, cursor}, opts) when is_list(lines) do
-    buf = lines |> Text.new() |> Buffer.new(blank: false)
-    buf = %{buf | opts: Map.merge(buf.opts, Map.new(opts[:buffer_opts] || []))}
+    # `:options` are the buffer's option values, by name; without them the
+    # buffer has the values most tests are written against (`VimScenic.House`)
+    options = Map.new(opts[:options] || VimScenic.House.options())
+    buf = lines |> Text.new() |> Buffer.new(blank: false, options: options)
 
     buf =
       Buffer.attach(buf, @view, rows: opts[:rows] || 20, cols: opts[:cols] || 80, cursor: cursor)
@@ -106,11 +108,16 @@ defmodule VimScenic.Sim do
       {:ok, %{name: "", range: {a, _}}} ->
         exec(sim, {:buf, {:move, {:line, line(sim, a)}, nil}, nil})
 
-      {:ok, %{name: name, range: range, arg: arg}} when name in ["s", "substitute"] ->
-        {:ok, {pattern, replacement, flags}} = Ex.substitute(arg)
-        exec(sim, {:buf, {:substitute, range, pattern, replacement, flags}, nil})
+      {:ok, %{command: {:vim, "substitute"}, range: range, arg: arg}} ->
+        case Ex.substitute(arg) do
+          {:ok, {pattern, replacement, flags}} ->
+            exec(sim, {:buf, {:substitute, range, pattern, replacement, flags}, nil})
 
-      {:ok, %{name: "noh"}} ->
+          {:error, message} ->
+            {:error, %{sim | errors: [message | sim.errors]}}
+        end
+
+      {:ok, %{command: {:vim, "nohlsearch"}}} ->
         exec(sim, {:buf, {:set_pattern, nil}, nil})
 
       other ->

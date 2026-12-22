@@ -2,7 +2,7 @@ defmodule VimScenic.Runtime.Diff do
   @moduledoc """
   The differ: a branch review inside the editor.
 
-  `:diff` compares the working tree with a base commit; with no argument the
+  `:Changes` compares the working tree with a base commit; with no argument the
   base is where the current branch left the default branch, so the list is
   what a pull request would contain plus whatever is not committed yet. The
   changed files appear as a tree in the dock. Opening one shows two panes:
@@ -28,7 +28,7 @@ defmodule VimScenic.Runtime.Diff do
         name: "diff.open",
         doc:
           "Compare the working tree with a base commit; default is where this branch left the main branch",
-        ex: ~w(diff),
+        ex: ~w(Changes),
         run: &open/2
       },
       %{name: "diff.close", doc: "Leave the differ", ex: ~w(diffoff), run: &close/2},
@@ -298,7 +298,7 @@ defmodule VimScenic.Runtime.Diff do
         end
 
       _ ->
-        {:error, "Not in a comparison (use :diff)"}
+        {:error, "Not in a comparison (use :Changes)"}
     end
   end
 
@@ -306,5 +306,5 @@ defmodule VimScenic.Runtime.Diff do
     Commands.effects(s, Document.provide(pid(s, list), nil, {:neighbour, change.path, step}))
   end
 
-  defp file(_s, _args, _step), do: {:error, "Not in a comparison (use :diff)"}
+  defp file(_s, _args, _step), do: {:error, "Not in a comparison (use :Changes)"}
 end

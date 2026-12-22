@@ -10,7 +10,9 @@ defmodule VimScenic.Core.EdgesTest do
   alias VimScenic.Core.{Pattern, Text, TextObject, Vim}
 
   defp buffer(string, opts \\ []) do
-    string |> Buffer.from_string() |> Buffer.attach(:v, Keyword.merge([rows: 10, cols: 40], opts))
+    string
+    |> VimScenic.House.buffer()
+    |> Buffer.attach(:v, Keyword.merge([rows: 10, cols: 40], opts))
   end
 
   defp lines(buf), do: Text.lines(buf.text)
@@ -23,7 +25,7 @@ defmodule VimScenic.Core.EdgesTest do
 
   describe "Buffer views" do
     test "a view attached with no options starts at the top" do
-      buf = Buffer.attach(Buffer.from_string("one\ntwo"), :plain)
+      buf = Buffer.attach(VimScenic.House.buffer("one\ntwo"), :plain)
       assert buf.views[:plain].cursor == {0, 0}
       assert buf.views[:plain].top == 0
     end
@@ -122,8 +124,9 @@ defmodule VimScenic.Core.EdgesTest do
       assert lines(sub.(buffer("o\no\no"), :current)) == ["0", "o", "o"]
       assert lines(sub.(buffer("o\no\no"), nil)) == ["0", "o", "o"]
       assert lines(sub.(buffer("o\no\no"), :all)) == ["0", "0", "0"]
-      # with no selection ever made, '<,'> is the current line
-      assert lines(sub.(buffer("o\no\no") |> run({:goto, {1, 0}}), :marks)) == ["o", "0", "o"]
+      # with no selection ever made, '<,'> names no lines, as in Vim
+      {_, receipt} = Buffer.apply(buffer("o\no\no"), :v, {:substitute, :marks, "o", "0", []})
+      assert receipt.error == "E20: Mark not set"
       assert lines(sub.(buffer("o\no\no"), {{:abs, 0}, {:last, -1}})) == ["0", "0", "o"]
     end
 
@@ -145,7 +148,7 @@ defmodule VimScenic.Core.EdgesTest do
     end
 
     test "a read-only buffer refuses every change" do
-      buf = "one" |> Buffer.from_string(read_only: true) |> Buffer.attach(:v, rows: 5, cols: 20)
+      buf = "one" |> VimScenic.House.buffer(read_only: true) |> Buffer.attach(:v, rows: 5, cols: 20)
 
       for cmd <- [
             {:operate, :delete, :line, nil},
@@ -172,8 +175,11 @@ defmodule VimScenic.Core.EdgesTest do
 
   describe "indenting" do
     defp shifted(line, keys_cmd, opts) do
-      buf = buffer(line)
-      buf = %{buf | opts: Map.merge(buf.opts, Map.new(opts))}
+      buf =
+        Enum.reduce(opts, buffer(line), fn {name, value}, buf ->
+          Buffer.put_option(buf, :local, name, value)
+        end)
+
       buf |> run({:operate, keys_cmd, :line, nil}) |> lines() |> hd()
     end
 
@@ -184,7 +190,7 @@ defmodule VimScenic.Core.EdgesTest do
     end
 
     test "with noexpandtab it is rewritten in tabs, then spaces" do
-      opts = [expand_tab: false, tab_width: 4, shift_width: 4]
+      opts = [{"expandtab", false}, {"tabstop", 4}, {"shiftwidth", 4}]
       assert shifted("x", :indent, opts) == "\tx"
       assert shifted("\tx", :indent, opts) == "\t\tx"
       assert shifted("\t\tx", :outdent, opts) == "\tx"
@@ -383,12 +389,43 @@ defmodule VimScenic.Core.EdgesTest do
     end
 
     test "substitute needs an argument, and a delimiter that is punctuation" do
-      assert Ex.substitute("") == {:error, "No previous substitute"}
-      assert {:error, _} = Ex.substitute("xaxbx")
+      # `:s` alone, and `:s` with only flags, do the last substitute again
+      for arg <- ["", "g", "gi", "c", "3"] do
+        assert Ex.substitute(arg) ==
+                 {:error, "Repeating the last substitute is not in this version"}
+      end
+
+      assert {:error, "E146: " <> _} = Ex.substitute("xaxbx")
       assert Ex.substitute("/a") == {:ok, {"a", "", []}}
       assert Ex.substitute("/a/b") == {:ok, {"a", "b", []}}
       assert Ex.substitute("#a/b#c#g") == {:ok, {"a/b", "c", ["g"]}}
       assert Ex.substitute("/a\\/b/c/") == {:ok, {"a/b", "c", []}}
+    end
+
+    test "substitute takes the flags it has, and refuses the rest by name" do
+      assert Ex.substitute("/a/b/gIne") == {:ok, {"a", "b", ["g", "I", "n", "e"]}}
+      # a flag that asks to confirm is never dropped and the change made anyway
+      assert Ex.substitute("/a/b/gc") == {:error, "The c flag of :s is not in this version"}
+      assert Ex.substitute("/a/b/&") == {:error, "The & flag of :s is not in this version"}
+      assert Ex.substitute("/a/b/ 3") == {:error, "The count of :s is not in this version"}
+      assert Ex.substitute("/a/b/x") == {:error, "E488: Trailing characters: x"}
+    end
+
+    test "the n flag of :s counts and changes nothing; with e, no match is no error" do
+      {buf, receipt} =
+        Buffer.apply(buffer("a a\nb\na"), :v, {:substitute, :all, "a", "x", ["g", "n"]})
+
+      assert lines(buf) == ["a a", "b", "a"]
+      assert receipt.message == "3 matches on 2 lines"
+      refute Buffer.dirty?(buf)
+
+      {buf, receipt} = Buffer.apply(buffer("a"), :v, {:substitute, :all, "a", "x", ["n"]})
+      assert {lines(buf), receipt.message} == {["a"], "1 match on 1 line"}
+
+      {_, receipt} = Buffer.apply(buffer("a"), :v, {:substitute, :all, "z", "x", []})
+      assert receipt.error == "Pattern not found: z"
+      {buf, receipt} = Buffer.apply(buffer("a"), :v, {:substitute, :all, "z", "x", ["e"]})
+      assert {lines(buf), receipt.error} == {["a"], nil}
     end
 
     test "fields splits on its first character" do

@@ -131,9 +131,9 @@ does (`test/support/oracle/generator.ex`).
 - [ ] **Numbered and small-delete registers** are not kept, so the oracle
       compares the unnamed and the named ones only. (Step 1.1.)
 - [ ] **Patterns** are PCRE, not Vim's. (Step 0.5.)
-- [ ] **Option defaults** `tabstop`, `shiftwidth`, `expandtab` and
-      `scrolloff` are still VimScenic's own (4, 2, on, 2); Neovim's are 8,
-      8, off, 0. The oracle gives both editors the same values. (Step 0.2.)
+- [x] **Option defaults** were VimScenic's own (`tabstop` 4, `shiftwidth`
+      2, `expandtab`, `scrolloff` 2). They are Neovim's since step 0.2 (8,
+      8, off, 0).
 
 ## 1.1 Registers
 

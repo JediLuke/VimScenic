@@ -17,7 +17,7 @@ defmodule VimScenic.API do
   """
 
   alias VimScenic.Core.Keymap
-  alias VimScenic.Runtime.{Commands, Document, Session, Workspace}
+  alias VimScenic.Runtime.{Commands, Document, Options, Session, Workspace}
 
   # ── doing things ────────────────────────────────────────────────────────
 
@@ -121,6 +121,50 @@ defmodule VimScenic.API do
     end)
   end
 
+  @doc """
+  The value of an option, by its name or short name: as the focused window
+  has it, or with `:global` the value new buffers and windows start from.
+  `nil` for a name that is not one of Vim's options.
+
+      option("tabstop")            #=> 8
+      option("sw", :global)        #=> 8
+  """
+  @spec option(String.t(), :here | :global) :: term
+  def option(name, which \\ :here) do
+    how = if which == :global, do: :global, else: :both
+
+    Workspace.read(fn s ->
+      case Options.fetch(name) do
+        {:ok, _} -> Options.get(s, name, how)
+        {:error, _} -> nil
+      end
+    end)
+  end
+
+  @doc """
+  Set an option, as `:set` does: here, and for buffers and windows opened
+  later. `:local` sets it here only (`:setlocal`), `:global` only for those
+  opened later (`:setglobal`).
+
+      set_option("shiftwidth", 2)
+      set_option("expandtab", true)
+      set_option("number", true, :local)
+
+  The value is of the option's type: a number, `true` or `false`, or text.
+  An option that names something to call (`'operatorfunc'`, `'indentexpr'`)
+  also takes a function. Any of Vim's options can be set; one VimScenic has
+  not built keeps its value and has no effect yet.
+  """
+  @spec set_option(String.t(), term, :both | :local | :global) :: :ok | {:error, String.t()}
+  def set_option(name, value, how \\ :both) when how in [:both, :local, :global] do
+    Workspace.update(fn s ->
+      case Options.set(s, name, value, how) do
+        {:ok, s} -> {s, :ok}
+        {:error, message} -> {s, {:error, "#{message}: #{name}"}}
+      end
+    end)
+  end
+
   # ── extending ───────────────────────────────────────────────────────────
 
   @doc """
@@ -129,15 +173,29 @@ defmodule VimScenic.API do
 
       define_command("date.insert", "Insert today's date", fn _args ->
         keys("i" <> Date.to_string(Date.utc_today()) <> "<Esc>")
-      end, ex: ["date"])
+      end, ex: ["Date"])
+
+  An `ex:` name begins with a capital letter and goes on with letters and
+  digits, which is Vim's rule for a command that is not built in; it keeps
+  your commands apart from Vim's own, those VimScenic has and those it will
+  have. `:Date` then answers to `:Da` and `:Dat` too, where no other
+  command begins that way.
 
   The function runs in its own process, so it is free to call this API. It
   receives a map with `:arg` (the rest of a `:` line), `:bang` and `:count`.
   """
-  @spec define_command(String.t(), String.t(), (map -> term), keyword) :: :ok
+  @spec define_command(String.t(), String.t(), (map -> term), keyword) :: :ok | {:error, String.t()}
   def define_command(name, doc, fun, opts \\ []) when is_function(fun, 1) do
-    command = %{name: name, doc: doc, run: fun, user: true, ex: opts[:ex] || []}
-    Workspace.update(fn s -> {Commands.register(s, command), :ok} end)
+    ex = opts[:ex] || []
+
+    case Enum.find_value(ex, &with(:ok <- Commands.ex_name(&1), do: nil)) do
+      nil ->
+        command = %{name: name, doc: doc, run: fun, user: true, ex: ex}
+        Workspace.update(fn s -> {Commands.register(s, command), :ok} end)
+
+      {:error, why} ->
+        {:error, why}
+    end
   end
 
   @doc """
@@ -170,6 +228,23 @@ defmodule VimScenic.API do
   @spec unmap(atom, String.t()) :: :ok
   def unmap(mode, keys) do
     Workspace.update(fn s -> {%{s | keymap: Keymap.delete(s.keymap, mode, keys)}, :ok} end)
+  end
+
+  @doc """
+  The command a name typed after `:` runs, or `nil` when it runs none.
+
+      ex_command("w")     #=> "buffer.save"
+      ex_command("Tr")    #=> "tree.toggle"
+      ex_command("sus")   #=> nil    (Vim's :suspend, which is not here)
+  """
+  @spec ex_command(String.t()) :: String.t() | nil
+  def ex_command(typed) do
+    Workspace.read(fn s ->
+      case Workspace.ex_lookup(s, typed) do
+        {:ok, name} -> name
+        {:error, _} -> nil
+      end
+    end)
   end
 
   @doc "Every command: `%{name:, doc:, ex:, keys:}`."

@@ -52,18 +52,18 @@ defmodule VimScenic.Runtime.MenuBarTest do
       assert [%{rect: {0, 0, 100, 29}}] = panes()
     end
 
-    test ":menubar hides it and says how to get it back; F10 shows it again and opens a menu" do
-      assert :ok = ex("menubar")
+    test ":Menubar hides it and says how to get it back; F10 shows it again and opens a menu" do
+      assert :ok = ex("Menubar")
       refute menu().shown
       refute Workspace.snapshot().layout.menubar
-      assert message() == "Menu bar hidden. F10 or :menubar brings it back"
+      assert message() == "Menu bar hidden. F10 or :Menubar brings it back"
 
       keys("<F10>")
       assert %{shown: true, dropdown: %{title: "File"}} = menu()
       keys("<Esc>")
 
-      ex("menubar")
-      ex("menubar")
+      ex("Menubar")
+      ex("Menubar")
       assert menu().shown
     end
   end
@@ -318,7 +318,7 @@ defmodule VimScenic.Runtime.MenuBarTest do
       refute row("File Tree").checked
       assert row("Menu Bar").checked
       keys("<Esc>")
-      ex("tree")
+      ex("Tree")
       keys("<M-v>")
       assert row("File Tree").checked
     end
@@ -357,7 +357,7 @@ defmodule VimScenic.Runtime.MenuBarTest do
                    "#{menu.title} → #{item.label} runs #{name}, which is no command"
 
           %{ex: text} ->
-            [_, name] = Regex.run(~r/^%?([a-z]+)/, text)
+            {:ok, %{command: {_, name}}} = VimScenic.Core.Ex.parse(text)
             assert name in ex_names, "#{menu.title} → #{item.label} types :#{text}"
         end
       end
@@ -391,7 +391,7 @@ defmodule VimScenic.Runtime.MenuBarTest do
     test "an item that starts a command line ends an insert first" do
       keys("iabc<M-f>")
       click_item("Save As…")
-      assert %{text: "w "} = cmdline()
+      assert %{text: "saveas "} = cmdline()
       keys("<Esc>")
       assert mode() == :normal
       assert text() == "abc"
@@ -665,7 +665,7 @@ defmodule VimScenic.Runtime.MenuBarTest do
     end
 
     test "a hidden bar is not a node" do
-      ex("menubar")
+      ex("Menubar")
       assert Semantic.node(:menu_bar) == nil
       assert {:error, :no_such_node} = Semantic.perform(:menu_bar, {:open, "File"})
     end
@@ -680,7 +680,7 @@ defmodule VimScenic.Runtime.MenuBarTest do
       top = fn -> Semantic.node({:editor, 1}).bounds.pixels.top end
       shown = top.()
       assert shown > 0
-      ex("menubar")
+      ex("Menubar")
       assert top.() == 0
     end
   end

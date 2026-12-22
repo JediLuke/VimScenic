@@ -4,16 +4,26 @@ defmodule VimScenic.Runtime.Commands do
 
   Everything the editor can do beyond the editing grammar is a named command:
   a name, a line of documentation and a function. Keys reach commands through
-  the keymap, `:` reaches them through ex aliases, and the command bar lists
-  them by name. A command added from `init.exs` sits in the same registry.
+  the keymap, `:` reaches them through their Ex names, and the command bar
+  lists them by name. A command that cannot run without being told something
+  says what in `arg:`, and the command bar and the menus then ask for it. A command added from `init.exs` sits in the same
+  registry.
+
+  An Ex name (`ex:`) is either the full name of one of Vim's commands, which
+  then answers to every abbreviation Vim gives it (`"write"` is `:w`, `:wr`
+  … `:write`), or a name of the editor's own, which begins with a capital
+  letter as Vim requires of every command that is not built in (`"Tree"`).
 
   A built-in command is `fn session, args -> session | {:error, message}`.
   `args` carries what the caller supplied: `:arg` (the rest of the `:` line),
-  `:bang`, `:range`, `:count` and `:args` (from a key binding).
+  `:bang`, `:range`, `:ex` (the name it was called by), `:count` and `:args`
+  (from a key binding). A command that sets `raw: true` is given its
+  argument with the white space at its end.
   """
 
-  alias VimScenic.Core.{Keymap, Layout, Vim}
-  alias VimScenic.Runtime.{Document, Session}
+  alias VimScenic.Core.Ex.Table
+  alias VimScenic.Core.{Layout, Vim}
+  alias VimScenic.Runtime.{Document, Options, Session}
 
   @doc "Put every built-in command into a session."
   def install(%Session{} = s) do
@@ -31,11 +41,53 @@ defmodule VimScenic.Runtime.Commands do
     modules |> Enum.flat_map(& &1.commands()) |> Enum.reduce(s, &register(&2, &1))
   end
 
-  @doc "Add or replace a command."
+  @doc "Add or replace a command. Its Ex names must be ones `ex_name/1` accepts."
   def register(%Session{} = s, %{name: name} = command) do
     command = Map.merge(%{doc: "", ex: [], user: false}, command)
+
+    for ex <- command.ex, {:error, why} <- [ex_name(ex)] do
+      raise ArgumentError, "command #{name}: #{why}"
+    end
+
     ex = Enum.reduce(command.ex, s.ex, &Map.put(&2, &1, name))
     %{s | commands: Map.put(s.commands, name, command), ex: ex}
+  end
+
+  @doc """
+  Whether a command may be given this Ex name: the full name of one of
+  Vim's commands, or a name of its own that begins with a capital letter and
+  goes on with letters and digits.
+  """
+  @spec ex_name(String.t()) :: :ok | {:error, String.t()}
+  def ex_name(name) do
+    cond do
+      Table.command?(name) ->
+        :ok
+
+      name =~ ~r/^[A-Z][A-Za-z0-9]*$/ ->
+        :ok
+
+      match?({:ok, _}, Table.full(name)) ->
+        {:ok, full} = Table.full(name)
+        {:error, ":#{name} is short for Vim's :#{full}; give the full name, or a name of your own"}
+
+      true ->
+        {:error, "E183: User defined commands must start with an uppercase letter: #{name}"}
+    end
+  end
+
+  @doc "An Ex name as the editor shows it: `:w[rite]`, `:Tree`."
+  def ex_shown(name), do: ":" <> Table.written(name)
+
+  @doc """
+  An Ex name as a menu shows it beside an item: the short form people type
+  (`:w`, `:sp`), or the whole name where cutting it short saves a letter or
+  two and costs the meaning (`:enew`, not `:ene`).
+  """
+  def ex_short(name) do
+    short = if Table.command?(name), do: Table.short(name), else: name
+    saved = String.length(name) - String.length(short)
+    ":" <> if(saved > 2 or String.length(short) < 3, do: short, else: name)
   end
 
   @doc "A prompt other than `:` was accepted."
@@ -75,26 +127,33 @@ defmodule VimScenic.Runtime.Commands do
     [
       %{
         name: "buffer.save",
-        doc: "Write the buffer to its file, or to the file named",
-        ex: ~w(w write),
-        run: &save/2
+        doc: "Write the buffer to its file; with a name, write a copy there",
+        ex: ~w(write),
+        run: &save(&1, &2, :write)
+      },
+      %{
+        name: "buffer.save_as",
+        doc: "Write the buffer to the file named, which it is from then on",
+        ex: ~w(saveas),
+        arg: "file",
+        run: &save(&1, &2, :saveas)
       },
       %{
         name: "buffer.save_all",
         doc: "Write every changed buffer",
-        ex: ~w(wa wall),
+        ex: ~w(wall),
         run: &save_all/2
       },
       %{
         name: "buffer.save_quit",
         doc: "Write the buffer and close the pane",
-        ex: ~w(wq x xit),
+        ex: ~w(wq xit exit),
         run: &save_quit/2
       },
       %{
         name: "buffer.edit",
         doc: "Open a file in this pane; with ! and no name, reload from disk",
-        ex: ~w(e edit),
+        ex: ~w(edit),
         arg: "file",
         run: &edit/2
       },
@@ -104,60 +163,83 @@ defmodule VimScenic.Runtime.Commands do
         ex: ~w(enew),
         run: &new_buffer/2
       },
-      %{name: "buffer.list", doc: "List the open buffers", ex: ~w(ls buffers), run: &list/2},
+      %{
+        name: "buffer.list",
+        doc: "List the open buffers",
+        ex: ~w(ls buffers files),
+        run: &list/2
+      },
       %{
         name: "buffer.switch",
         doc: "Show a buffer by number or name",
-        ex: ~w(b buffer),
+        ex: ~w(buffer),
         arg: "number or name",
         run: &switch/2
       },
-      %{name: "buffer.next", doc: "Show the next buffer", ex: ~w(bn bnext), run: &cycle(&1, &2, 1)},
+      %{name: "buffer.next", doc: "Show the next buffer", ex: ~w(bnext), run: &cycle(&1, &2, 1)},
       %{
         name: "buffer.previous",
         doc: "Show the previous buffer",
-        ex: ~w(bp bprevious bN),
+        ex: ~w(bprevious bNext),
         run: &cycle(&1, &2, -1)
       },
-      %{name: "buffer.delete", doc: "Close a buffer", ex: ~w(bd bdelete), run: &delete/2},
+      %{
+        name: "buffer.delete",
+        doc: "Close this buffer, or the one given by number or name",
+        ex: ~w(bdelete),
+        run: &delete/2
+      },
       %{
         name: "buffer.info",
         doc: "Show the file name and cursor position",
-        ex: ~w(f file),
+        ex: ~w(file),
         run: &file_info/2
       },
       %{
         name: "buffer.substitute",
         doc: "Replace a pattern in the buffer: s/pattern/replacement/flags",
-        ex: ~w(s substitute),
+        ex: ~w(substitute),
         arg: "/pattern/replacement/flags",
+        raw: true,
         run: &substitute/2
       },
       %{
         name: "pane.split_horizontal",
         doc: "Split the pane, one above the other",
-        ex: ~w(sp split new),
+        ex: ~w(split),
         run: &split(&1, &2, :column)
+      },
+      %{
+        name: "pane.new_horizontal",
+        doc: "A new empty buffer, or the file named, in a pane above this one",
+        ex: ~w(new),
+        run: &split_new(&1, &2, :column)
       },
       %{
         name: "pane.split_vertical",
         doc: "Split the pane, side by side",
-        ex: ~w(vs vsplit vnew),
+        ex: ~w(vsplit),
         run: &split(&1, &2, :row)
+      },
+      %{
+        name: "pane.new_vertical",
+        doc: "A new empty buffer, or the file named, in a pane beside this one",
+        ex: ~w(vnew),
+        run: &split_new(&1, &2, :row)
       },
       %{
         name: "pane.close",
         doc: "Close the pane; its buffer stays open",
-        ex: ~w(clo close),
+        ex: ~w(close),
         run: &close/2
       },
       %{
         name: "pane.quit",
         doc: "Close the pane, or quit when it is the last",
-        ex: ~w(q quit),
+        ex: ~w(quit),
         run: &quit/2
       },
-      %{name: "pane.only", doc: "Close every other pane", ex: ~w(on only), run: &only/2},
+      %{name: "pane.only", doc: "Close every other pane", ex: ~w(only), run: &only/2},
       %{name: "pane.focus_left", doc: "Focus the pane to the left", run: &focus(&1, &2, :left)},
       %{name: "pane.focus_right", doc: "Focus the pane to the right", run: &focus(&1, &2, :right)},
       %{name: "pane.focus_up", doc: "Focus the pane above", run: &focus(&1, &2, :up)},
@@ -172,19 +254,19 @@ defmodule VimScenic.Runtime.Commands do
       %{
         name: "editor.quit",
         doc: "Quit; refuses while a buffer has unsaved changes",
-        ex: ~w(qa qall quita quitall),
+        ex: ~w(qall quitall),
         run: &quit_all/2
       },
       %{
         name: "editor.save_quit",
         doc: "Write every changed buffer and quit",
-        ex: ~w(wqa wqall xa xall),
+        ex: ~w(wqall xall),
         run: &save_quit_all/2
       },
       %{
         name: "search.clear_highlight",
         doc: "Stop highlighting the last search",
-        ex: ~w(noh nohlsearch),
+        ex: ~w(nohlsearch),
         run: &clear_highlight/2
       },
       %{
@@ -195,22 +277,42 @@ defmodule VimScenic.Runtime.Commands do
       %{
         name: "registers.show",
         doc: "Show what the registers hold",
-        ex: ~w(reg registers di display),
+        ex: ~w(registers display),
         run: &registers/2
       },
       %{
         name: "settings.set",
         doc:
-          "Set an option: tabstop, shiftwidth, expandtab, autoindent, startofline, ignorecase, smartcase, scrolloff, clipboard",
-        ex: ~w(se set),
+          "Set an option here and for buffers and windows opened later; alone, list those not at their defaults",
+        ex: ~w(set),
         arg: "option",
-        run: &set/2
+        run: &set(&1, &2, :both)
+      },
+      %{
+        name: "settings.set_local",
+        doc: "Set an option for this buffer or window only",
+        ex: ~w(setlocal),
+        arg: "option",
+        run: &set(&1, &2, :local)
+      },
+      %{
+        name: "settings.set_global",
+        doc: "Set the value of an option that buffers and windows opened later start from",
+        ex: ~w(setglobal),
+        arg: "option",
+        run: &set(&1, &2, :global)
       },
       %{
         name: "help.open",
-        doc: "List every command, its ex names and its keys",
-        ex: ~w(h help commands),
+        doc: "Show the help for a command, a key or an option; with no subject, list them all",
+        ex: ~w(help),
         run: &help/2
+      },
+      %{
+        name: "help.commands",
+        doc: "List every command, its Ex names and its keys",
+        ex: ~w(Commands),
+        run: &help(&1, %{&2 | arg: "commands"})
       },
       %{name: "editor.cd", doc: "Show or change the project directory", ex: ~w(cd pwd), run: &cd/2}
     ]
@@ -218,19 +320,22 @@ defmodule VimScenic.Runtime.Commands do
 
   # ── files ───────────────────────────────────────────────────────────────
 
-  defp save(s, args) do
+  defp save(_s, %{arg: ""}, :saveas), do: {:error, "E471: Argument required"}
+
+  defp save(s, args, how) do
     {id, doc} = Session.doc_of(s)
     path = if args.arg != "", do: Session.expand(s, VimScenic.Core.Ex.file_name(args.arg))
 
-    case Document.save(doc.pid, path, args.bang) do
+    case Document.save(doc.pid, path, args.bang, how) do
       {:ok, report} ->
         s = Session.refresh_doc(s, id)
         name = Session.display_name(s, report.path)
-        if path, do: Document.rename(doc.pid, name)
+        if report.named, do: Document.rename(doc.pid, name)
+        new = if report.new, do: " [New]", else: ""
 
         s
         |> VimScenic.Runtime.Diff.changed(id)
-        |> Session.info("\"#{name}\" #{report.lines}L, #{report.bytes}B written")
+        |> Session.info("\"#{name}\"#{new} #{report.lines}L, #{report.bytes}B written")
 
       {:error, message} ->
         {:error, message}
@@ -258,7 +363,7 @@ defmodule VimScenic.Runtime.Commands do
     info = Document.info(doc.pid)
 
     if info.dirty or args.arg != "" do
-      with %Session{} = s <- save(s, args), do: quit(s, %{args | bang: false})
+      with %Session{} = s <- save(s, args, :write), do: quit(s, %{args | bang: false})
     else
       quit(s, args)
     end
@@ -350,18 +455,32 @@ defmodule VimScenic.Runtime.Commands do
   defp switch(_s, %{arg: ""}), do: {:error, "Which buffer? Give its number or part of its name"}
 
   defp switch(s, %{arg: arg}) do
+    with {:ok, id} <- buffer_named(s, arg) do
+      s = to_file_pane(s)
+      Session.show(s, Session.focus(s), id)
+    end
+  end
+
+  # The buffer a number or a name stands for: the number it is listed under,
+  # its whole name, or a part of its name that no other buffer's name has.
+  defp buffer_named(s, arg) do
     docs = Enum.filter(Session.documents(s), &(&1.kind != :list))
 
     found =
       case Integer.parse(arg) do
-        {n, ""} -> Enum.filter(docs, &(&1.id == n))
-        _ -> Enum.filter(docs, &String.contains?(&1.name, arg))
+        {n, ""} ->
+          Enum.filter(docs, &(&1.id == n))
+
+        _ ->
+          case Enum.filter(docs, &(&1.name == arg)) do
+            [] -> Enum.filter(docs, &String.contains?(&1.name, arg))
+            exact -> exact
+          end
       end
 
     case found do
       [doc] ->
-        s = to_file_pane(s)
-        Session.show(s, Session.focus(s), doc.id)
+        {:ok, doc.id}
 
       [] ->
         {:error, "No buffer matches #{arg}"}
@@ -386,14 +505,20 @@ defmodule VimScenic.Runtime.Commands do
     end
   end
 
+  # `:bd` closes the buffer in this pane; `:bd 3` and `:bd name` the one named.
+  defp delete(s, %{arg: ""} = args), do: delete_buffer(s, elem(Session.doc_of(s), 0), args)
+
   defp delete(s, args) do
-    {id, doc} = Session.doc_of(s)
-    info = Document.info(doc.pid)
+    with {:ok, id} <- buffer_named(s, args.arg), do: delete_buffer(s, id, args)
+  end
+
+  defp delete_buffer(s, id, args) do
+    info = Document.info(s.docs[id].pid)
 
     if info.dirty and not args.bang do
       {:error, "No write since last change for \"#{info.name}\" (add ! to override)"}
     else
-      s = Session.leave_mode(s)
+      s = if id == elem(Session.doc_of(s), 0), do: Session.leave_mode(s), else: s
       others = for d <- Session.documents(s), d.kind != :list, d.id != id, do: d.id
 
       {s, replacement} =
@@ -472,6 +597,16 @@ defmodule VimScenic.Runtime.Commands do
       end
     end
   end
+
+  # `:new` and `:vnew`: a pane with an empty buffer in it, or with the file named.
+  defp split_new(s, %{arg: ""}, direction) do
+    with {:ok, s} <- Session.split(s, direction, pane: pane_to_split(s)) do
+      {:ok, s, doc} = Session.scratch(s, "", "[No Name]")
+      Session.show(s, Session.focus(s), doc)
+    end
+  end
+
+  defp split_new(s, args, direction), do: split(s, args, direction)
 
   defp unsplit(s) do
     case Session.close_pane(s, Session.focus(s)) do
@@ -572,113 +707,90 @@ defmodule VimScenic.Runtime.Commands do
     Session.info(s, Enum.join(["Type Name Content" | lines], "\n"))
   end
 
-  @numbers %{
-    "tabstop" => :tab_width,
-    "ts" => :tab_width,
-    "shiftwidth" => :shift_width,
-    "sw" => :shift_width,
-    "scrolloff" => :scrolloff,
-    "so" => :scrolloff
-  }
+  @doc "The options VimScenic has built: `%{name:, short:, doc:}`."
+  def options do
+    Enum.map(VimScenic.Core.Options.built(), &Map.take(&1, [:name, :short, :doc]))
+  end
 
-  @switches %{
-    "expandtab" => :expand_tab,
-    "et" => :expand_tab,
-    "autoindent" => :auto_indent,
-    "ai" => :auto_indent,
-    "startofline" => :startofline,
-    "sol" => :startofline,
-    "ignorecase" => :ignorecase,
-    "ic" => :ignorecase,
-    "smartcase" => :smartcase,
-    "scs" => :smartcase
-  }
-
-  # Options hold for every buffer, open now or opened later: an init.exs
-  # that sets shiftwidth means it for the files you go on to open.
-  defp set(s, %{arg: arg}) do
+  # `:set` with nothing lists the options that are not at their defaults;
+  # with settings, carries them out in turn and stops at the first that is
+  # wrong. A setting is `name` (switch a boolean on; show anything else),
+  # `noname`, `name?` or `name=value`.
+  #
+  # `how` is which values change: `:both` for `:set` (the value here and the
+  # global one), `:local` for `:setlocal`, `:global` for `:setglobal`.
+  defp set(s, %{arg: arg}, how) do
     case String.split(arg) do
-      [] -> Session.info(s, s |> option_lines() |> Enum.join("\n"))
-      settings -> Enum.reduce_while(settings, s, &set_one/2)
+      [] -> Session.info(s, Enum.join([listing(how) | Options.changed(s, how)], "\n"))
+      settings -> Enum.reduce_while(settings, s, &set_one(&1, &2, how))
     end
   end
 
-  defp set_one(setting, s) do
-    case String.split(setting, "=", parts: 2) do
-      [name, value] when is_map_key(@numbers, name) ->
-        case Integer.parse(value) do
-          {n, ""} when n >= 0 ->
-            n = if @numbers[name] == :scrolloff, do: n, else: max(n, 1)
-            {:cont, put_option(s, @numbers[name], n)}
+  defp listing(:both), do: "--- Options ---"
+  defp listing(:local), do: "--- Local option values ---"
+  defp listing(:global), do: "--- Global option values ---"
 
-          _ ->
-            {:halt, {:error, "Number required: #{setting}"}}
-        end
-
-      ["clipboard", value] when value in ["unnamedplus", ""] ->
-        mode = if value == "", do: :register, else: :unnamedplus
-        {:cont, %{s | options: %{s.options | clipboard: mode}}}
-
-      [name] when is_map_key(@switches, name) ->
-        {:cont, put_option(s, @switches[name], true)}
-
-      ["no" <> name] when is_map_key(@switches, name) ->
-        {:cont, put_option(s, @switches[name], false)}
-
-      [name] ->
-        case option_line(s, String.trim_trailing(name, "?")) do
-          nil -> {:halt, {:error, "Unknown option: #{setting}"}}
-          # a name alone, or with ?, asks what the option is set to
-          line -> {:halt, Session.info(s, line)}
-        end
-
-      _ ->
-        {:halt, {:error, "Unknown option: #{setting}"}}
+  defp set_one(setting, s, how) do
+    case setting(s, setting, how) do
+      {:ok, %Session{} = s} -> {:cont, s}
+      # a name alone, or with ?, asks what the option is set to
+      {:show, line} -> {:halt, Session.info(s, line)}
+      {:error, message} -> {:halt, {:error, "#{message}: #{setting}"}}
     end
   end
 
-  defp put_option(s, key, value) do
-    for {_, doc} <- s.docs, do: Document.set_option(doc.pid, key, value)
-    %{s | options: %{s.options | buffer: Map.put(s.options.buffer, key, value)}}
-  end
-
-  defp option_lines(s) do
-    for name <-
-          ~w(tabstop shiftwidth expandtab autoindent startofline ignorecase smartcase scrolloff clipboard),
-        do: option_line(s, name)
-  end
-
-  # One option as `:set` would take it back: `  tabstop=4`, `noexpandtab`.
-  defp option_line(s, name) do
-    values = Map.merge(%VimScenic.Core.Buffer{}.opts, s.options.buffer)
-
+  defp setting(s, setting, how) do
     cond do
-      is_map_key(@numbers, name) ->
-        "  #{long_name(name)}=#{values[@numbers[name]]}"
+      # forms of Vim's that are to come (step 2.4): name! invname name& name< += ^= -= all
+      setting == "all" or setting =~ ~r/^(inv\w+|\w+[!&<]|\w+[+^-]=.*|\w+:.*)$/ ->
+        {:error, "This form of :set is not in this version"}
 
-      is_map_key(@switches, name) ->
-        if(values[@switches[name]], do: "  ", else: "no") <> long_name(name)
+      # a terminal's key codes (`t_Co=256`), which old configurations set:
+      # taken and ignored, as Neovim takes and ignores them
+      setting =~ ~r/^t_..(=.*|\?)?$/ ->
+        {:ok, s}
 
-      name == "clipboard" ->
-        "  clipboard=" <> if(s.options.clipboard == :unnamedplus, do: "unnamedplus", else: "")
+      match?([_, _], String.split(setting, "=", parts: 2)) ->
+        [name, text] = String.split(setting, "=", parts: 2)
+
+        with {:ok, option} <- Options.fetch(name),
+             {:ok, value} <- VimScenic.Core.Options.cast(option, text) do
+          Options.set(s, name, value, how)
+        end
+
+      String.ends_with?(setting, "?") ->
+        name = setting |> String.trim_trailing("?") |> String.replace_prefix("no", "")
+
+        name =
+          if match?({:ok, _}, Options.fetch(name)),
+            do: name,
+            else: String.trim_trailing(setting, "?")
+
+        with {:ok, _} <- Options.fetch(name), do: {:show, Options.show(s, name, how)}
 
       true ->
-        nil
+        set_switch(s, setting, how)
     end
   end
 
-  defp long_name(name) do
-    %{
-      "ts" => "tabstop",
-      "sw" => "shiftwidth",
-      "so" => "scrolloff",
-      "et" => "expandtab",
-      "ai" => "autoindent",
-      "sol" => "startofline",
-      "ic" => "ignorecase",
-      "scs" => "smartcase"
-    }
-    |> Map.get(name, name)
+  # `name` and `noname`.
+  defp set_switch(s, setting, how) do
+    case Options.fetch(setting) do
+      {:ok, %{type: :boolean}} ->
+        Options.set(s, setting, true, how)
+
+      {:ok, _} ->
+        {:show, Options.show(s, setting, how)}
+
+      {:error, _} = unknown ->
+        with "no" <> name <- setting,
+             {:ok, %{type: :boolean}} <- Options.fetch(name) do
+          Options.set(s, name, false, how)
+        else
+          {:ok, _not_boolean} -> {:error, "E474: Invalid argument"}
+          _ -> unknown
+        end
+    end
   end
 
   defp cd(s, %{arg: ""}), do: Session.info(s, s.root)
@@ -692,49 +804,29 @@ defmodule VimScenic.Runtime.Commands do
       else: {:error, "Not a directory: #{dir}"}
   end
 
-  defp help(s, _args) do
-    with {:ok, s} <- Session.split(s, :column, pane: pane_to_split(s)) do
-      {:ok, s, doc} = Session.scratch(s, help_text(s), "[Help]", read_only: true, transient: true)
-      Session.show(s, Session.focus(s), doc)
+  # `:help` opens the page; `:help {subject}` opens it at the subject's entry.
+  defp help(s, %{arg: subject}) do
+    with {:ok, line} <- help_line(s, subject),
+         {:ok, s} <- Session.split(s, :column, pane: pane_to_split(s)) do
+      {:ok, s, doc} =
+        Session.scratch(s, VimScenic.Runtime.Help.text(s), "[Help]",
+          read_only: true,
+          transient: true
+        )
+
+      s = Session.show(s, Session.focus(s), doc)
+      {_, s} = Session.buf(s, {:goto_line, {:abs, line}})
+      s
     end
   end
 
-  @doc "The help buffer: every command with its ex names and keys."
-  def help_text(%Session{} = s) do
-    rows =
-      for {name, command} <- Enum.sort(s.commands) do
-        ex = Enum.map_join(command.ex, " ", &(":" <> &1))
-        keys = s.keymap |> Keymap.keys_for(:normal, name) |> Enum.join(" ")
-        {name, ex, keys, command.doc}
-      end
-
-    w1 = rows |> Enum.map(&String.length(elem(&1, 0))) |> Enum.max(fn -> 0 end)
-    w2 = rows |> Enum.map(&String.length(elem(&1, 1))) |> Enum.max(fn -> 0 end)
-    w3 = rows |> Enum.map(&String.length(elem(&1, 2))) |> Enum.max(fn -> 0 end)
-
-    body =
-      Enum.map(rows, fn {name, ex, keys, doc} ->
-        String.trim_trailing(
-          "#{String.pad_trailing(name, w1)}  #{String.pad_trailing(ex, w2)}  #{String.pad_trailing(keys, w3)}  #{doc}"
-        )
-      end)
-
-    Enum.join(
-      [
-        "vim_scenic commands",
-        "",
-        "Run one by name from the command bar (Alt-x), by its ex name after :, or by its keys.",
-        "The editing grammar (operators, motions, counts, text objects) is stock Vim and is not listed.",
-        ""
-        | body
-      ],
-      "\n"
-    )
-  end
+  defp help_line(_s, ""), do: {:ok, 0}
+  defp help_line(s, subject), do: VimScenic.Runtime.Help.find(s, subject)
 
   # ── command-line completion ─────────────────────────────────────────────
 
-  @file_commands ~w(e edit w write sp split vs vsplit cd source so)
+  # Vim's commands that take a file name.
+  @file_commands ~w(edit write saveas split vsplit new vnew cd source)
 
   @doc "Tab on the command line: complete a command name, or a path after a file command."
   def complete(%Session{vim: %{cmdline: %{label: ":", text: text}}} = s) do
@@ -742,42 +834,45 @@ defmodule VimScenic.Runtime.Commands do
       [word] ->
         put_completion(s, text, "", word, Map.keys(s.ex))
 
-      [command, typed] when command in @file_commands ->
-        partial = VimScenic.Core.Ex.file_name(typed)
-
-        {dir, base} =
-          if String.ends_with?(partial, "/"),
-            do: {partial, ""},
-            else: {Path.dirname(partial), Path.basename(partial)}
-
-        # What stays in front of the name being completed, slash included.
-        dir_shown =
-          cond do
-            String.ends_with?(partial, "/") -> partial
-            dir == "." and not String.starts_with?(partial, "./") -> ""
-            String.ends_with?(dir, "/") -> dir
-            true -> dir <> "/"
-          end
-
-        entries =
-          case File.ls(Session.expand(s, dir)) do
-            {:ok, names} ->
-              for name <- names do
-                if File.dir?(Session.expand(s, Path.join(dir, name))), do: name <> "/", else: name
-              end
-
-            _ ->
-              []
-          end
-
-        put_completion(s, text, command <> " " <> dir_shown, base, entries)
-
-      _ ->
-        s
+      [command, typed] ->
+        if match?({:ok, full} when full in @file_commands, Table.full(command)),
+          do: complete_path(s, text, command, typed),
+          else: s
     end
   end
 
   def complete(s), do: s
+
+  defp complete_path(s, text, command, typed) do
+    partial = VimScenic.Core.Ex.file_name(typed)
+
+    {dir, base} =
+      if String.ends_with?(partial, "/"),
+        do: {partial, ""},
+        else: {Path.dirname(partial), Path.basename(partial)}
+
+    # What stays in front of the name being completed, slash included.
+    dir_shown =
+      cond do
+        String.ends_with?(partial, "/") -> partial
+        dir == "." and not String.starts_with?(partial, "./") -> ""
+        String.ends_with?(dir, "/") -> dir
+        true -> dir <> "/"
+      end
+
+    entries =
+      case File.ls(Session.expand(s, dir)) do
+        {:ok, names} ->
+          for name <- names do
+            if File.dir?(Session.expand(s, Path.join(dir, name))), do: name <> "/", else: name
+          end
+
+        _ ->
+          []
+      end
+
+    put_completion(s, text, command <> " " <> dir_shown, base, entries)
+  end
 
   defp put_completion(s, original, prefix, partial, candidates) do
     case candidates |> Enum.filter(&String.starts_with?(&1, partial)) |> Enum.sort() do

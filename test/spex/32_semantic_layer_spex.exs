@@ -30,7 +30,7 @@ defmodule VimScenic.SemanticLayerSpex do
     scenario "each pane is a node whose facts match what the pane draws" do
       given_ "a file, a split on another file, and the tree", context do
         Window.start_with(%{"a.txt" => @text, "b.txt" => "bee\n"}, open: "a.txt")
-        Window.keys("42G3l:vs b.txt<CR>:tree<CR>")
+        Window.keys("42G3l:vs b.txt<CR>:Tree<CR>")
         Window.await(fn -> length(Window.pane_ids()) == 3 end)
         {:ok, Map.put(context, :nodes, Semantic.nodes())}
       end
@@ -375,7 +375,7 @@ defmodule VimScenic.SemanticLayerSpex do
     scenario "activate on a list does what Enter does" do
       given_ "the tree with its cursor on a file", context do
         Window.start_with(%{"a.txt" => "from the tree\n"})
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)

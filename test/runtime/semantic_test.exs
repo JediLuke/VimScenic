@@ -70,7 +70,7 @@ defmodule VimScenic.SemanticTest do
   end
 
   test "a read-only buffer refuses an insert from here too" do
-    ex("tree")
+    ex("Tree")
     [%{id: id, role: :list, editable: false} | _] = Semantic.nodes()
     assert {:error, "Buffer is read-only"} = Semantic.perform(id, {:insert, "x"})
   end
@@ -97,11 +97,11 @@ defmodule VimScenic.SemanticTest do
 
   test "an error message is an alert" do
     ex("nonsense")
-    assert %{role: :alert, value: "Not an editor command: nonsense"} = Semantic.node(:message)
+    assert %{role: :alert, value: "E492: Not an editor command: nonsense"} = Semantic.node(:message)
   end
 
   test "a list row can be activated" do
-    ex("tree")
+    ex("Tree")
     [%{id: id}] = Enum.filter(Semantic.nodes(), &(&1.role == :list))
     assert :ok = Semantic.perform(id, {:set_cursor, {2, 1}})
     assert :ok = Semantic.perform(id, :activate)
@@ -122,7 +122,7 @@ defmodule VimScenic.SemanticTest do
   end
 
   test "an action that fails gives the editor's own reason" do
-    ex("tree")
+    ex("Tree")
     [%{id: id}] = Enum.filter(Semantic.nodes(), &(&1.role == :list))
     assert {:error, reason} = Semantic.perform(id, {:insert, "x"})
     assert reason =~ "read-only"

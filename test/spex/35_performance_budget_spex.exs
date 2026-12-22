@@ -379,7 +379,7 @@ defmodule VimScenic.PerformanceBudgetSpex do
 
         took =
           Window.timed(
-            ":files<CR>",
+            ":Files<CR>",
             fn ->
               (picker = Window.picker()) && picker.items != [] && hd(picker.items) =~ "src/"
             end,

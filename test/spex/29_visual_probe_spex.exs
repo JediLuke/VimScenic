@@ -441,7 +441,7 @@ defmodule VimScenic.VisualProbeSpex do
     scenario "the tree's dock has its own background, and the editor's starts where the dock ends" do
       given_ "the tree beside a file", context do
         Window.start_with(%{"a.txt" => "one\n"}, open: "a.txt")
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -468,7 +468,7 @@ defmodule VimScenic.VisualProbeSpex do
         Project.git_init(dir)
         Project.write(dir, "f.txt", "one\nTWO\nthree\nadded\nfour\nsix\n")
         Window.start(dir)
-        Window.keys(":diff<CR>")
+        Window.keys(":Changes<CR>")
 
         list =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)

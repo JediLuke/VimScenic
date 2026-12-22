@@ -34,7 +34,7 @@ defmodule VimScenic.Runtime.DiffTest do
   defp loaded, do: eventually(fn -> not (text(list().id) =~ "loading") end, 5_000)
 
   test "lists what differs from where the branch left main" do
-    assert :ok = ex("diff")
+    assert :ok = ex("Changes")
     loaded()
 
     assert text(list().id) =~ "main ("
@@ -50,7 +50,7 @@ defmodule VimScenic.Runtime.DiffTest do
   end
 
   test "opening a file shows base and working copy side by side" do
-    ex("diff")
+    ex("Changes")
     loaded()
     keys("/keep<CR><CR>")
 
@@ -64,7 +64,7 @@ defmodule VimScenic.Runtime.DiffTest do
   end
 
   test "the base side cannot be edited and the working side can" do
-    ex("diff")
+    ex("Changes")
     loaded()
     keys("/keep<CR><CR>")
     keys("x")
@@ -74,7 +74,7 @@ defmodule VimScenic.Runtime.DiffTest do
   end
 
   test "]c and [c move between changes" do
-    ex("diff")
+    ex("Changes")
     loaded()
     keys("/keep<CR><CR>")
     keys("]c")
@@ -85,7 +85,7 @@ defmodule VimScenic.Runtime.DiffTest do
   end
 
   test "the panes scroll together and stay aligned" do
-    ex("diff")
+    ex("Changes")
     loaded()
     keys("/keep<CR><CR>")
     [_, left, right] = panes()
@@ -109,7 +109,7 @@ defmodule VimScenic.Runtime.DiffTest do
   end
 
   test "an edit realigns straight away" do
-    ex("diff")
+    ex("Changes")
     loaded()
     keys("/keep<CR><CR>")
     # put line two back as it was: one change is left
@@ -120,7 +120,7 @@ defmodule VimScenic.Runtime.DiffTest do
   end
 
   test "a deleted file shows its base beside nothing" do
-    ex("diff")
+    ex("Changes")
     loaded()
     keys("/gone<CR><CR>")
     [_, left, right] = panes()
@@ -130,7 +130,7 @@ defmodule VimScenic.Runtime.DiffTest do
   end
 
   test "an added file shows nothing on the base side" do
-    ex("diff")
+    ex("Changes")
     loaded()
     keys("/notes<CR><CR>")
     [_, left, right] = panes()
@@ -139,7 +139,7 @@ defmodule VimScenic.Runtime.DiffTest do
   end
 
   test "a renamed file is compared with its old path" do
-    ex("diff")
+    ex("Changes")
     loaded()
     keys("/new_name<CR><CR>")
     [_, left, right] = panes()
@@ -148,24 +148,24 @@ defmodule VimScenic.Runtime.DiffTest do
     assert text(left.id) == text(right.id)
   end
 
-  test "]f goes to the next changed file in the same two panes" do
-    ex("diff")
+  test "]F goes to the next changed file in the same two panes" do
+    ex("Changes")
     loaded()
     keys("/gone<CR><CR>")
-    keys("]f")
+    keys("]F")
     assert length(panes()) == 3
     assert pane().name == "lib/keep.ex"
   end
 
   test "a base can be named" do
-    assert :ok = ex("diff HEAD")
+    assert :ok = ex("Changes HEAD")
     loaded()
     assert text(list().id) |> String.split("\n") |> tl() == ["A notes.txt"]
-    assert {:error, "Unknown revision: nope"} = ex("diff nope")
+    assert {:error, "Unknown revision: nope"} = ex("Changes nope")
   end
 
   test "saving refreshes the list", %{dir: dir} do
-    ex("diff HEAD")
+    ex("Changes HEAD")
     loaded()
     ex("e README.md")
     keys("x")
@@ -176,7 +176,7 @@ defmodule VimScenic.Runtime.DiffTest do
 
   test ":diffoff puts things back" do
     ex("e README.md")
-    ex("diff")
+    ex("Changes")
     loaded()
     keys("/keep<CR><CR>")
     ex("diffoff")
@@ -188,7 +188,7 @@ defmodule VimScenic.Runtime.DiffTest do
     File.mkdir_p!(other)
     on_exit(fn -> File.rm_rf!(other) end)
     VimScenic.API.reset(root: other)
-    assert {:error, "Not a Git repository"} = ex("diff")
+    assert {:error, "Not a Git repository"} = ex("Changes")
     _ = dir
   end
 end

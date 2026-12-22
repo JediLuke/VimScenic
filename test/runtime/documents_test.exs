@@ -122,7 +122,43 @@ defmodule VimScenic.Runtime.DocumentsTest do
       File.write!(Path.join(dir, "a.txt"), "changed elsewhere\n")
       assert :ok = ex("w other.txt")
       assert File.read!(Path.join(dir, "other.txt")) == "ne two\nthree\n"
-      assert pane().name == "other.txt"
+      # a copy was written: the buffer is still a.txt, and still changed
+      assert pane().name == "a.txt"
+      assert pane().dirty
+      assert message() == "\"other.txt\" [New] 2L, 13B written"
+    end
+
+    test ":w NAME does not write over a file that is there, unless told to", %{dir: dir} do
+      File.write!(Path.join(dir, "there.txt"), "kept\n")
+      ex("e a.txt")
+      assert ex("w there.txt") == {:error, "E13: File exists (add ! to override)"}
+      assert File.read!(Path.join(dir, "there.txt")) == "kept\n"
+      assert :ok = ex("w! there.txt")
+      assert File.read!(Path.join(dir, "there.txt")) == "one two\nthree\n"
+      assert message() == "\"there.txt\" 2L, 14B written"
+      assert pane().name == "a.txt"
+    end
+
+    test ":saveas writes to the name and the buffer is that file from then on", %{dir: dir} do
+      ex("e a.txt")
+      keys("x")
+      assert ex("saveas") == {:error, "E471: Argument required"}
+      assert :ok = ex("sav kept.txt")
+      assert pane().name == "kept.txt"
+      refute pane().dirty
+      keys("x")
+      assert :ok = ex("w")
+      assert File.read!(Path.join(dir, "kept.txt")) == "e two\nthree\n"
+      # the file it was read from is as it was
+      assert File.read!(Path.join(dir, "a.txt")) == "one two\nthree\n"
+    end
+
+    test "a buffer with no name takes the name :w gives it", %{dir: dir} do
+      keys("ihello<Esc>")
+      assert :ok = ex("w fresh.txt")
+      assert pane().name == "fresh.txt"
+      refute pane().dirty
+      assert File.read!(Path.join(dir, "fresh.txt")) == "hello\n"
     end
 
     test "a file that has gone leaves the buffer as it was", %{dir: dir} do
@@ -171,7 +207,7 @@ defmodule VimScenic.Runtime.DocumentsTest do
     end
 
     test "a list cannot be saved" do
-      ex("tree")
+      ex("Tree")
       assert ex("w") == {:error, "This buffer cannot be saved"}
       assert ex("w tree.txt") == {:error, "This buffer cannot be saved"}
     end
@@ -235,7 +271,7 @@ defmodule VimScenic.Runtime.DocumentsTest do
     test "the row under the cursor is nil for a file and the entry for a list" do
       ex("e a.txt")
       assert Document.row(doc_pid(), 1) == nil
-      ex("tree")
+      ex("Tree")
       [tree] = for pane <- panes(), pane.kind == :list, do: pane.id
       assert %{text: _} = Document.row(doc_pid(), tree)
       assert Document.row(doc_pid(), 99) == nil

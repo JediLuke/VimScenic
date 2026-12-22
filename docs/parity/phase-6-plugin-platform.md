@@ -8,7 +8,7 @@ everything Neovim gives Lua. The function-by-function rows are in
 
 Today: `init.exs` with `map`, `unmap`, `define_command`, `add_menu_item`,
 `keys`, `ex`, `command`, readers for text, cursor, mode and registers, and
-`:eval`, `:source`, `:evalbuffer`.
+`:eval`, `:source`, `:EvalBuffer`.
 
 [Back to the plan](README.md)
 
@@ -345,14 +345,14 @@ Neovim ships plugins in the box (`runtime/plugin`, `pack/dist/opt`).
 VimScenic's own extras move to the same footing, which also proves the
 platform. Each keeps its commands and tests.
 
-- [ ] **Git differ** (`:diff [REF]`, the changed-files tree, `]f` `[f`):
+- [ ] **Git differ** (`:Changes [REF]`, the changed-files tree, `]F` `[F`):
       a plugin on diff mode (7.6), jobs (6.6), a `nofile` buffer and
       decorations. The two-pane comparison itself is core diff mode.
-- [ ] **File tree** (`:tree`, `:reveal`): merges with Neovim's directory
+- [ ] **File tree** (`:Tree`, `:Reveal`): merges with Neovim's directory
       browser (7.9); the tree view is the plugin.
-- [ ] **Pickers and command bar** (`Alt-x`, `:files`, `:pick`,
-      `:livegrep`): a plugin that also registers as `ui.select`.
-- [ ] **Project replace with preview** (`:replace`, `:apply`): a plugin on
+- [ ] **Pickers and command bar** (`Alt-x`, `:Files`, `:Pick`,
+      `:LiveGrep`): a plugin that also registers as `ui.select`.
+- [ ] **Project replace with preview** (`:Replace`, `:Apply`): a plugin on
       quickfix (5.6).
 - [ ] **Menu bar defaults:** the seven menus become `:menu` definitions in
       a shipped `plugin/menus.exs` (2.5); the bar itself is the editor's

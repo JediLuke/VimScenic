@@ -24,6 +24,17 @@ defmodule VimScenic.Core.Vim do
     * `{:incsearch, source | nil}` — the search being typed, for highlighting
     * `:complete` — Tab on the command line
     * `:escape` — Esc with nothing pending
+    * `{:unsupported, what}` — a key Vim has and this editor has not built;
+      `what` begins the sentence that says so ("gq is", "Marks are")
+
+  ## Keys that are not built
+
+  A key this grammar does not know is looked up in Vim's own table
+  (`VimScenic.Core.Vim.Table`). If Vim has it, it is answered with
+  `:unsupported`, after taking what the command takes in Vim: the character
+  after `gr`, the motion after `gq`. So a key that is not built is never read
+  as another command, and never silently dropped. A key Vim has no command
+  for is ignored, as Vim ignores it.
 
   ## Success and failure
 
@@ -34,6 +45,7 @@ defmodule VimScenic.Core.Vim do
   """
 
   alias VimScenic.Core.{Keymap, Keys, TextObject}
+  alias VimScenic.Core.Vim.Table
 
   defstruct mode: :normal,
             keys: [],
@@ -254,14 +266,49 @@ defmodule VimScenic.Core.Vim do
 
           true ->
             case Keymap.lookup(ctx[:keymaps] || [], mode, rest) do
-              {:exact, binding} -> bound(st, binding, {register, count}, ctx)
-              :prefix -> :wait
-              :none when mode == :normal -> normal(st, register, count, rest, ctx)
-              :none -> visual(st, register, count, rest, ctx)
+              {:exact, binding} ->
+                bound(st, binding, {register, count}, ctx)
+
+              :prefix ->
+                :wait
+
+              :none when mode == :normal ->
+                st |> normal(register, count, rest, ctx) |> or_unbuilt(st, :normal, rest, ctx)
+
+              :none ->
+                st |> visual(register, count, rest, ctx) |> or_unbuilt(st, :visual, rest, ctx)
             end
         end
     end
   end
+
+  # What the grammar could make nothing of may be a command of Vim's that
+  # is not built.
+  defp or_unbuilt(:invalid, st, :normal, keys, _ctx), do: unbuilt_key(st, :normal, keys)
+
+  defp or_unbuilt(:invalid, st, :visual, keys, ctx) do
+    case Table.lookup(:visual, keys) do
+      # not a Visual-mode command; one of Normal mode that is built for
+      # neither is said to be missing, anything else is no command here
+      :none ->
+        if normal(st, nil, nil, keys, ctx) == :invalid,
+          do: unbuilt_key(st, :normal, keys),
+          else: :invalid
+
+      found ->
+        answer(st, found)
+    end
+  end
+
+  defp or_unbuilt(result, _st, _mode, _keys, _ctx), do: result
+
+  defp unbuilt_key(st, mode, keys), do: answer(st, Table.lookup(mode, keys))
+
+  defp answer(st, {:command, entry}), do: {st, [unsupported(entry)]}
+  defp answer(_st, :wait), do: :wait
+  defp answer(_st, :none), do: :invalid
+
+  defp unsupported(entry), do: {:unsupported, entry.shown <> " is"}
 
   defp take_register(["\""]), do: :wait
   defp take_register(["\"", name | rest]), do: {name, rest}
@@ -317,7 +364,14 @@ defmodule VimScenic.Core.Vim do
     {:operator, @operators[["g", k]], ["g", k], rest}
   end
 
-  defp split_operator(_keys), do: :none
+  # One of Vim's operators that is not built still takes its motion, so
+  # that `gqap` is not read as `a` and a typed `p`.
+  defp split_operator(keys) do
+    case Table.operator(keys) do
+      {entry, rest} -> {:operator, {:unbuilt, entry}, entry.keys, rest}
+      nil -> :none
+    end
+  end
 
   defp operator(st, register, count, op, op_keys, rest, ctx) do
     {count2, rest} = take_count(rest)
@@ -342,7 +396,8 @@ defmodule VimScenic.Core.Vim do
         if TextObject.object?(object) do
           operate(st, register, op, {:object, {scope(scope), object}}, total)
         else
-          :invalid
+          # one of Vim's objects that is not built (`as`, `it`), or no object
+          unbuilt_key(normal_mode(st), :object, rest)
         end
 
       [slash] when slash in ["/", "?"] ->
@@ -352,8 +407,29 @@ defmodule VimScenic.Core.Vim do
       _ ->
         case motion(st, rest, ctx) do
           {:ok, motion, st} -> operate(st, register, op, {:motion, motion}, total)
+          :invalid -> unbuilt_after_operator(st, op_keys, rest, ctx)
           other -> other
         end
+    end
+  end
+
+  # What follows an operator is no motion the grammar has. It may be a
+  # command of Vim's that begins with the operator's key (`do`, `dp`), a
+  # key that changes how the motion is taken (`dv…`), or a motion of Vim's
+  # that is not built (`d(`, `d]]`). A command that is built and is no
+  # motion (`dx`) calls the operator off, as in Vim.
+  defp unbuilt_after_operator(st, op_keys, rest, ctx) do
+    with :none <- Table.lookup(:normal, op_keys ++ rest),
+         :none <- Table.lookup(:operator, rest) do
+      case normal(st, nil, nil, rest, ctx) do
+        :invalid -> unbuilt_key(st, :normal, rest)
+        # a command that is built, or the start of one (`dq`, `dm`): the
+        # operator is off, and the key after is a command of its own
+        _built -> :invalid
+      end
+    else
+      {:command, entry} -> {normal_mode(st), [unsupported(entry)]}
+      :wait -> :wait
     end
   end
 
@@ -362,6 +438,9 @@ defmodule VimScenic.Core.Vim do
 
   defp dir("/"), do: :forward
   defp dir("?"), do: :backward
+
+  defp operate(st, _register, {:unbuilt, entry}, _target, _count),
+    do: {normal_mode(st), [unsupported(entry)]}
 
   defp operate(st, register, op, target, count) do
     cmds = [{:buf, {:operate, op, target, count}, register}]
@@ -598,18 +677,19 @@ defmodule VimScenic.Core.Vim do
           :invalid
         end
 
+      # with no `f` or `t` before them, `;` and `,` have nothing to repeat
       [";"] ->
         with {char, how} <- st.last_find do
           {:ok, {:find, char, how, true}, st}
         else
-          _ -> :invalid
+          _ -> {st, []}
         end
 
       [","] ->
         with {char, how} <- st.last_find do
           {:ok, {:find, char, reverse_find(how), true}, st}
         else
-          _ -> :invalid
+          _ -> {st, []}
         end
 
       [k] when k in ["n", "N"] ->
@@ -641,7 +721,7 @@ defmodule VimScenic.Core.Vim do
   defp opposite(:forward), do: :backward
   defp opposite(:backward), do: :forward
 
-  defp repeat(%{last_change: nil}, _count), do: :invalid
+  defp repeat(%{last_change: nil} = st, _count), do: {st, []}
 
   # A count given to `.` takes the place of the count the change was made
   # with, and is the count the next `.` repeats.
@@ -718,7 +798,7 @@ defmodule VimScenic.Core.Vim do
         if TextObject.object?(object) do
           {st, [{:buf, {:visual_object, {scope(scope), object}, count}, nil}]}
         else
-          :invalid
+          unbuilt_key(st, :object, keys)
         end
 
       [k] when k in ["d", "x", "<Del>"] ->
@@ -821,26 +901,78 @@ defmodule VimScenic.Core.Vim do
 
   defp insert_key(%{keys: ["<C-r>"]} = st, key) do
     st = %{st | keys: []}
-    if Keys.printable?(key), do: typed(st, {:insert_register, key}), else: {st, []}
+
+    if Keys.printable?(key),
+      do: typed(st, {:insert_register, key}),
+      else: unbuilt_insert(st, ["<C-r>", key])
   end
+
+  # keys held back as the start of one of Vim's commands that is not built
+  defp insert_key(%{keys: [_ | _] = held} = st, key),
+    do: unbuilt_insert(%{st | keys: []}, held ++ [key])
 
   defp insert_key(st, key) do
     case key do
-      k when k in ["<Esc>", "<C-c>"] -> finish_insert(st)
-      "<CR>" -> typed(st, {:buf, {:insert_text, "\n"}, nil})
-      "<Tab>" -> typed(st, {:buf, :insert_tab, nil})
-      k when k in ["<BS>", "<C-h>"] -> typed(st, {:buf, :insert_backspace, nil})
-      "<Del>" -> typed(st, {:buf, :insert_delete, nil})
-      "<C-w>" -> typed(st, {:buf, :insert_delete_word, nil})
-      "<C-u>" -> typed(st, {:buf, :insert_delete_line, nil})
-      "<Left>" -> typed(st, {:buf, {:insert_move, :left}, nil})
-      "<Right>" -> typed(st, {:buf, {:insert_move, :right}, nil})
-      "<Up>" -> typed(st, {:buf, {:insert_move, :up}, nil})
-      "<Down>" -> typed(st, {:buf, {:insert_move, :down}, nil})
-      "<Home>" -> typed(st, {:buf, {:insert_move, :line_start}, nil})
-      "<End>" -> typed(st, {:buf, {:insert_move, :line_end}, nil})
-      "<C-r>" -> {%{st | keys: ["<C-r>"]}, []}
-      k -> if Keys.printable?(k), do: typed(st, {:buf, {:insert_text, k}, nil}), else: {st, []}
+      k when k in ["<Esc>", "<C-c>"] ->
+        finish_insert(st)
+
+      # (Ctrl-J and Ctrl-M are Enter, and Ctrl-I is Tab, as in Vim)
+      k when k in ["<CR>", "<C-j>", "<C-m>"] ->
+        typed(st, {:buf, {:insert_text, "\n"}, nil})
+
+      k when k in ["<Tab>", "<C-i>"] ->
+        typed(st, {:buf, :insert_tab, nil})
+
+      k when k in ["<BS>", "<C-h>"] ->
+        typed(st, {:buf, :insert_backspace, nil})
+
+      "<Del>" ->
+        typed(st, {:buf, :insert_delete, nil})
+
+      "<C-w>" ->
+        typed(st, {:buf, :insert_delete_word, nil})
+
+      "<C-u>" ->
+        typed(st, {:buf, :insert_delete_line, nil})
+
+      "<Left>" ->
+        typed(st, {:buf, {:insert_move, :left}, nil})
+
+      "<Right>" ->
+        typed(st, {:buf, {:insert_move, :right}, nil})
+
+      "<Up>" ->
+        typed(st, {:buf, {:insert_move, :up}, nil})
+
+      "<Down>" ->
+        typed(st, {:buf, {:insert_move, :down}, nil})
+
+      "<Home>" ->
+        typed(st, {:buf, {:insert_move, :line_start}, nil})
+
+      "<End>" ->
+        typed(st, {:buf, {:insert_move, :line_end}, nil})
+
+      "<C-r>" ->
+        {%{st | keys: ["<C-r>"]}, []}
+
+      k ->
+        if Keys.printable?(k),
+          do: typed(st, {:buf, {:insert_text, k}, nil}),
+          else: unbuilt_insert(st, [k])
+    end
+  end
+
+  # A key Insert mode has nothing for. One of Vim's is answered as not
+  # built, once what it takes after it has been typed (`CTRL-V x`,
+  # `CTRL-X CTRL-F`); a key that turns out to begin nothing is dropped, and
+  # the key after it is taken as itself.
+  defp unbuilt_insert(st, keys) do
+    case Table.lookup(:insert, keys) do
+      {:command, entry} -> {st, [unsupported(entry)]}
+      :wait -> {%{st | keys: keys}, []}
+      :none when length(keys) > 1 -> insert_key(st, List.last(keys))
+      :none -> {st, []}
     end
   end
 
@@ -869,12 +1001,20 @@ defmodule VimScenic.Core.Vim do
     case {st.keys, key} do
       {["<C-r>"], k} ->
         st = %{st | keys: []}
-        if Keys.printable?(k), do: {st, [{:cmdline_register, k}]}, else: {st, []}
+
+        if Keys.printable?(k),
+          do: {st, [{:cmdline_register, k}]},
+          else: unbuilt_cmdline(st, ["<C-r>", k], ctx)
+
+      # keys held back as the start of one of Vim's commands that is not built
+      {[_ | _] = held, k} ->
+        unbuilt_cmdline(%{st | keys: []}, held ++ [k], ctx)
 
       {_, k} when k in ["<Esc>", "<C-c>"] ->
         cancel_cmdline(st)
 
-      {_, "<CR>"} ->
+      # (Ctrl-J and Ctrl-M are Enter, and Ctrl-I is Tab, as in Vim)
+      {_, k} when k in ["<CR>", "<C-j>", "<C-m>"] ->
         accept_cmdline(st, ctx)
 
       {_, k} when k in ["<BS>", "<C-h>"] ->
@@ -913,7 +1053,7 @@ defmodule VimScenic.Core.Vim do
       {_, k} when k in ["<Down>", "<C-n>"] ->
         {history(st, -1), []}
 
-      {_, "<Tab>"} ->
+      {_, k} when k in ["<Tab>", "<C-i>"] ->
         {st, [:complete]}
 
       {_, "<C-r>"} ->
@@ -927,8 +1067,18 @@ defmodule VimScenic.Core.Vim do
         if Keys.printable?(k) do
           edit_cmdline(st, splice(line, line.pos, 0, k), line.pos + 1)
         else
-          {st, []}
+          unbuilt_cmdline(st, [k], ctx)
         end
+    end
+  end
+
+  # As `unbuilt_insert/2`, for the command line.
+  defp unbuilt_cmdline(st, keys, ctx) do
+    case Table.lookup(:cmdline, keys) do
+      {:command, entry} -> {st, [unsupported(entry)]}
+      :wait -> {%{st | keys: keys}, []}
+      :none when length(keys) > 1 -> cmdline(st, List.last(keys), ctx)
+      :none -> {st, []}
     end
   end
 

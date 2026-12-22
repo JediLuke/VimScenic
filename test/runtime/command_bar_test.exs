@@ -72,7 +72,7 @@ defmodule VimScenic.Runtime.CommandBarTest do
 
   describe "pickers" do
     test "files" do
-      ex("files")
+      ex("Files")
       eventually(fn -> picker().total == 3 end)
       keys("other<CR>")
       assert pane().name == "lib/other.ex"
@@ -81,13 +81,13 @@ defmodule VimScenic.Runtime.CommandBarTest do
     test "buffers" do
       ex("e lib/app.ex")
       ex("e README.md")
-      ex("pick")
+      ex("Pick")
       keys("app<CR>")
       assert pane().name == "lib/app.ex"
     end
 
     test "live grep" do
-      ex("livegrep")
+      ex("LiveGrep")
       keys("hello")
       eventually(fn -> picker().total == 1 end, 5_000)
       assert hd(picker().items).label =~ "lib/app.ex:2: def hello"
@@ -96,7 +96,7 @@ defmodule VimScenic.Runtime.CommandBarTest do
     end
 
     test "live grep ignores a search that was overtaken" do
-      ex("livegrep")
+      ex("LiveGrep")
       keys("wor")
       keys("ld")
       eventually(fn -> picker().total == 1 end, 5_000)
@@ -162,7 +162,7 @@ defmodule VimScenic.Runtime.CommandBarTest do
     test "a command can be defined, found in the bar, bound to a key and run" do
       :ok =
         define_command("demo.shout", "Upper-case the current line", fn _args -> keys("gUU") end,
-          ex: ["shout"]
+          ex: ["Shout"]
         )
 
       map(:normal, "<Space>u", "demo.shout")
@@ -183,16 +183,16 @@ defmodule VimScenic.Runtime.CommandBarTest do
 
       # by its ex name
       keys("u")
-      ex("shout")
+      ex("Shout")
       eventually(fn -> text() == "README" end)
     end
 
     test "a command receives its argument" do
       define_command("demo.say", "Echo the argument", fn args -> message("said " <> args.arg) end,
-        ex: ["say"]
+        ex: ["Say"]
       )
 
-      ex("say hello there")
+      ex("Say hello there")
       eventually(fn -> message() == "said hello there" end)
     end
 
@@ -224,14 +224,14 @@ defmodule VimScenic.Runtime.CommandBarTest do
 
       File.write!(init, """
       map(:normal, "<Space>v", "pane.split_vertical")
-      define_command("init.mark", "Set by init.exs", fn _ -> message("from init") end, ex: ["initmark"])
+      define_command("init.mark", "Set by init.exs", fn _ -> message("from init") end, ex: ["InitMark"])
       """)
 
       reset(root: dir, init: init)
       eventually(fn -> Enum.any?(commands(), &(&1.name == "init.mark")) end)
       keys("<Space>v")
       assert length(panes()) == 2
-      ex("initmark")
+      ex("InitMark")
       eventually(fn -> message() == "from init" end)
     end
 
@@ -258,10 +258,10 @@ defmodule VimScenic.Runtime.CommandBarTest do
       # its bindings work
       keys("ihellojk")
       assert mode() == :normal
-      ex("wc")
+      ex("Wc")
       eventually(fn -> message() == "1 word" end)
       keys("o two three<Esc>")
-      ex("wc")
+      ex("Wc")
       eventually(fn -> message() == "3 words" end)
 
       # its commands are in the menus, and its keys are printed there
@@ -272,10 +272,10 @@ defmodule VimScenic.Runtime.CommandBarTest do
       added? = &VimScenic.Core.Menu.find(&1.menu, "Search", "TODOs in Project")
       eventually(fn -> Workspace.read(added?) end)
       keys("<M-s>")
-      assert %{hint: ":todo"} = row.("TODOs in Project")
+      assert %{hint: ":Todo"} = row.("TODOs in Project")
       keys("<M-t>")
-      assert %{hint: ":wc", enabled: true} = row.("Word Count")
-      assert %{hint: ":date"} = row.("Insert Date")
+      assert %{hint: ":Wc", enabled: true} = row.("Word Count")
+      assert %{hint: ":Date"} = row.("Insert Date")
       keys("<M-v>")
       assert %{hint: "Space e"} = row.("File Tree")
       keys("<Esc>")

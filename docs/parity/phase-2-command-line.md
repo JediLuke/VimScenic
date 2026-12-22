@@ -12,38 +12,59 @@ to a later subsystem.
 Found by the same audit ([ex-commands.md](ex-commands.md), rows marked
 `partial`).
 
-- [ ] **Abbreviated names.** Today a command matches only the spellings it
-      lists (`:w`, `:write`), so `:wr` and `:wri` fail. Step 2.1's command
-      table makes every abbreviation between the shortest and the full
-      name work.
-- [ ] **Commands that are accepted and do nothing** say so until built:
-      `:!cmd`, `:&`, `:>`, `:'a`, `:/pat/` and a bare `:+` are silent
-      no-ops today.
-- [ ] **`:bd N`** closes buffer N; today the argument is ignored and the
-      current buffer closes.
-- [ ] **`:w {name}`** writes a copy and keeps the buffer's name (only
-      `:saveas` renames); today it renames.
-- [ ] **`:s` flags `c` and `n`** are honoured; today `:s/a/b/n`
-      substitutes.
-- [ ] **`:new` and `:vnew`** open an empty buffer; today they show the
-      current one.
-- [ ] **Names that collide with Vim's are given back.** `:files` is Vim's
+- [x] **Abbreviated names.** A command answers to every abbreviation
+      between its shortest and its full name: `:w`, `:wr`, `:wri`, `:writ`
+      and `:write` are one command, and `:sus` is `:suspend`, not `:s`.
+      The table of step 2.1 was started for this: the names of all of
+      Vim's Ex commands with their shortest forms
+      (`priv/ex_commands.exs`, `core/ex/table.ex`), and Vim's rules for
+      where a name ends (`:b2`, `:sgi`, `:dl`, `:ka`, `:!ls`). Which
+      command a typed name stands for is checked against Neovim's own
+      `fullcommand()` for every prefix of every name
+      (`test/oracle/ex_names_test.exs`). A command registers under Vim's
+      full name and the abbreviations follow.
+- [x] **Commands that are accepted and do nothing** say so until built.
+      Every command of Vim's that VimScenic does not have, letters or not
+      (`:!cmd`, `:&`, `:>`, `:normal`, `:g`), answers `E319: The command is
+      not available in this version`, which is what Neovim says of a
+      command it was built without. A line that names no command is
+      `E492`. A mark (`:'a`) or a pattern (`:/pat/`) as an address is read
+      and refused by name until steps 1.2 and 2.1 follow it. A bare `:+`
+      and `:-` move a line, as in Vim, and `:*` is the last selection.
+      `'<,'>` with no selection ever made is `E20: Mark not set`.
+- [x] **`:bd N`** closes buffer N, and `:bd name` the buffer named.
+- [x] **`:w {name}`** writes a copy and keeps the buffer's name and its
+      unsaved state (a buffer with no name takes the name, as in Vim);
+      `:saveas` renames. Neither writes over a file that exists without
+      `!` (`E13`).
+- [x] **`:s` flags `c` and `n`.** `n` counts the matches and changes
+      nothing; `e` makes no match no error. `c` is refused by name, with
+      the other flags not built yet (`&`, `p`, `#`, `l`, `r`, a count), so
+      that a substitute asked to confirm is never carried out unasked; the
+      prompts themselves are step 1.14. `:s` alone and `:sg` (the last
+      substitute again) say they are not in this version.
+- [x] **`:new` and `:vnew`** open an empty buffer.
+- [x] **Names that collide with Vim's are given back.** `:files` is Vim's
       `:ls`; `:lg` is `:lgetfile`; `:diff` abbreviates `:diffupdate`; the
-      keys `]f` and `[f` are `gf`. VimScenic's own commands move to names
+      keys `]f` and `[f` are `gf`. VimScenic's own commands have names
       that start with an uppercase letter, which is Vim's rule for
       commands that are not built in and the form they take as bundled
       plugins in step 6.10: `:Tree`, `:Reveal`, `:Files`, `:Pick`,
-      `:LiveGrep`, `:Palette`, `:Replace`, `:Apply`, `:Changes` (today's
-      `:diff [REF]`), `:Menubar`, `:Config`, `:Commands`. `:grep` and
-      `:vimgrep` become Vim's (5.7), with today's search behind them.
-      The differ's "next changed file" keys move off `]f` and `[f`. The
-      menus and the README change with them, and every one of these
-      commands is documented inside the program (see the documentation
-      gate in step 0.1 and the manual in step 7.8).
+      `:LiveGrep`, `:Palette`, `:Replace`, `:Apply`, `:Changes` (the old
+      `:diff [REF]`), `:Menubar`, `:Config`, `:Commands`, `:EvalBuffer`.
+      As in Vim, such a command answers to any beginning that could be no
+      other (`:Tr`), and an ambiguous one is `E464`. A command defined
+      from `init.exs` follows the same rule: a lower-case `ex:` name is
+      refused with `E183`. `:grep` and `:vimgrep` become Vim's in step
+      5.7, with today's search behind them. The differ's "next changed
+      file" keys are `]F` and `[F`. The menus and the README changed with
+      them, and every one of these commands is documented inside the
+      program (the documentation gate of step 0.1).
 
 ## 2.1 Ex parser: ranges, modifiers, bars
 
-- [ ] **A table of every Ex command:** full name, shortest abbreviation,
+- [ ] **A table of every Ex command:** full name, shortest abbreviation
+      (these two are done: see the corrections above),
       what it accepts (range, count, bang, register, file names, `+cmd`,
       `++opt`, whether `|` ends it, whether it is allowed in the cmdwin or
       in a sandbox, its default range), and its completion kind. Generated

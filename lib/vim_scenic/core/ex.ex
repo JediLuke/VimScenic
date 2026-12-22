@@ -2,33 +2,111 @@ defmodule VimScenic.Core.Ex do
   @moduledoc """
   Parsing for `:` command lines.
 
-  `parse/1` splits a line into an optional range, a command name, a `!` and
-  the rest. It does not know what the commands are; the workspace looks the
-  name up among its aliases. Addresses stay symbolic (`{:cur, 0}`, `{:last,
-  0}`) because only the buffer knows where the cursor and the last line are.
+  `parse/1` splits a line into an optional range, the command's name, a `!`
+  and the rest. The name is resolved against Vim's command table
+  (`VimScenic.Core.Ex.Table`): `command` is `{:vim, full_name}` for one of
+  Vim's commands, however it was abbreviated, and `{:own, name}` for a name
+  that begins with a capital letter, which is how Vim names every command
+  that is not built in. Whether the editor has the command is for the
+  workspace to say. Addresses stay symbolic (`{:cur, 0}`, `{:last, 0}`)
+  because only the buffer knows where the cursor and the last line are.
   """
+
+  alias VimScenic.Core.Ex.Table
 
   @type address ::
           {:abs, non_neg_integer}
           | {:cur, integer}
           | {:last, integer}
           | {:mark, String.t(), integer}
+          | {:pattern, String.t() | :last_search | :last_substitute, :forward | :backward, integer}
   @type range :: :all | {address, address}
-  @type t :: %{range: range | nil, name: String.t(), bang: boolean, arg: String.t()}
+  @type command :: {:vim, String.t()} | {:own, String.t()} | nil
+  @type t :: %{
+          range: range | nil,
+          name: String.t(),
+          command: command,
+          bang: boolean,
+          arg: String.t()
+        }
 
+  @doc """
+  Parse a command line.
+
+  `name` is the name as typed and `command` what it stands for; a line that
+  is only a range has the name `""`. `arg` is everything after the name and
+  its `!`, less the white space before it; white space at its end is kept,
+  since to `:s` it is text.
+
+      iex> VimScenic.Core.Ex.parse("2,5w! copy.txt")
+      {:ok,
+       %{range: {{:abs, 1}, {:abs, 4}}, name: "w", command: {:vim, "write"}, bang: true, arg: "copy.txt"}}
+  """
   @spec parse(String.t()) :: {:ok, t} | {:error, String.t()}
   def parse(text) do
-    text = text |> String.trim_leading(":") |> String.trim()
+    text = skip(text)
 
     with {:ok, range, rest} <- range(text) do
-      case Regex.run(~r/^([a-zA-Z]*)(!?)\s*(.*)$/su, String.trim_leading(rest)) do
-        [_, name, bang, arg] -> {:ok, %{range: range, name: name, bang: bang == "!", arg: arg}}
-        _ -> {:error, "Not an editor command: #{text}"}
+      {name, rest} = rest |> skip() |> Table.split()
+
+      cond do
+        name == "" and String.trim(rest) == "" ->
+          {:ok, %{range: range, name: "", command: nil, bang: false, arg: ""}}
+
+        name == "" ->
+          {:error, "E492: Not an editor command: #{String.trim(text)}"}
+
+        true ->
+          # `:!!` is `:!` given a `!`, not `:!` with a bang
+          {bang, arg} =
+            case rest do
+              "!" <> more when name != "!" -> {true, more}
+              _ -> {false, rest}
+            end
+
+          {:ok,
+           %{
+             range: range,
+             name: name,
+             command: command(name),
+             bang: bang,
+             arg: String.trim_leading(arg)
+           }}
       end
     end
   end
 
+  @doc """
+  Whether the editor can find the lines a range names. Marks other than
+  those of the last selection, and patterns used as addresses, are parsed
+  and not yet followed; a range that uses one is refused, with the reason,
+  so that it is never read as some other line.
+  """
+  @spec check_range(range | nil) :: :ok | {:error, String.t()}
+  def check_range({a, b}), do: with(:ok <- check_address(a), do: check_address(b))
+  def check_range(_), do: :ok
+
+  defp check_address({:mark, name, _}) when name not in ["<", ">"],
+    do: {:error, "Marks are not in this version"}
+
+  defp check_address({:pattern, _, _, _}),
+    do: {:error, "A pattern as a line address is not in this version"}
+
+  defp check_address(_), do: :ok
+
+  # White space and colons before a range or a name count for nothing.
+  defp skip(text), do: String.replace(text, ~r/^[\s:]+/u, "")
+
+  defp command(name) do
+    case Table.full(name) do
+      {:ok, full} -> {:vim, full}
+      :error -> if name =~ ~r/^[A-Z]/, do: {:own, name}, else: nil
+    end
+  end
+
   defp range("%" <> rest), do: {:ok, :all, rest}
+  # the last Visual area, as `'<,'>`
+  defp range("*" <> rest), do: {:ok, {{:mark, "<", 0}, {:mark, ">", 0}}, rest}
 
   defp range(text) do
     case address(text) do
@@ -36,6 +114,7 @@ defmodule VimScenic.Core.Ex do
         case address(rest) do
           {:ok, b, rest} -> {:ok, {a, b}, rest}
           :none -> {:ok, {a, {:cur, 0}}, rest}
+          {:error, _} = error -> error
         end
 
       {:ok, a, rest} ->
@@ -43,6 +122,9 @@ defmodule VimScenic.Core.Ex do
 
       :none ->
         {:ok, nil, text}
+
+      {:error, _} = error ->
+        error
     end
   end
 
@@ -55,16 +137,29 @@ defmodule VimScenic.Core.Ex do
         "$" <> rest ->
           {{:last, 0}, rest}
 
-        "'<" <> rest ->
-          {{:mark, "<", 0}, rest}
+        "'" <> rest ->
+          case String.next_grapheme(rest) do
+            {mark, rest} -> {{:mark, mark, 0}, rest}
+            nil -> {:error, "E20: Mark not set"}
+          end
 
-        "'>" <> rest ->
-          {{:mark, ">", 0}, rest}
+        "\\/" <> rest ->
+          {{:pattern, :last_search, :forward, 0}, rest}
+
+        "\\?" <> rest ->
+          {{:pattern, :last_search, :backward, 0}, rest}
+
+        "\\&" <> rest ->
+          {{:pattern, :last_substitute, :forward, 0}, rest}
+
+        <<delim, rest::binary>> when delim in [?/, ??] ->
+          {pattern, rest} = until(rest, <<delim>>)
+          {{:pattern, pattern, if(delim == ?/, do: :forward, else: :backward), 0}, rest}
 
         _ ->
           cond do
-            # `+2` and `-1` count from the current line; a bare sign is not a number
-            text =~ ~r/^[+-]\d/ ->
+            # `+2`, `-1` and a bare `+` count from the current line
+            text =~ ~r/^[+-]/ ->
               {{:cur, 0}, text}
 
             match?({n, _} when n >= 0, Integer.parse(text)) ->
@@ -78,15 +173,26 @@ defmodule VimScenic.Core.Ex do
 
     case base do
       nil -> :none
+      {:error, _} = error -> error
       {addr, rest} -> offsets(addr, rest)
     end
   end
 
+  # A pattern used as an address: up to its closing delimiter, which may be
+  # left off at the end of the line; `\/` in it is a `/`.
+  defp until(text, delim) do
+    case do_split(String.graphemes(text), delim, "", []) do
+      [pattern] -> {pattern, ""}
+      [pattern | rest] -> {pattern, Enum.join(rest, delim)}
+    end
+  end
+
+  # `+3`, `-2`, and a sign with no number, which is one line.
   defp offsets(addr, rest) do
-    case Regex.run(~r/^([+-])(\d+)(.*)$/s, rest) do
+    case Regex.run(~r/^([+-])(\d*)(.*)$/s, rest) do
       [_, sign, digits, tail] ->
-        n = String.to_integer(digits) * if(sign == "-", do: -1, else: 1)
-        offsets(shift(addr, n), tail)
+        n = if digits == "", do: 1, else: String.to_integer(digits)
+        offsets(shift(addr, if(sign == "-", do: -n, else: n)), tail)
 
       _ ->
         {:ok, addr, rest}
@@ -97,6 +203,7 @@ defmodule VimScenic.Core.Ex do
   defp shift({:cur, n}, by), do: {:cur, n + by}
   defp shift({:last, n}, by), do: {:last, n + by}
   defp shift({:mark, m, n}, by), do: {:mark, m, n + by}
+  defp shift({:pattern, p, dir, n}, by), do: {:pattern, p, dir, n + by}
 
   @doc """
   Split the argument of `:s`: `/pattern/replacement/flags`, with any
@@ -105,26 +212,52 @@ defmodule VimScenic.Core.Ex do
   """
   @spec substitute(String.t()) ::
           {:ok, {String.t(), String.t(), [String.t()]}} | {:error, String.t()}
-  def substitute(""), do: {:error, "No previous substitute"}
-
+  @no_repeat "Repeating the last substitute is not in this version"
   def substitute(arg) do
-    {delim, rest} = String.next_grapheme(arg)
+    case String.next_grapheme(arg) do
+      # `:s` alone, `:s g` and `:sg` do the last substitute again
+      nil ->
+        {:error, @no_repeat}
 
-    if delim =~ ~r/^[[:alnum:]\s"|\\]$/u do
-      {:error, "Regular expressions can't be delimited by letters"}
-    else
-      case split_unescaped(rest, delim) do
-        [pattern] ->
-          {:ok, {pattern, "", []}}
+      {delim, rest} ->
+        cond do
+          # what Vim reads as flags for the last substitute, not as a delimiter
+          delim =~ ~r/^[0-9cegriIp|"]$/ ->
+            {:error, @no_repeat}
 
-        [pattern, replacement] ->
-          {:ok, {pattern, replacement, []}}
+          delim =~ ~r/^[[:alnum:]\s"|\\]$/u ->
+            {:error, "E146: Regular expressions can't be delimited by letters"}
 
-        [pattern, replacement, flags | _] ->
-          {:ok, {pattern, replacement, String.graphemes(String.trim(flags))}}
-      end
+          true ->
+            case split_unescaped(rest, delim) do
+              [pattern] -> {:ok, {pattern, "", []}}
+              [pattern, replacement] -> {:ok, {pattern, replacement, []}}
+              [pattern, replacement, flags | _] -> flags(pattern, replacement, flags)
+            end
+        end
     end
   end
+
+  # The flags VimScenic has: g (every match on a line), i and I (case),
+  # n (count, change nothing), e (no match is no error). Vim's others are
+  # refused by name; a flag that asks for something to be confirmed or
+  # shown must not be dropped and the change made regardless.
+  defp flags(pattern, replacement, flags) do
+    flags = flags |> String.trim() |> String.graphemes()
+
+    case Enum.find(flags, &(&1 not in ~w(g i I n e))) do
+      nil ->
+        {:ok, {pattern, replacement, flags}}
+
+      flag ->
+        if flag =~ ~r/^[&c#lpr0-9 ]$/,
+          do: {:error, "The #{flag_name(flag)} of :s is not in this version"},
+          else: {:error, "E488: Trailing characters: #{Enum.join(flags)}"}
+    end
+  end
+
+  defp flag_name(flag) when flag in ~w(& c # l p r), do: "#{flag} flag"
+  defp flag_name(_digit_or_space), do: "count"
 
   @doc """
   The fields of a delimited argument such as `/pattern/replacement/flags`:

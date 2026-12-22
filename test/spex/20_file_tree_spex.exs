@@ -35,7 +35,7 @@ defmodule VimScenic.FileTreeSpex do
 
   defp open_tree(files \\ @files, opts \\ []) do
     dir = Window.start_with(files, opts)
-    Window.keys(":tree<CR>")
+    Window.keys(":Tree<CR>")
     tree = Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
     Window.await(fn -> Window.rows(tree) != [] end)
     {dir, tree}
@@ -52,14 +52,14 @@ defmodule VimScenic.FileTreeSpex do
   end
 
   spex "Opening the tree", description: "Where it goes and what it lists" do
-    scenario ":tree opens a dock on the left listing the project" do
+    scenario ":Tree opens a dock on the left listing the project" do
       given_ "a project and an editor with one pane", context do
         dir = Window.start_with(@files)
         {:ok, Map.put(context, :dir, dir)}
       end
 
-      when_ ":tree is run", context do
-        Window.keys(":tree<CR>")
+      when_ ":Tree is run", context do
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -102,14 +102,14 @@ defmodule VimScenic.FileTreeSpex do
       end
     end
 
-    scenario ":tree again closes it and gives the keyboard back" do
+    scenario ":Tree again closes it and gives the keyboard back" do
       given_ "a file open and the tree open", context do
         {_, tree} = open_tree(@files, open: "README.md")
         {:ok, Map.put(context, :tree, tree)}
       end
 
-      when_ ":tree is run again", context do
-        Window.keys(":tree<CR>")
+      when_ ":Tree is run again", context do
+        Window.keys(":Tree<CR>")
         {:ok, context}
       end
 
@@ -122,7 +122,7 @@ defmodule VimScenic.FileTreeSpex do
       end
 
       and_ "q in the tree closes it the same way", context do
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -299,7 +299,7 @@ defmodule VimScenic.FileTreeSpex do
       given_ "a project with an empty directory", context do
         dir = Window.start_with(%{"a.txt" => "a\n"})
         File.mkdir_p!(Path.join(dir, "hollow"))
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -409,7 +409,7 @@ defmodule VimScenic.FileTreeSpex do
         [left, right] = Window.pane_ids()
         Window.keys("<C-w>h")
         Window.await(fn -> Window.focused_pane() == left end)
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -545,16 +545,16 @@ defmodule VimScenic.FileTreeSpex do
     end
   end
 
-  spex "Finding the current file", description: ":reveal" do
-    scenario ":reveal opens the tree down to the file being edited" do
+  spex "Finding the current file", description: ":Reveal" do
+    scenario ":Reveal opens the tree down to the file being edited" do
       given_ "a deeply nested file open and no tree", context do
         files = %{"lib/one/two/target.ex" => "x\n", "lib/other.ex" => "y\n", "top.txt" => "t\n"}
         Window.start_with(files, open: "lib/one/two/target.ex")
         {:ok, context}
       end
 
-      when_ ":reveal is run", context do
-        Window.keys(":reveal<CR>")
+      when_ ":Reveal is run", context do
+        Window.keys(":Reveal<CR>")
 
         tree =
           Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
@@ -582,7 +582,7 @@ defmodule VimScenic.FileTreeSpex do
       end
     end
 
-    scenario ":reveal with the tree already open moves its cursor" do
+    scenario ":Reveal with the tree already open moves its cursor" do
       given_ "the tree open, then another file opened by name", context do
         {_, tree} = open_tree()
         Window.keys(":e test/app_test.exs<CR>")
@@ -591,8 +591,8 @@ defmodule VimScenic.FileTreeSpex do
         {:ok, Map.put(context, :tree, tree)}
       end
 
-      when_ ":reveal is run", context do
-        Window.keys(":reveal<CR>")
+      when_ ":Reveal is run", context do
+        Window.keys(":Reveal<CR>")
         {:ok, context}
       end
 
@@ -604,14 +604,14 @@ defmodule VimScenic.FileTreeSpex do
       end
     end
 
-    scenario ":reveal on a buffer with no file says so" do
+    scenario ":Reveal on a buffer with no file says so" do
       given_ "an unnamed buffer", context do
         Window.start_with(@files)
         {:ok, context}
       end
 
-      when_ ":reveal is run", context do
-        Window.keys(":reveal<CR>")
+      when_ ":Reveal is run", context do
+        Window.keys(":Reveal<CR>")
         {:ok, context}
       end
 

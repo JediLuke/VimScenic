@@ -4,6 +4,16 @@
 # imported. `:config` opens yours; `:source %` style reloading is
 # `:source ~/.config/vim_scenic/init.exs`.
 
+# ── options ─────────────────────────────────────────────────────────────
+# The defaults are Neovim's: a tab is eight columns and Tab types one. Set
+# what you would set in a vimrc; `:set` does the same for one session.
+
+set_option("shiftwidth", 2)
+set_option("expandtab", true)
+set_option("scrolloff", 2)
+set_option("ignorecase", true)
+set_option("smartcase", true)
+
 # ── keys ────────────────────────────────────────────────────────────────
 # VimScenic ships no leader bindings. These use Space as the leader.
 
@@ -30,7 +40,7 @@ define_command(
   "date.insert",
   "Insert today's date at the cursor",
   fn _args -> keys("i" <> Date.to_string(Date.utc_today()) <> "<Esc>") end,
-  ex: ["date"]
+  ex: ["Date"]
 )
 
 define_command(
@@ -40,14 +50,14 @@ define_command(
     words = text() |> String.split() |> length()
     message(if words == 1, do: "1 word", else: "#{words} words")
   end,
-  ex: ["wc"]
+  ex: ["Wc"]
 )
 
 define_command(
   "project.todo",
   "Find every TODO and FIXME in the project",
   fn _args -> ex("grep -s TODO|FIXME") end,
-  ex: ["todo"]
+  ex: ["Todo"]
 )
 
 # ── menus ───────────────────────────────────────────────────────────────

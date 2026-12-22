@@ -39,7 +39,11 @@ defmodule VimScenic.Runtime.Session do
             results: nil,
             quit: false,
             published: %{},
-            options: %{clipboard: :register, dock_width: 32, buffer: %{}},
+            # the global values of options that have been set (see
+            # `VimScenic.Runtime.Options`); a window's own values are kept
+            # with its pane, a buffer's in its document
+            options: %{},
+            dock_width: 32,
             user: %{}
 
   @type t :: %__MODULE__{}
@@ -52,6 +56,10 @@ defmodule VimScenic.Runtime.Session do
     session = %__MODULE__{
       root: Path.expand(opts[:root] || File.cwd!()),
       size: opts[:size] || {120, 40},
+      # the global option values to start with: those given, or those the
+      # application embedding the editor configures (`config :vim_scenic,
+      # options: %{"shiftwidth" => 2}`); an init.exs sets its own after that
+      options: Map.new(opts[:options] || Application.get_env(:vim_scenic, :options, %{})),
       free: Sources.view_slots(),
       vim: Vim.new(),
       keymap: Keymap.default(),
@@ -119,11 +127,12 @@ defmodule VimScenic.Runtime.Session do
   def start_doc(%__MODULE__{} = s, opts) do
     id = s.next_doc
 
-    case Document.start([id: id] ++ Keyword.drop(opts, [:role, :transient])) do
+    # a new buffer starts from the global values of the options
+    start = [id: id, globals: s.options] ++ Keyword.drop(opts, [:role, :transient])
+
+    case Document.start(start) do
       {:ok, pid} ->
         ref = Process.monitor(pid)
-        # options set with :set hold for buffers opened afterwards too
-        for {key, value} <- s.options.buffer, do: Document.set_option(pid, key, value)
         info = Document.info(pid)
 
         doc = %{
@@ -264,6 +273,8 @@ defmodule VimScenic.Runtime.Session do
     layout = Layout.split(s.layout, pane, direction, new, opts[:ratio] || 0.5)
     s = %{s | layout: layout, next_pane: new + 1}
     from = if doc == same, do: [from: pane], else: []
+    # a window made from another starts with that window's options
+    s = %{s | panes: Map.put(s.panes, new, %{gen: 0, options: pane_options(s, pane)})}
     {:ok, s |> attach(new, doc, from) |> sync_geometry()}
   end
 
@@ -299,7 +310,7 @@ defmodule VimScenic.Runtime.Session do
   @doc "Put a pane in the dock on the left, showing `doc`."
   def open_dock(%__MODULE__{} = s, doc) do
     pane = s.next_pane
-    layout = Layout.open_dock(s.layout, pane, s.options.dock_width)
+    layout = Layout.open_dock(s.layout, pane, s.dock_width)
     s = %{s | layout: layout, next_pane: pane + 1}
     {s |> attach(pane, doc, []) |> sync_geometry(), pane}
   end
@@ -339,15 +350,27 @@ defmodule VimScenic.Runtime.Session do
     gen = if(s.panes[pane], do: s.panes[pane].gen, else: 0) + 1
     size = pane_size(s, pane)
 
+    # the window's own option values go with it from buffer to buffer
+    options = pane_options(s, pane)
+    opts = Keyword.put(opts, :options, options)
+
     case Document.attach(s.docs[doc_id].pid, pane, slot, {pane, gen}, size, opts) do
       :ok ->
-        record = %{doc: doc_id, source: slot, gen: gen, size: size}
+        record = %{doc: doc_id, source: slot, gen: gen, size: size, options: options}
         %{s | free: free, panes: Map.put(s.panes, pane, record)}
 
       # A slot that was thought free still has a writer. It is left out of
       # the pool, and the pane gets the next one: a slot is lost, not a pane.
       {:error, :slot_taken} ->
         attach(%{s | free: free}, pane, doc_id, opts)
+    end
+  end
+
+  @doc "The values a pane has of options that are local to a window."
+  def pane_options(%__MODULE__{} = s, pane) do
+    case s.panes[pane] do
+      %{options: options} -> options
+      _ -> %{}
     end
   end
 
@@ -443,7 +466,9 @@ defmodule VimScenic.Runtime.Session do
   end
 
   def put_register(%__MODULE__{} = s, name, value) do
-    clipboard? = name in ["+", "*"] or (name == nil and s.options.clipboard == :unnamedplus)
+    clipboard? =
+      name in ["+", "*"] or
+        (name == nil and VimScenic.Core.Options.get("clipboard", [s.options]) == "unnamedplus")
 
     s =
       if clipboard? do
@@ -466,7 +491,9 @@ defmodule VimScenic.Runtime.Session do
     do: get_register(s, String.downcase(<<letter>>))
 
   def get_register(%__MODULE__{} = s, name) do
-    clipboard? = name in ["+", "*"] or (name == nil and s.options.clipboard == :unnamedplus)
+    clipboard? =
+      name in ["+", "*"] or
+        (name == nil and VimScenic.Core.Options.get("clipboard", [s.options]) == "unnamedplus")
 
     if clipboard? do
       case Clipboard.paste() do

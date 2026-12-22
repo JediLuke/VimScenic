@@ -54,8 +54,8 @@ defmodule VimScenic.GUI.WindowTest do
     for _ <- 1..25 do
       API.ex("vs")
       API.ex("sp b.txt")
-      API.ex("tree")
-      API.ex("tree")
+      API.ex("Tree")
+      API.ex("Tree")
       :ok = VimScenic.Semantic.perform({:editor, 1}, :focus)
       API.ex("only")
       VimScenic.Runtime.Workspace.resize(Enum.random(90..140), Enum.random(25..38))

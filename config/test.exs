@@ -7,7 +7,11 @@ config :logger, level: :warning
 config :vim_scenic,
   window: false,
   load_user_config: false,
-  clipboard: :memory
+  clipboard: :memory,
+  # The option values the tests and spex are written against (see
+  # VimScenic.House in test/support). VimScenic's own defaults are Neovim's;
+  # a test that is about the defaults starts its editor with `options: %{}`.
+  options: %{"tabstop" => 4, "shiftwidth" => 2, "expandtab" => true, "scrolloff" => 2}
 
 config :scenic_mcp,
   port: String.to_integer(System.get_env("VIM_SCENIC_MCP_TEST_PORT") || "9978"),

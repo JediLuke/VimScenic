@@ -53,8 +53,9 @@ this one (`../scenic`, `../scenic_driver_local`, `../spex`,
 `../scenic_mcp_experimental`), set `VIM_SCENIC_LOCAL_DEPS=1` before
 `mix deps.get`.
 
-`:q` on the last pane quits, and so does File → Quit. `:help` lists every
-command.
+`:q` on the last pane quits, and so does File → Quit. `:help` opens a page
+of every command, key and option with what each does, and `:help dd`,
+`:help :w` or `:help 'tabstop'` opens it at that entry.
 
 ## Using it
 
@@ -93,9 +94,10 @@ the changed files and the bar are ticked while they are showing.
 Keys typed while a menu is open go to the menu, never to the text under
 it. A click away from an open menu closes it and is then an ordinary
 click. A menu taller than the window scrolls, with the keys or the wheel.
+While a menu is open, the message line says what the selected item does.
 
-View → Menu Bar (or `:menubar`) hides the bar and gives its room to the
-text; `F10` or `:menubar` brings it back.
+View → Menu Bar (or `:Menubar`) hides the bar and gives its room to the
+text; `F10` or `:Menubar` brings it back.
 
 ### Editing
 
@@ -113,7 +115,7 @@ operator, and a motion or text object. Everything in this table composes.
 | Insert | `i a I A o O`; in insert mode `Ctrl-w`, `Ctrl-u`, `Ctrl-r {register}`, arrows |
 | Registers | unnamed, named (`"a`; `"A` appends to it), the black hole (`"_`), and the system clipboard (`"+`) |
 | Scrolling | `Ctrl-d Ctrl-u Ctrl-f Ctrl-b Ctrl-e Ctrl-y`, `zt zz zb` |
-| Command line | `:w :wa :q :qa :wq :x :q! :e :e! :enew :f :cd :pwd`, `:s` and `:%s` with ranges, `:N`, `:noh`, `:set`, `:reg` |
+| Command line | `:w :wa :q :qa :wq :x :q! :e :e! :enew :sav :f :cd :pwd`, `:s` and `:%s` with ranges, `:N`, `:noh`, `:set`, `:reg` |
 
 One insert, from entering insert mode to `Esc`, is one undo step, and so is
 any other command. `.` repeats the last change, including the text typed.
@@ -126,6 +128,19 @@ Defaults follow Neovim where VimScenic has the option: `Y` yanks to the end
 of the line, and `G`, `gg`, `dd`, `>>` and their kin leave the cursor in its
 column (`:set startofline` sends it to the first non-blank instead).
 
+A command of Vim's answers to every abbreviation Vim gives it: `:w`, `:wr`
+and `:write` are one command, `:s` is `:substitute` and `:sus` is not. One
+that VimScenic does not have yet says so (`E319`) and is never taken for
+another. The editor's own commands begin with a capital letter, which is
+Vim's rule for a command that is not built in: `:Tree`, `:Files`,
+`:Changes`. They can be cut short too, as far as no other command begins
+the same way (`:Tr`); `:Commands` lists them all.
+
+`:w name` writes a copy and the buffer stays what it was; `:sav name` writes
+there and carries on as that file. Neither writes over a file that exists
+unless given a `!`. `:s` takes the flags `g`, `i`, `I`, `n` (count the
+matches, change nothing) and `e`.
+
 The command line is edited with the arrows, `Home`/`End` (or `Ctrl-b`,
 `Ctrl-e`), `Ctrl-u`, `Ctrl-w` and `Ctrl-r {register}`; `Up` and `Down` go
 through what was run before, and `Tab` completes a command name or, after a
@@ -136,21 +151,32 @@ bar.
 A file name is the rest of the line, spaces and all (`:e my notes.txt`);
 `:e my\ notes.txt` works too.
 
-`:set` changes an option for every buffer, open now or opened later:
-`tabstop` (`ts`), `shiftwidth` (`sw`), `expandtab` (`et`), `autoindent`
-(`ai`), `startofline` (`sol`), `ignorecase` (`ic`), `smartcase` (`scs`),
-`scrolloff` (`so`) and `clipboard=unnamedplus`. `:set` alone lists them and
-`:set sw?` asks for one.
+Options are Vim's, with Vim's scopes and Neovim's defaults: a tab is eight
+columns, `>>` shifts by eight, and `Tab` types a tab character, until you
+say otherwise. `:set sw=2 et` changes an option here, in this buffer or
+window, and for buffers and windows opened later; buffers that are already
+open keep what they have. `:setlocal` changes it here only and `:setglobal`
+only for those to come. `:set` alone lists the options that are not at
+their defaults, and `:set sw?` asks for one.
+
+The options that do something so far are `tabstop` (`ts`), `shiftwidth`
+(`sw`), `expandtab` (`et`), `autoindent` (`ai`), `startofline` (`sol`),
+`ignorecase` (`ic`), `smartcase` (`scs`), `scrolloff` (`so`) and
+`clipboard=unnamedplus`. Every other option of Vim's is known by name: it
+can be set and is given back, so a configuration that sets it goes on
+working, and it takes effect when its part of the editor is built. A name
+that is no option of Vim's is refused (`E518`).
 
 ### Panes and buffers
 
 | | |
 |---|---|
 | `:sp` `:vs` (or `Ctrl-w s`, `Ctrl-w v`) | split, optionally naming a file |
+| `:new` `:vnew` | split, with an empty buffer in the new pane (or the file named) |
 | `Ctrl-w h/j/k/l` | focus by direction |
 | `Ctrl-w w`, `Ctrl-w p` | next pane, last pane |
 | `Ctrl-w c`, `:q`, `:only` | close a pane, close or quit, close the others |
-| `:ls`, `:b N`, `:b name`, `:bn`, `:bp`, `:bd` | buffers |
+| `:ls`, `:b N`, `:b name`, `:bn`, `:bp`, `:bd`, `:bd N`, `:bd name` | buffers |
 | a mouse click | focuses a pane and puts the cursor there; the wheel scrolls the pane under the pointer |
 
 A new pane opens to the right of the one split, or below it. `:vs name` for
@@ -164,7 +190,7 @@ the place clicked.
 
 ### File tree
 
-`:tree` opens the tree in a dock on the left and `:reveal` opens it on the
+`:Tree` opens the tree in a dock on the left and `:Reveal` opens it on the
 current file. It is an ordinary buffer in an ordinary pane, so `Ctrl-w h`
 reaches it and `j`, `k`, `gg`, `G`, `/` and counts move in it.
 
@@ -182,9 +208,9 @@ reaches it and `j`, `k`, `gg`, `G`, `/` and counts move in it.
 `Enter` jumps to a match; `]q` and `[q` (or `:cn`, `:cp`) walk the results
 from anywhere.
 
-`:replace pattern replacement` lists every matching line as it is and as it
+`:Replace pattern replacement` lists every matching line as it is and as it
 would become. Nothing is written yet. `dd` dismisses a line, or a whole file
-when the cursor is on its heading; `U` restores them. `A` (or `:apply`)
+when the cursor is on its heading; `U` restores them. `A` (or `:Apply`)
 applies the rest. A file that is open changes through its buffer, as one undo
 step; the others are rewritten on disk. A line that no longer reads as it did
 in the preview is skipped and reported.
@@ -195,8 +221,8 @@ is about the file's name in any directory (`-g *.ex`); with a slash it is a
 path from the project directory (`-g lib/*.ex`).
 
 For `:grep` the rest of the line is the pattern, spaces and quotes included.
-`:replace` takes two words; quote one to include spaces, or write
-`:replace /pattern/replacement/`. With a pattern and no replacement the
+`:Replace` takes two words; quote one to include spaces, or write
+`:Replace /pattern/replacement/`. With a pattern and no replacement the
 matches are taken out.
 
 `R` in the list runs the search again. A search that is still running stops
@@ -207,9 +233,9 @@ repository the files searched are the ones Git knows or does not ignore.
 
 ### Differ
 
-`:diff` compares the working tree with where the current branch left the
+`:Changes` compares the working tree with where the current branch left the
 default branch, which is what a pull request would show, plus anything not
-committed. `:diff REF` compares with any commit. The changed files appear as
+committed. `:Changes REF` compares with any commit. The changed files appear as
 a tree in the dock, marked `A`, `M`, `D` or `R`.
 
 `Enter` on a file shows the base version on the left, read-only, and the
@@ -221,7 +247,7 @@ you type.
 | | |
 |---|---|
 | `]c`, `[c` | next and previous change in the file |
-| `]f`, `[f` | next and previous changed file |
+| `]F`, `[F` | next and previous changed file |
 | `:diffoff` | leave the differ |
 
 ### Command bar
@@ -229,8 +255,8 @@ you type.
 `Alt-x` lists every command. Type a few letters (`psv` finds
 `pane.split_vertical`), move with the arrows or `Ctrl-n`/`Ctrl-p`, run with
 `Enter`. A command that needs an argument asks for it. The same bar picks a
-file (`:files`), an open buffer (`:pick`) or a line found as you type
-(`:livegrep`).
+file (`:Files`), an open buffer (`:Pick`) or a line found as you type
+(`:LiveGrep`).
 
 `:eval expr`, or `Alt-:`, evaluates Elixir with the editor API in scope:
 
@@ -244,18 +270,21 @@ Variables carry over from one evaluation to the next.
 
 ## Extending it
 
-At startup the editor evaluates `~/.config/vim_scenic/init.exs` (`:config`
+At startup the editor evaluates `~/.config/vim_scenic/init.exs` (`:Config`
 opens it) with `VimScenic.API` imported. See
 [examples/init.exs](examples/init.exs).
 
 ```elixir
+set_option("shiftwidth", 2)
+set_option("expandtab", true)
+
 map(:normal, "<Space>e", "tree.toggle")
 map(:normal, "<Space>f", "picker.files")
 map(:insert, "jk", {:keys, "<Esc>"})
 
 define_command("date.insert", "Insert today's date", fn _args ->
   keys("i" <> Date.to_string(Date.utc_today()) <> "<Esc>")
-end, ex: ["date"])
+end, ex: ["Date"])
 
 add_menu_item("Tools", "Insert Date", "date.insert")
 map(:normal, "<C-z>", "edit.undo")
@@ -276,7 +305,7 @@ keys have been mapped to. `menu.open` and `menu.toggle` are the bar's own;
 `unmap(:insert, "<M-f>")` gives one back.
 
 A mistake in `init.exs` is reported, with the file named, and the editor
-starts anyway. `init.exs`, a file you `:source`, a buffer you `:evalbuffer`
+starts anyway. `init.exs`, a file you `:source`, a buffer you `:EvalBuffer`
 (or the lines of it you give as a range or select) and an expression you
 type are the only things ever evaluated. Opening a project never runs code from
 it. Evaluation runs with
@@ -849,9 +878,11 @@ entry, is the parity plan in [docs/parity](docs/parity/README.md).
 ## Limits and differences from Vim
 
 - **Not here yet:** what the [parity plan](docs/parity/README.md) and the
-  [Roadmap](#roadmap) list. The keys for
-  macros, marks, visual block mode and replace mode (`q @ m ' \` Ctrl-v R`)
-  say so instead of being read as something else.
+  [Roadmap](#roadmap) list. VimScenic knows every key and every `:` command
+  of Vim by name, so one it has not built says so ("gq is not in this
+  version", `E319` for a command) and is never read as something else: an
+  operator that is not built still takes its motion, and a key that takes
+  a character still takes it.
 - The menu bar has no submenus and no icons. An item shows its state only
   by being greyed or ticked. In a window narrower than the seven titles the
   last of them are out of the pointer's reach; `F10` and the arrows still

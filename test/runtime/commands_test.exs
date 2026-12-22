@@ -19,24 +19,29 @@ defmodule VimScenic.Runtime.CommandsTest do
   defp cmdline, do: (line = Workspace.snapshot().input.cmdline) && line.text
 
   describe ":set" do
-    test "an option is set for every open buffer and for buffers opened later" do
+    test "an option is set for this buffer and for buffers opened later, as in Vim" do
       ex("e a.txt")
       ex("vs ab.txt")
       assert :ok = ex("set sw=8")
       keys(">>")
       assert text() == "        bee"
+      # the buffer that was already open keeps the value it had
       keys("<C-w>h>>")
-      assert text() == "        one two\nthree"
+      assert text() == "  one two\nthree"
+      # one opened afterwards starts from the new value
       ex("e lib/app.ex")
       keys(">>")
       assert text() == "        defmodule App do\nend"
     end
 
-    test "with no argument it lists every option" do
+    test "with no argument it lists the options that are not at their defaults" do
       assert :ok = ex("set")
 
-      assert message() ==
-               "  tabstop=4\n  shiftwidth=2\n  expandtab\n  autoindent\nnostartofline\nnoignorecase\nnosmartcase\n  scrolloff=2\n  clipboard="
+      # the values the tests start with (config/test.exs), which differ from Neovim's
+      assert message() == "--- Options ---\n  expandtab\n  scrolloff=2\n  shiftwidth=2\n  tabstop=4"
+      ex("set noet ts=8 ic")
+      ex("set")
+      assert message() == "--- Options ---\n  ignorecase\n  scrolloff=2\n  shiftwidth=2"
     end
 
     test "a name alone, or with ?, asks what it is set to" do
@@ -54,17 +59,38 @@ defmodule VimScenic.Runtime.CommandsTest do
     end
 
     test "several settings can be given at once" do
-      assert :ok = ex("set ts=8 sw=4 noet")
-      ex("set")
-      assert message() =~ "  tabstop=8\n  shiftwidth=4\nnoexpandtab"
+      assert :ok = ex("set ts=3 sw=4 noet")
+
+      for {name, shown} <- [{"ts", "  tabstop=3"}, {"sw", "  shiftwidth=4"}, {"et", "noexpandtab"}] do
+        ex("set #{name}?")
+        assert message() == shown
+      end
     end
 
     test "what it does not understand is refused, and nothing is changed" do
-      assert ex("set nosuch") == {:error, "Unknown option: nosuch"}
-      assert ex("set nosuch=3") == {:error, "Unknown option: nosuch=3"}
-      assert ex("set sw=x") == {:error, "Number required: sw=x"}
-      ex("set sw?")
-      assert message() == "  shiftwidth=2"
+      # the messages are Vim's, with what was typed
+      assert ex("set nosuch") == {:error, "E518: Unknown option: nosuch"}
+      assert ex("set nosuch=3") == {:error, "E518: Unknown option: nosuch=3"}
+      assert ex("set sw=x") == {:error, "E521: Number required after =: sw=x"}
+      assert ex("set ts=0") == {:error, "E487: Argument must be positive: ts=0"}
+      assert ex("set sw=-1") == {:error, "E487: Argument must be positive: sw=-1"}
+      assert ex("set et=1") == {:error, "E474: Invalid argument: et=1"}
+      assert ex("set nots") == {:error, "E474: Invalid argument: nots"}
+      assert ex("set clipboard=bogus") == {:error, "E474: Invalid argument: clipboard=bogus"}
+      # settings before the one that is wrong are made; it and those after are not
+      assert ex("set ts=3 sw=x noet") == {:error, "E521: Number required after =: sw=x"}
+
+      for {name, shown} <- [{"ts", "  tabstop=3"}, {"sw", "  shiftwidth=2"}, {"et", "  expandtab"}] do
+        ex("set #{name}?")
+        assert message() == shown
+      end
+    end
+
+    test "forms of Vim's that are to come say so" do
+      for setting <- ~w(all ts& et! invet ts< sw+=2 ts:4) do
+        assert ex("set " <> setting) ==
+                 {:error, "This form of :set is not in this version: #{setting}"}
+      end
     end
 
     test "noautoindent makes o and O start at the margin" do
@@ -319,7 +345,7 @@ defmodule VimScenic.Runtime.CommandsTest do
       File.chmod!(Path.join(dir, "secret.txt"), 0o000)
       on_exit(fn -> File.chmod(Path.join(dir, "secret.txt"), 0o600) end)
       ex("e a.txt")
-      ex("tree")
+      ex("Tree")
       keys("/secret<CR><CR>")
       eventually(fn -> (message() || "") =~ "secret.txt: permission denied" end)
       assert pane(1).name == "a.txt"
@@ -409,7 +435,7 @@ defmodule VimScenic.Runtime.CommandsTest do
 
     test "from the tree, the keyboard goes back to the tree" do
       ex("e a.txt")
-      ex("tree")
+      ex("Tree")
       tree = focused()
       assert {:error, "lib: is a directory"} = ex("vs lib")
       assert focused() == tree
@@ -463,9 +489,12 @@ defmodule VimScenic.Runtime.CommandsTest do
     test "Tab completes a command name, and lists the candidates when there are several" do
       keys(":vsp<Tab>")
       assert cmdline() == "vsplit"
-      keys("<Esc>:se<Tab>")
-      assert cmdline() == "se"
-      assert message() == "se  set"
+      keys("<Esc>:w<Tab>")
+      assert cmdline() == "w"
+      assert message() == "wall  wq  wqall  write"
+      # the editor's own commands, which begin with a capital
+      keys("<Esc>:Li<Tab>")
+      assert cmdline() == "LiveGrep"
     end
 
     test "Tab completes a file name, keeping the directory in front of it" do
@@ -587,20 +616,20 @@ defmodule VimScenic.Runtime.CommandsTest do
       assert ex("source") == {:error, "Usage: source <file>"}
       assert ex("eval") == {:error, "Usage: eval <Elixir expression>"}
       assert {:error, "Usage: grep" <> _} = ex("grep")
-      assert {:error, "Usage: replace" <> _} = ex("replace")
-      assert ex("apply") == {:error, "Nothing to apply"}
+      assert {:error, "Usage: replace" <> _} = ex("Replace")
+      assert ex("Apply") == {:error, "Nothing to apply"}
       assert ex("cn") == {:error, "No search results"}
       assert ex("copen") == {:error, "No search results"}
-      assert ex("reveal") == {:error, "No file to show"}
+      assert ex("Reveal") == {:error, "No file to show"}
       assert {:error, message} = ex("source nope.exs")
       assert message =~ "no such file or directory"
     end
 
     test "the differ's keys say there is no comparison when there is none" do
       keys("]c")
-      assert message() == "Not in a comparison (use :diff)"
-      keys("]f")
-      assert message() == "Not in a comparison (use :diff)"
+      assert message() == "Not in a comparison (use :Changes)"
+      keys("]F")
+      assert message() == "Not in a comparison (use :Changes)"
       assert :ok = ex("diffoff")
     end
   end

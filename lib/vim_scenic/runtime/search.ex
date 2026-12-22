@@ -2,9 +2,9 @@ defmodule VimScenic.Runtime.Search do
   @moduledoc """
   Commands for project-wide find and replace.
 
-  `:grep pattern` lists every matching line in a results buffer. `:replace
+  `:grep pattern` lists every matching line in a results buffer. `:Replace
   pattern replacement` lists them with the line as it would become; dismiss
-  what should stay (`dd`), then apply the rest (`A` or `:apply`). Files that
+  what should stay (`dd`), then apply the rest (`A` or `:Apply`). Files that
   are open change through their buffer, as one undo step each; the others
   are rewritten on disk.
 
@@ -21,39 +21,39 @@ defmodule VimScenic.Runtime.Search do
       %{
         name: "project.grep",
         doc: "Find a pattern in every file of the project",
-        ex: ~w(grep gr vimgrep),
+        ex: ~w(grep vimgrep),
         arg: "pattern",
         run: &grep/2
       },
       %{
         name: "project.replace",
         doc: "Replace a pattern across the project, with a review first",
-        ex: ~w(replace),
+        ex: ~w(Replace),
         arg: "pattern replacement",
         run: &replace/2
       },
       %{
         name: "replace.apply",
         doc: "Apply the replacements that have not been dismissed",
-        ex: ~w(apply),
+        ex: ~w(Apply),
         run: &apply_plan/2
       },
       %{
         name: "search.next_result",
         doc: "Go to the next search result",
-        ex: ~w(cn cnext),
+        ex: ~w(cnext),
         run: &step(&1, &2, 1)
       },
       %{
         name: "search.previous_result",
         doc: "Go to the previous search result",
-        ex: ~w(cp cprevious cN cNext),
+        ex: ~w(cprevious cNext),
         run: &step(&1, &2, -1)
       },
       %{
         name: "search.results",
         doc: "Show the search results again",
-        ex: ~w(copen cw),
+        ex: ~w(copen cwindow),
         run: &reopen/2
       }
     ]

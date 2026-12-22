@@ -12,7 +12,7 @@ defmodule VimScenic.Runtime.TreeTest do
   defp tree, do: Enum.find(panes(), &(&1.kind == :list))
 
   test "opens in a dock on the left and takes focus", %{dir: dir} do
-    ex("tree")
+    ex("Tree")
     assert %{focused: true, rect: {0, 0, 32, 29}} = tree()
 
     assert text() ==
@@ -21,14 +21,14 @@ defmodule VimScenic.Runtime.TreeTest do
 
   test "toggling hides it and gives focus back" do
     ex("e README.md")
-    ex("tree")
-    ex("tree")
+    ex("Tree")
+    ex("Tree")
     assert tree() == nil
     assert pane().name == "README.md"
   end
 
   test "Enter opens a directory, then a file in the pane that had focus" do
-    ex("tree")
+    ex("Tree")
     keys("j<CR>")
     assert text() =~ "  - lib/\n    + deep/\n      app.ex"
     keys("jj<CR>")
@@ -39,7 +39,7 @@ defmodule VimScenic.Runtime.TreeTest do
   end
 
   test "l and h expand and collapse" do
-    ex("tree")
+    ex("Tree")
     keys("jl")
     assert text() =~ "- lib/"
     keys("l")
@@ -51,7 +51,7 @@ defmodule VimScenic.Runtime.TreeTest do
   end
 
   test "ordinary motions work in the tree" do
-    ex("tree")
+    ex("Tree")
     # `G` keeps the cursor's column, as it does in Neovim ('nostartofline')
     keys("G")
     assert cursor() == {4, 1}
@@ -60,7 +60,7 @@ defmodule VimScenic.Runtime.TreeTest do
   end
 
   test "the tree cannot be edited" do
-    ex("tree")
+    ex("Tree")
     before = text()
     keys("ddxD")
     assert text() == before
@@ -71,7 +71,7 @@ defmodule VimScenic.Runtime.TreeTest do
 
   test "it is reached with pane navigation" do
     ex("e README.md")
-    ex("tree")
+    ex("Tree")
     keys("<C-w>l")
     assert pane().name == "README.md"
     keys("<C-w>h")
@@ -80,21 +80,21 @@ defmodule VimScenic.Runtime.TreeTest do
 
   test "reveal shows the current file" do
     ex("e lib/deep/inner.ex")
-    ex("reveal")
+    ex("Reveal")
     assert pane().kind == :list
     {line, _} = cursor()
     assert Enum.at(String.split(text(), "\n"), line - 1) =~ "inner.ex"
   end
 
   test "hidden files are shown on request" do
-    ex("tree")
+    ex("Tree")
     refute text() =~ ".hidden"
     keys("H")
     assert text() =~ ".hidden"
   end
 
   test "it follows the disk", %{dir: dir} do
-    ex("tree")
+    ex("Tree")
     File.write!(Path.join(dir, "added.txt"), "new")
     eventually(fn -> text() =~ "added.txt" end, 6_000)
     File.rm!(Path.join(dir, "added.txt"))
@@ -102,7 +102,7 @@ defmodule VimScenic.Runtime.TreeTest do
   end
 
   test "the cursor stays on its file when rows appear above it", %{dir: dir} do
-    ex("tree")
+    ex("Tree")
     keys("G")
     File.write!(Path.join(dir, "AAA.txt"), "new")
     eventually(fn -> text() =~ "AAA.txt" end, 6_000)
@@ -111,7 +111,7 @@ defmodule VimScenic.Runtime.TreeTest do
   end
 
   test ":q in the tree closes the tree, not the editor" do
-    ex("tree")
+    ex("Tree")
     ex("q")
     assert tree() == nil
     refute VimScenic.Runtime.Workspace.snapshot().layout.quit
@@ -120,7 +120,7 @@ defmodule VimScenic.Runtime.TreeTest do
   describe "commands given while the tree has focus" do
     setup do
       ex("e README.md")
-      ex("tree")
+      ex("Tree")
       :ok
     end
 
@@ -135,15 +135,15 @@ defmodule VimScenic.Runtime.TreeTest do
       assert tree().rect == {0, 0, 32, 29}
     end
 
-    test ":config opens in the file pane" do
-      assert :ok = ex("config")
+    test ":Config opens in the file pane" do
+      assert :ok = ex("Config")
       assert tree() != nil
       assert pane().name =~ "init.exs"
       refute pane().kind == :list
     end
 
-    test ":evalbuffer refuses to run a list" do
-      assert {:error, "This buffer is a list, not code"} = ex("evalbuffer")
+    test ":EvalBuffer refuses to run a list" do
+      assert {:error, "This buffer is a list, not code"} = ex("EvalBuffer")
     end
 
     test "the tree's process dying closes the dock" do
@@ -154,7 +154,7 @@ defmodule VimScenic.Runtime.TreeTest do
       assert [%{name: "README.md"}] = panes()
 
       # and it opens again
-      assert :ok = ex("tree")
+      assert :ok = ex("Tree")
       assert tree().focused
     end
   end
@@ -162,7 +162,7 @@ defmodule VimScenic.Runtime.TreeTest do
   describe "splitting from the tree" do
     test ":vs FILE opens the file beside the pane you came from" do
       ex("e README.md")
-      ex("tree")
+      ex("Tree")
       assert tree().focused
 
       assert :ok = ex("vs lib/app.ex")
@@ -176,7 +176,7 @@ defmodule VimScenic.Runtime.TreeTest do
 
     test "a split with no file splits the file pane, not the dock" do
       ex("e README.md")
-      ex("tree")
+      ex("Tree")
       keys("<C-w>s")
 
       assert [%{name: "README.md"}, %{name: "README.md"}] =

@@ -2,7 +2,7 @@ defmodule VimScenic.ProjectReplaceSpex do
   @moduledoc """
   Replacing text across the project, with a review first.
 
-  `:replace` writes nothing. It lists every line it would change beside
+  `:Replace` writes nothing. It lists every line it would change beside
   what it would become; lines and whole files can be dismissed and
   restored; `A` applies the rest. The assertions that matter are on the
   disk and on the open buffers: what was dismissed must be untouched, what
@@ -34,7 +34,7 @@ defmodule VimScenic.ProjectReplaceSpex do
   defp list, do: Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list))
 
   defp replace(args) do
-    Window.keys(":replace #{args}<CR>")
+    Window.keys(":Replace #{args}<CR>")
     pane = Window.await(fn -> list() end)
 
     Window.await(fn ->
@@ -47,14 +47,14 @@ defmodule VimScenic.ProjectReplaceSpex do
   defp unchanged?(dir),
     do: Enum.all?(@files, fn {path, text} -> Project.read(dir, path) == text end)
 
-  spex "The preview", description: "What :replace shows before anything is written" do
+  spex "The preview", description: "What :Replace shows before anything is written" do
     scenario "each matching line is shown as it is and as it would become" do
       given_ "a project with the word in three files", context do
         dir = Window.start_with(@files)
         {:ok, Map.put(context, :dir, dir)}
       end
 
-      when_ ":replace total sum_of is run", context do
+      when_ ":Replace total sum_of is run", context do
         {:ok, Map.put(context, :pane, replace("total sum_of"))}
       end
 
@@ -273,7 +273,7 @@ defmodule VimScenic.ProjectReplaceSpex do
       end
     end
 
-    scenario ":apply does what A does, from anywhere" do
+    scenario ":Apply does what A does, from anywhere" do
       given_ "a preview, and the keyboard back in the file pane", context do
         dir = Window.start_with(@files, open: "lib/cart.ex")
         pane = replace("total sum_of")
@@ -282,8 +282,8 @@ defmodule VimScenic.ProjectReplaceSpex do
         {:ok, Map.merge(context, %{dir: dir, pane: pane})}
       end
 
-      when_ ":apply is run", context do
-        Window.keys(":apply<CR>")
+      when_ ":Apply is run", context do
+        Window.keys(":Apply<CR>")
         {:ok, context}
       end
 
@@ -294,14 +294,14 @@ defmodule VimScenic.ProjectReplaceSpex do
       end
     end
 
-    scenario ":apply with nothing to apply is an error" do
+    scenario ":Apply with nothing to apply is an error" do
       given_ "no replace has been previewed", context do
         Window.start_with(@files)
         {:ok, context}
       end
 
-      when_ ":apply is run", context do
-        Window.keys(":apply<CR>")
+      when_ ":Apply is run", context do
+        Window.keys(":Apply<CR>")
         {:ok, context}
       end
 
@@ -378,7 +378,7 @@ defmodule VimScenic.ProjectReplaceSpex do
         {:ok, Map.put(context, :dir, dir)}
       end
 
-      when_ ":replace is given one argument and applied", context do
+      when_ ":Replace is given one argument and applied", context do
         pane = replace("\" REMOVE\"")
         assert Window.text(pane) =~ "    + keep keep"
         Window.keys("A")
@@ -391,20 +391,20 @@ defmodule VimScenic.ProjectReplaceSpex do
       end
     end
 
-    scenario ":replace without arguments, or with a bad pattern, is an error" do
+    scenario ":Replace without arguments, or with a bad pattern, is an error" do
       given_ "a project", context do
         dir = Window.start_with(@files)
         {:ok, Map.put(context, :dir, dir)}
       end
 
-      then_ ":replace alone explains how to use it", context do
-        Window.keys(":replace<CR>")
+      then_ ":Replace alone explains how to use it", context do
+        Window.keys(":Replace<CR>")
         Window.await(fn -> Window.error?() end)
         {:ok, context}
       end
 
       and_ "an unclosed bracket is reported", context do
-        Window.keys(":replace ( x<CR>")
+        Window.keys(":Replace ( x<CR>")
         Window.await(fn -> Window.error?() end)
         {:ok, context}
       end

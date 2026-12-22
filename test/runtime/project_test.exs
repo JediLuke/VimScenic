@@ -24,7 +24,7 @@ defmodule VimScenic.Runtime.ProjectTest do
   end
 
   defp plan(arg) do
-    assert :ok = ex("replace " <> arg)
+    assert :ok = ex("Replace " <> arg)
     wait_done()
     shown()
   end
@@ -74,7 +74,7 @@ defmodule VimScenic.Runtime.ProjectTest do
     end
   end
 
-  describe "the arguments of :replace" do
+  describe "the arguments of :Replace" do
     test "two words are a pattern and what to put in its place" do
       listing = plan("a.b X")
       # a.b is a pattern: the dot matches the slash too
@@ -116,9 +116,9 @@ defmodule VimScenic.Runtime.ProjectTest do
     end
 
     test "three words, or nothing, are a usage error" do
-      assert {:error, "Usage: replace" <> _} = ex("replace a b c")
-      assert {:error, "Usage: replace" <> _} = ex("replace")
-      assert {:error, "Usage: replace" <> _} = ex("replace -g *.ex")
+      assert {:error, "Usage: replace" <> _} = ex("Replace a b c")
+      assert {:error, "Usage: replace" <> _} = ex("Replace")
+      assert {:error, "Usage: replace" <> _} = ex("Replace -g *.ex")
     end
 
     test "-g limits where it looks" do
@@ -183,7 +183,7 @@ defmodule VimScenic.Runtime.ProjectTest do
     test "applying a second time does nothing" do
       keys("A")
       assert message() == "Replaced 3 lines in 3 files"
-      assert ex("apply") == {:error, "Nothing to apply"}
+      assert ex("Apply") == {:error, "Nothing to apply"}
     end
 
     test "U brings back everything that was dismissed" do

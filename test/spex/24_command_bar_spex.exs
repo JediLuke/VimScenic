@@ -231,14 +231,14 @@ defmodule VimScenic.CommandBarSpex do
       end
     end
 
-    scenario ":palette opens the same bar" do
+    scenario ":Palette opens the same bar" do
       given_ "a buffer", context do
         Window.start_with(@files)
         {:ok, context}
       end
 
-      when_ ":palette is run", context do
-        Window.keys(":palette<CR>")
+      when_ ":Palette is run", context do
+        Window.keys(":Palette<CR>")
         {:ok, context}
       end
 
@@ -250,15 +250,15 @@ defmodule VimScenic.CommandBarSpex do
     end
   end
 
-  spex "Files by name", description: ":files" do
+  spex "Files by name", description: ":Files" do
     scenario "the file picker lists the project's files and opens the one chosen" do
       given_ "a project", context do
         Window.start_with(@files)
         {:ok, context}
       end
 
-      when_ ":files is run", context do
-        Window.keys(":files<CR>")
+      when_ ":Files is run", context do
+        Window.keys(":Files<CR>")
         {:ok, Map.put(context, :picker, bar("Files"))}
       end
 
@@ -304,8 +304,8 @@ defmodule VimScenic.CommandBarSpex do
         {:ok, context}
       end
 
-      when_ ":files is run", context do
-        Window.keys(":files<CR>")
+      when_ ":Files is run", context do
+        Window.keys(":Files<CR>")
         bar("Files")
         {:ok, context}
       end
@@ -319,7 +319,7 @@ defmodule VimScenic.CommandBarSpex do
     end
   end
 
-  spex "Open buffers", description: ":pick" do
+  spex "Open buffers", description: ":Pick" do
     scenario "the buffer picker lists what is open and switches to the one chosen" do
       given_ "three files opened in turn", context do
         Window.start_with(@files, open: "lib/alpha.ex")
@@ -328,8 +328,8 @@ defmodule VimScenic.CommandBarSpex do
         {:ok, context}
       end
 
-      when_ ":pick is run", context do
-        Window.keys(":pick<CR>")
+      when_ ":Pick is run", context do
+        Window.keys(":Pick<CR>")
         {:ok, Map.put(context, :picker, bar("Buffers"))}
       end
 
@@ -346,15 +346,15 @@ defmodule VimScenic.CommandBarSpex do
     end
   end
 
-  spex "Lines found as you type", description: ":livegrep" do
+  spex "Lines found as you type", description: ":LiveGrep" do
     scenario "the search runs while typing and Enter goes to the line" do
       given_ "a project", context do
         Window.start_with(@files)
         {:ok, context}
       end
 
-      when_ ":livegrep is run and a word typed", context do
-        Window.keys(":livegrep<CR>")
+      when_ ":LiveGrep is run and a word typed", context do
+        Window.keys(":LiveGrep<CR>")
         bar("Grep")
         Window.keys("needle")
         {:ok, context}
@@ -378,7 +378,7 @@ defmodule VimScenic.CommandBarSpex do
     scenario "the list follows the query as it changes" do
       given_ "the live search open", context do
         Window.start_with(@files)
-        Window.keys(":livegrep<CR>")
+        Window.keys(":LiveGrep<CR>")
         bar("Grep")
         {:ok, context}
       end
@@ -412,7 +412,7 @@ defmodule VimScenic.CommandBarSpex do
       end
 
       when_ "live grep is opened and Ctrl-Shift-V pressed", context do
-        Window.keys(":livegrep<CR>")
+        Window.keys(":LiveGrep<CR>")
         Window.await(fn -> Window.picker() != nil end)
         Window.keys("<C-S-v>")
         {:ok, context}

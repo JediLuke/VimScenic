@@ -71,7 +71,7 @@ defmodule VimScenic.DemoJourneySpex do
       end
 
       when_ "the tree is opened and lib/ unfolded", context do
-        Window.keys(":tree<CR>")
+        Window.keys(":Tree<CR>")
         tree = Window.await(fn -> List.first(list_panes()) end)
         Window.await_text(tree, "+ lib/")
         Window.keys("/lib<CR>l")
@@ -140,8 +140,8 @@ defmodule VimScenic.DemoJourneySpex do
         {:ok, context}
       end
 
-      and_ ":replace previews the rename, and A applies it to both files", context do
-        Window.keys(":replace Cart.total Cart.sum<CR>")
+      and_ ":Replace previews the rename, and A applies it to both files", context do
+        Window.keys(":Replace Cart.total Cart.sum<CR>")
         preview = Window.await(fn -> pane_named("replace: Cart.total") end)
         Window.await_text(preview, ~s|Replace "Cart.total" with "Cart.sum"   2 lines in 2 files|)
         Window.await_text(preview, "+     total = Cart.sum(items)")
@@ -185,8 +185,8 @@ defmodule VimScenic.DemoJourneySpex do
         {:ok, context}
       end
 
-      and_ ":diff lists them in the dock, where the tree was", context do
-        Window.keys(":diff<CR>")
+      and_ ":Changes lists them in the dock, where the tree was", context do
+        Window.keys(":Changes<CR>")
         Window.await_message("Comparing with HEAD")
         changes = Window.await(fn -> pane_named("changes vs HEAD") end)
         Window.await_text(changes, "3 changed")

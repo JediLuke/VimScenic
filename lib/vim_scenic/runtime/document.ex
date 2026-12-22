@@ -76,8 +76,20 @@ defmodule VimScenic.Runtime.Document do
   def click(doc, view, row, col), do: GenServer.call(doc, {:click, view, row, col})
   def info(doc), do: GenServer.call(doc, :info)
 
-  def save(doc, path \\ nil, force? \\ false),
-    do: GenServer.call(doc, {:save, path, force?}, 30_000)
+  @doc """
+  Write the buffer. With no `path`, to its own file. With one, `how` says
+  what the name is for: `:write` writes a copy there and leaves the buffer
+  as it was, name and unsaved changes and all, unless the buffer has no name
+  yet, which then takes this one; `:saveas` writes there and the buffer is
+  that file from then on. A file already there under another name than the
+  buffer's is not written over unless `force?`.
+
+  The report says where it wrote (`:path`), how much (`:lines`, `:bytes`),
+  whether the file is new (`:new`) and whether the buffer now goes by that
+  name (`:named`).
+  """
+  def save(doc, path \\ nil, force? \\ false, how \\ :write),
+    do: GenServer.call(doc, {:save, path, force?, how}, 30_000)
 
   def reload(doc), do: GenServer.call(doc, :reload, 30_000)
   def lines(doc, first, count), do: GenServer.call(doc, {:lines, first, count})
@@ -86,7 +98,23 @@ defmodule VimScenic.Runtime.Document do
   def rename(doc, name), do: GenServer.call(doc, {:rename, name})
   def set_text(doc, text), do: GenServer.call(doc, {:set_text, text}, 30_000)
   def set_decor(doc, view, decor), do: GenServer.call(doc, {:set_decor, view, decor})
-  def set_option(doc, key, value), do: GenServer.call(doc, {:set_option, key, value})
+
+  @doc """
+  Set an option's value in one of the document's stores: `:local` (this
+  buffer), `:global` (the global value as the buffer knows it) or
+  `{:window, view}`. See `VimScenic.Core.Buffer.put_option/4`.
+  """
+  def put_option(doc, scope, name, value),
+    do: GenServer.call(doc, {:put_option, scope, name, value})
+
+  @doc "The value of an option as a view of the document has it."
+  def option(doc, view, name), do: GenServer.call(doc, {:option, view, name})
+
+  @doc "The stores a view reads options through, nearest first: the window's, the buffer's, the global values."
+  def options(doc, view), do: GenServer.call(doc, {:options, view})
+
+  @doc "Make the value the buffer has of an option its own, ahead of a change to the global value."
+  def keep_option(doc, name), do: GenServer.call(doc, {:keep_option, name})
   def row(doc, view), do: GenServer.call(doc, {:row, view})
 
   @doc "Apply edits that did not come from a pane, as one undo step."
@@ -110,20 +138,26 @@ defmodule VimScenic.Runtime.Document do
   def init(opts) do
     state = %__MODULE__{id: opts[:id], owner: opts[:owner], name: opts[:name]}
 
-    cond do
-      path = opts[:path] ->
-        init_file(state, path, opts)
+    started =
+      cond do
+        path = opts[:path] ->
+          init_file(state, path, opts)
 
-      provider = opts[:provider] ->
-        init_list(state, provider)
+        provider = opts[:provider] ->
+          init_list(state, provider)
 
-      true ->
-        {:ok,
-         %{
-           state
-           | kind: :scratch,
-             buf: Buffer.from_string(opts[:text] || "", read_only: !!opts[:read_only])
-         }}
+        true ->
+          {:ok,
+           %{
+             state
+             | kind: :scratch,
+               buf: Buffer.from_string(opts[:text] || "", read_only: !!opts[:read_only])
+           }}
+      end
+
+    # a new buffer starts from the global values of the options
+    with {:ok, state} <- started do
+      {:ok, %{state | buf: %{state.buf | globals: opts[:globals] || %{}}}}
     end
   end
 
@@ -183,7 +217,7 @@ defmodule VimScenic.Runtime.Document do
   def handle_call({:attach, view, source, token, size, opts}, _from, state) do
     case VimScenic.Runtime.Sources.register(source) do
       :ok ->
-        buf = Buffer.attach(state.buf, view, Keyword.take(opts, [:from, :cursor]))
+        buf = Buffer.attach(state.buf, view, Keyword.take(opts, [:from, :cursor, :options]))
         out = %{source: source, token: token, size: size, seq: 0, last: nil}
         state = %{state | buf: buf, outputs: Map.put(state.outputs, view, out)}
         {:reply, :ok, publish(state)}
@@ -236,7 +270,7 @@ defmodule VimScenic.Runtime.Document do
         text = Text.line!(state.buf.text, line)
         # `col` counts from the pane's edge: the line numbers come first
         col = max(col - gutter(state), 0)
-        column = Frame.grapheme_col(text, col + v.left, state.buf.opts.tab_width)
+        column = Frame.grapheme_col(text, col + v.left, Buffer.option(state.buf, "tabstop"))
         goto = if v.insert, do: :insert_goto, else: :goto
         {buf, _} = Buffer.apply(state.buf, view, {goto, {line, column}})
         state = publish(%{state | buf: buf})
@@ -265,9 +299,30 @@ defmodule VimScenic.Runtime.Document do
 
   def handle_call({:rename, name}, _from, state), do: {:reply, :ok, publish(%{state | name: name})}
 
-  def handle_call({:set_option, key, value}, _from, state) do
-    buf = %{state.buf | opts: Map.put(state.buf.opts, key, value)}
-    {:reply, :ok, publish(%{state | buf: buf})}
+  def handle_call({:put_option, scope, name, value}, _from, state) do
+    {:reply, :ok, publish(%{state | buf: Buffer.put_option(state.buf, scope, name, value)})}
+  end
+
+  def handle_call({:option, view, name}, _from, state),
+    do: {:reply, Buffer.option(state.buf, view, name), state}
+
+  def handle_call({:options, view}, _from, %{buf: buf} = state) do
+    window = if v = buf.views[view], do: v.options, else: %{}
+    {:reply, [window, buf.options, buf.globals], state}
+  end
+
+  # Before the global value of an option changes, a buffer that has been
+  # reading it keeps the value it had: a buffer's options are its own from
+  # the moment it exists (`:setglobal ts=3` changes no buffer that is open).
+  def handle_call({:keep_option, name}, _from, state) do
+    buf = state.buf
+
+    buf =
+      if is_map_key(buf.options, name),
+        do: buf,
+        else: Buffer.put_option(buf, :local, name, Buffer.option(buf, name))
+
+    {:reply, :ok, %{state | buf: buf}}
   end
 
   def handle_call({:set_text, text}, _from, state) do
@@ -291,8 +346,8 @@ defmodule VimScenic.Runtime.Document do
     end
   end
 
-  def handle_call({:save, path, force?}, _from, state) do
-    case save_file(state, path, force?) do
+  def handle_call({:save, path, force?, how}, _from, state) do
+    case save_file(state, path, force?, how) do
       {:ok, state, report} -> {:reply, {:ok, report}, publish(state)}
       {:error, message} -> {:reply, {:error, message}, state}
     end
@@ -483,17 +538,26 @@ defmodule VimScenic.Runtime.Document do
 
   # ── files ───────────────────────────────────────────────────────────────
 
-  defp save_file(%{kind: :list}, _path, _force?), do: {:error, "This buffer cannot be saved"}
+  defp save_file(%{kind: :list}, _path, _force?, _how),
+    do: {:error, "This buffer cannot be saved"}
 
-  defp save_file(state, path, force?) do
+  defp save_file(state, path, force?, how) do
     target = path || state.path
+    # another file than the buffer's own
+    other? = path != nil and path != state.path
+    # written beside the buffer, which stays what it was
+    copy? = other? and how == :write and state.path != nil
+    exists? = match?({:ok, _}, Files.stamp(target || ""))
 
     cond do
       target == nil ->
-        {:error, "No file name"}
+        {:error, "E32: No file name"}
 
-      state.buf.read_only and not force? ->
+      state.buf.read_only and not force? and not copy? ->
         {:error, "Buffer is read-only (add ! to override)"}
+
+      other? and exists? and not force? ->
+        {:error, "E13: File exists (add ! to override)"}
 
       conflict?(state, target) and not force? ->
         {:error, "File has changed on disk since it was read (add ! to override)"}
@@ -503,29 +567,36 @@ defmodule VimScenic.Runtime.Document do
 
         case Files.write(target, data) do
           {:ok, stamp} ->
-            state = %{
-              state
-              | buf: Buffer.mark_saved(state.buf),
-                disk: stamp,
-                disk_hash: :erlang.md5(data),
-                conflict: false,
-                notice: nil
+            report = %{
+              path: target,
+              lines: Text.line_count(state.buf.text),
+              bytes: IO.iodata_length(data),
+              new: not exists?,
+              named: other? and not copy?
             }
 
-            state =
-              if state.path == nil or path != nil do
-                %{state | kind: :file, path: target, lexer: Highlight.lexer(target), coloured: nil}
-              else
-                state
-              end
-
-            {:ok, state,
-             %{path: target, lines: Text.line_count(state.buf.text), bytes: IO.iodata_length(data)}}
+            {:ok, if(copy?, do: state, else: saved(state, target, stamp, data)), report}
 
           {:error, reason} ->
             {:error, "Can't write #{target}: #{Files.explain(reason)}"}
         end
     end
+  end
+
+  # The buffer is now what `target` holds on disk.
+  defp saved(state, target, stamp, data) do
+    state = %{
+      state
+      | buf: Buffer.mark_saved(state.buf),
+        disk: stamp,
+        disk_hash: :erlang.md5(data),
+        conflict: false,
+        notice: nil
+    }
+
+    if state.path == target,
+      do: state,
+      else: %{state | kind: :file, path: target, lexer: Highlight.lexer(target), coloured: nil}
   end
 
   # The file on disk is not the one this buffer was read from or last wrote.

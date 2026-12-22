@@ -16,7 +16,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 ## Insert mode
 
-98 entries: 20 done, 2 partial, 75 to do, 1 excluded.
+98 entries: 22 done, 2 partial, 73 to do, 1 excluded.
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -31,31 +31,31 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `CTRL-G CTRL-K` | line up, to column where inserting started | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-G k` | line up, to column where inserting started | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-G <Up>` | line up, to column where inserting started | [1.10](phase-1-grammar.md#110-insert-mode) |  |
-| to do | `CTRL-G u` | start new undoable edit | [1.10](phase-1-grammar.md#110-insert-mode) | today: Ctrl-g is ignored and the u is typed as text |
+| to do | `CTRL-G u` | start new undoable edit | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-G U` | don't break undo with next cursor movement | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | done | `<BS>` | delete character before the cursor | [1.10](phase-1-grammar.md#110-insert-mode) | in a line's indent it goes back to the last multiple of 'shiftwidth', as Neovim's default 'smarttab' does |
 | to do | `{char1}<BS>{char2}` | enter digraph (only when 'digraph' option set) | [1.10](phase-1-grammar.md#110-insert-mode) | digraphs |
 | done | `CTRL-H` | same as &lt;BS> | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | partial | `<Tab>` | insert a &lt;Tab> character | [1.10](phase-1-grammar.md#110-insert-mode) | expandtab is on by default, so it inserts spaces, and only up to the next multiple of shiftwidth wherever the cursor is (Vim: the next tabstop/softtabstop, shiftwidth only in leading white space); under noexpandtab a tab character |
 | partial | `CTRL-I` | same as &lt;Tab> | [1.10](phase-1-grammar.md#110-insert-mode) | same as &lt;Tab> |
-| to do | `<NL>` | same as &lt;CR> | [1.10](phase-1-grammar.md#110-insert-mode) |  |
-| to do | `CTRL-J` | same as &lt;CR> | [1.10](phase-1-grammar.md#110-insert-mode) | today: ignored: no line is begun |
-| to do | `CTRL-K {char1} {char2}` | enter digraph | [1.10](phase-1-grammar.md#110-insert-mode) | digraphs; today: Ctrl-k is ignored and the two characters are typed as they are |
+| done | `<NL>` | same as &lt;CR> | [1.10](phase-1-grammar.md#110-insert-mode) | the same as &lt;CR> |
+| done | `CTRL-J` | same as &lt;CR> | [1.10](phase-1-grammar.md#110-insert-mode) | the same as &lt;CR> |
+| to do | `CTRL-K {char1} {char2}` | enter digraph | [1.10](phase-1-grammar.md#110-insert-mode) | digraphs |
 | done | `<CR>` | begin new line | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | done | `CTRL-M` | same as &lt;CR> | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-N` | find next match for keyword in front of the cursor | [7.4](phase-7-built-in-subsystems.md#74-completion-and-snippets) |  |
-| to do | `CTRL-O` | execute a single command and return to insert mode | [1.10](phase-1-grammar.md#110-insert-mode) | today: Ctrl-o is ignored and the next key is typed as text |
+| to do | `CTRL-O` | execute a single command and return to insert mode | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-P` | find previous match for keyword in front of the cursor | [7.4](phase-7-built-in-subsystems.md#74-completion-and-snippets) |  |
 | to do | `CTRL-Q` | same as CTRL-V, unless used for terminal control flow | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-SHIFT-Q {char}` | like CTRL-Q unless \|tui-modifyOtherKeys\| is active | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | done | `CTRL-R {register}` | insert the contents of a register | [1.10](phase-1-grammar.md#110-insert-mode) | registers that exist: unnamed, a-z, + and *. The text goes in literally (no auto-indent), a linewise register without its final line break; the variants CTRL-R CTRL-R/CTRL-O/CTRL-P are missing |
-| to do | `CTRL-R CTRL-R {register}` | insert the contents of a register literally | [1.10](phase-1-grammar.md#110-insert-mode) | today: the register's name is typed as text; the register is not inserted |
+| to do | `CTRL-R CTRL-R {register}` | insert the contents of a register literally | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-R CTRL-O {register}` | insert the contents of a register literally and don't auto-indent | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-R CTRL-P {register}` | insert the contents of a register literally and fix indent. | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-T` | insert one shiftwidth of indent in current line | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | done | `CTRL-U` | delete all entered characters in the current line | [1.10](phase-1-grammar.md#110-insert-mode) | deletes back to the indent, then to the start of the line; not limited to the text entered in this insert |
-| to do | `CTRL-V {char}` | insert next non-digit literally | [1.10](phase-1-grammar.md#110-insert-mode) | today: Ctrl-v is ignored and the next key is typed as text |
-| to do | `CTRL-SHIFT-V {char}` | like CTRL-V unless \|tui-modifyOtherKeys\| is active | [1.10](phase-1-grammar.md#110-insert-mode) | today: Ctrl-Shift-v is bound to edit.paste_clipboard: it pastes the system clipboard |
+| to do | `CTRL-V {char}` | insert next non-digit literally | [1.10](phase-1-grammar.md#110-insert-mode) |  |
+| to do | `CTRL-SHIFT-V {char}` | like CTRL-V unless \|tui-modifyOtherKeys\| is active | [1.10](phase-1-grammar.md#110-insert-mode) | today: Ctrl-Shift-v pastes the system clipboard, as desktop programs have it (edit.paste_clipboard); Vim's meaning, the next key taken literally, is CTRL-V and CTRL-Q |
 | to do | `CTRL-V {number}` | insert three digit decimal number as a single byte. | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | done | `CTRL-W` | delete word before the cursor | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `CTRL-X {mode}` | enter CTRL-X sub mode, see \|i_CTRL-X_index\| | [7.4](phase-7-built-in-subsystems.md#74-completion-and-snippets) |  |
@@ -88,7 +88,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `<PageDown>` | one screenful forward | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | to do | `<F1>` | same as &lt;Help> | [7.8](phase-7-built-in-subsystems.md#78-help) |  |
 | to do | `<Help>` | stop insert mode and display help window | [7.8](phase-7-built-in-subsystems.md#78-help) |  |
-| to do | `<Insert>` | toggle Insert/Replace mode | [1.10](phase-1-grammar.md#110-insert-mode) | today: ignored: there is no replace mode (Shift-Insert pastes the clipboard) |
+| to do | `<Insert>` | toggle Insert/Replace mode | [1.10](phase-1-grammar.md#110-insert-mode) |  |
 | done | `<LeftMouse>` | cursor at mouse click | [4.9](phase-4-display.md#49-mouse) | the insert carries on at the place clicked; a click in another pane ends the insert |
 | done | `<ScrollWheelDown>` | move window three lines down | [4.9](phase-4-display.md#49-mouse) | scrolls the pane under the pointer, in any mode; the cursor is carried along to stay in view; not a key that can be mapped |
 | to do | `<S-ScrollWheelDown>` | move window one page down | [4.9](phase-4-display.md#49-mouse) |  |
@@ -121,7 +121,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 ## Normal mode
 
-199 entries: 108 done, 10 partial, 80 to do, 1 adapted.
+199 entries: 109 done, 10 partial, 79 to do, 1 adapted.
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -154,7 +154,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `CTRL-X` | subtract N from number at/after cursor | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `CTRL-Y` | scroll N lines downwards | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | adapted | `CTRL-Z` | suspend program (or start new shell) | [8.2](phase-8-application.md#82-the-window-fonts-cursor-clipboard) | minimises the window; there is no shell to suspend to |
-| to do | `CTRL-\ CTRL-N` | go to Normal mode (no-op) | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | today: Ctrl-\ is dropped and the Ctrl-n is then read as j |
+| to do | `CTRL-\ CTRL-N` | go to Normal mode (no-op) | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `CTRL-\ CTRL-G` | go to Normal mode (no-op) | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `CTRL-]` | :ta to ident under cursor | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | to do | `CTRL-^` | edit Nth alternate file (equivalent to | [3.2](phase-3-windows-buffers-tabs.md#32-buffer-list) |  |
@@ -166,7 +166,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | done | `#` | search backward for the Nth occurrence of | [1.14](phase-1-grammar.md#114-search-and-substitute) | takes the identifier at or after the cursor, as Vim does, and follows 'ignorecase' |
 | done | `$` | cursor to the end of Nth next line | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `%` | find the next (curly/square) bracket on | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | with a count it goes that percentage through the lines. Without one: the pairs ( ) [ ] { } only: no /* */ comments, #if/#endif or 'matchpairs'; brackets inside strings count |
-| to do | `{count}%` | go to N percentage in the file | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | today: the count is handed to the bracket match and nothing moves |
+| done | `{count}%` | go to N percentage in the file | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `&` | repeat last :s | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `'{a-zA-Z0-9}` | cursor to the first CHAR on the line with | [1.2](phase-1-grammar.md#12-marks) | the key answers "not in this version" |
 | to do | `''` | cursor to the first CHAR of the line where | [1.2](phase-1-grammar.md#12-marks) | the key answers "not in this version" |
@@ -232,15 +232,15 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `R` | enter replace mode: overtype existing | [1.6](phase-1-grammar.md#16-replace-modes) | the key answers "not in this version" |
 | done | `["x]S` | delete N lines [into register x] and start | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `T{char}` | cursor till after Nth occurrence of {char} | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
-| to do | `U` | undo all latest changes on one line | [1.13](phase-1-grammar.md#113-undo-tree) | today: ignored |
+| to do | `U` | undo all latest changes on one line | [1.13](phase-1-grammar.md#113-undo-tree) |  |
 | done | `V` | start linewise Visual mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | done | `W` | cursor N WORDS forward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `["x]X` | delete N characters before the cursor [into | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `["x]Y` | yank N lines [into register x]; synonym for | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | y$ by a default binding (Keymap.default), as Neovim maps it; without the binding it is Vim's yy |
 | done | `ZZ` | write if buffer changed and close window | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | not in the README |
 | done | `ZQ` | close window without writing | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | not in the README |
-| partial | `[{char}` | square bracket command (see \|[\| below) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | only [c is Vim's ([q and [f are the editor's own); see the brackets rows |
-| partial | `]{char}` | square bracket command (see \|]\| below) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | only ]c is Vim's (]q and ]f are the editor's own); see the brackets rows |
+| partial | `[{char}` | square bracket command (see \|[\| below) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | only [c is Vim's ([q and [F are the editor's own); see the brackets rows |
+| partial | `]{char}` | square bracket command (see \|]\| below) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | only ]c is Vim's (]q and ]F are the editor's own); see the brackets rows |
 | done | `^` | cursor to the first CHAR of the line | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | done | `_` | cursor to the first CHAR N - 1 lines lower | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `` `{a-zA-Z0-9} `` | cursor to the mark {a-zA-Z0-9} | [1.2](phase-1-grammar.md#12-marks) | the key answers "not in this version" |
@@ -377,7 +377,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
 | to do | `CTRL-W CTRL-B` | same as "CTRL-W b" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
-| to do | `CTRL-W CTRL-C` | no-op | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | today: not bound; any unbound key after Ctrl-w cancels it, which happens to be all Vim does here |
+| to do | `CTRL-W CTRL-C` | no-op | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | today: answered as not built; in Vim it only cancels the CTRL-W |
 | to do | `CTRL-W CTRL-D` | same as "CTRL-W d" | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) | definition search; Neovim's default maps make CTRL-W d the diagnostic float (7.3) |
 | to do | `CTRL-W CTRL-F` | same as "CTRL-W f" | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | done | `CTRL-W CTRL-H` | same as "CTRL-W h" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | normal mode only; a count is ignored |
@@ -387,8 +387,8 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | done | `CTRL-W CTRL-L` | same as "CTRL-W l" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | normal mode only; a count is ignored |
 | to do | `CTRL-W CTRL-N` | same as "CTRL-W n" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | done | `CTRL-W CTRL-O` | same as "CTRL-W o" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | as Ctrl-w o |
-| to do | `CTRL-W CTRL-P` | same as "CTRL-W p" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | today: not bound, though Ctrl-w p is |
-| to do | `CTRL-W CTRL-Q` | same as "CTRL-W q" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | today: not bound, though Ctrl-w q is |
+| to do | `CTRL-W CTRL-P` | same as "CTRL-W p" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
+| to do | `CTRL-W CTRL-Q` | same as "CTRL-W q" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `CTRL-W CTRL-R` | same as "CTRL-W r" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | done | `CTRL-W CTRL-S` | same as "CTRL-W s" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | normal mode only; the new pane takes focus and is below (as with 'splitbelow'); a count (height/width) is ignored |
 | to do | `CTRL-W CTRL-T` | same as "CTRL-W t" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
@@ -410,7 +410,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `CTRL-W L` | move current window to the far right | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `CTRL-W P` | go to preview window | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `CTRL-W R` | rotate windows upwards N times | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
-| to do | `CTRL-W S` | same as "CTRL-W s" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | today: the capital is not bound, though Ctrl-w s is |
+| to do | `CTRL-W S` | same as "CTRL-W s" | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `CTRL-W T` | move current window to a new tabpage | [3.4](phase-3-windows-buffers-tabs.md#34-tab-pages) |  |
 | done | `CTRL-W W` | go to N previous window (wrap around) | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | normal mode only; a count is ignored; not in the README |
 | to do | `CTRL-W ]` | split window and jump to tag under cursor | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
@@ -423,7 +423,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `CTRL-W F` | split window and edit file name under the | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `CTRL-W g CTRL-]` | split window and do \|:tjump\| to tag under | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | to do | `CTRL-W g ]` | split window and do \|:tselect\| for tag | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
-| to do | `CTRL-W g }` | do a \|:ptjump\| to the tag under the cursor | [5.8](phase-5-files-persistence-lists.md#58-tags) | today: Ctrl-w g is dropped and the } then moves a paragraph |
+| to do | `CTRL-W g }` | do a \|:ptjump\| to the tag under the cursor | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
 | to do | `CTRL-W g f` | edit file name under the cursor in a new | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `CTRL-W g F` | edit file name under the cursor in a new | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `CTRL-W g t` | same as `gt`: go to next tabpage | [3.4](phase-3-windows-buffers-tabs.md#34-tab-pages) |  |
@@ -474,7 +474,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `[]` | cursor N SECTIONS backward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | partial | `[c` | cursor N times backwards to start of change | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) | moves between changes in the editor's own differ (the two panes :diff opens), centring the line; outside it the answer is 'Not in a comparison (use :diff)'; a count is ignored |
 | to do | `[d` | show first #define found in current and | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
-| to do | `[f` | same as "gf" | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) | today: bound to diff.previous_file: the previous changed file in the differ, not gf |
+| to do | `[f` | same as "gf" | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `[i` | show first line found in current and | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `[m` | cursor N times back to start of member | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `[p` | like "P", but adjust indent to current line | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
@@ -498,7 +498,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `]]` | cursor N sections forward | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | partial | `]c` | cursor N times forward to start of change | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) | moves between changes in the editor's own differ (the two panes :diff opens), centring the line; outside it the answer is 'Not in a comparison (use :diff)'; a count is ignored |
 | to do | `]d` | show first #define found in current and | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
-| to do | `]f` | same as "gf" | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) | today: bound to diff.next_file: the next changed file in the differ, not gf |
+| to do | `]f` | same as "gf" | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `]i` | show first line found in current and | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `]m` | cursor N times forward to end of member | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `]p` | like "p", but adjust indent to current line | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
@@ -520,7 +520,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `g#` | like "#", but without using "\&lt;" and "\>" | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `g$` | when 'wrap' off go to rightmost character of | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `g&` | repeat last ":s" on all lines | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
-| to do | `g'{mark}` | like \|'\| but without changing the jumplist | [1.2](phase-1-grammar.md#12-marks) | today: g' is dropped and the mark's letter is read as a command (here a: insert mode) |
+| to do | `g'{mark}` | like \|'\| but without changing the jumplist | [1.2](phase-1-grammar.md#12-marks) |  |
 | to do | `` g`{mark} `` | like \|`\| but without changing the jumplist | [1.2](phase-1-grammar.md#12-marks) |  |
 | to do | `g*` | like "*", but without using "\&lt;" and "\>" | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `g+` | go to newer text state N times | [1.13](phase-1-grammar.md#113-undo-tree) |  |
@@ -530,7 +530,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `g8` | print hex value of bytes used in UTF-8 | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `g;` | go to N older position in change list | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) |  |
 | to do | `g<` | display previous command output | [2.6](phase-2-command-line.md#26-messages) |  |
-| to do | `g?` | Rot13 encoding operator | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | today: g? is dropped and the second ? opens a backward search |
+| to do | `g?` | Rot13 encoding operator | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `g??` | Rot13 encode current line | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `g?g?` | Rot13 encode current line | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `gD` | go to definition of word under the cursor | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
@@ -562,7 +562,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `gn` | 1,2  find the next match with the last used | [1.14](phase-1-grammar.md#114-search-and-substitute) |  |
 | to do | `go` | cursor to byte N in the buffer | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `["x]gp` | put the text [from register x] after the | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| to do | `gq{motion}` | format Nmove text | [1.11](phase-1-grammar.md#111-formatting-text) | today: gq is dropped and the next q waits for a register name, as the macro stub does |
+| to do | `gq{motion}` | format Nmove text | [1.11](phase-1-grammar.md#111-formatting-text) |  |
 | to do | `gr{char}` | virtual replace N chars with {char} | [1.6](phase-1-grammar.md#16-replace-modes) |  |
 | to do | `gs` | go to sleep for N seconds (default 1) | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `gt` | go to the next tabpage | [3.4](phase-3-windows-buffers-tabs.md#34-tab-pages) |  |
@@ -572,13 +572,13 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `gx` | execute application for filepath at cursor | [7.9](phase-7-built-in-subsystems.md#79-plugins-in-the-box) |  |
 | to do | `g@{motion}` | call 'operatorfunc' | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `g~{motion}` | swap case for Nmove text | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| to do | `g<Down>` | same as "gj" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | today: ignored, though gj works |
+| to do | `g<Down>` | same as "gj" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `g<End>` | same as "g$" but go to the rightmost | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `g<Home>` | same as "g0" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `g<LeftMouse>` | ":tag" on the keyword at mouse-click | [4.9](phase-4-display.md#49-mouse) |  |
 | to do | `g<RightMouse>` | same as &lt;C-RightMouse> | [4.9](phase-4-display.md#49-mouse) |  |
 | to do | `g<Tab>` | go to last accessed tabpage | [3.4](phase-3-windows-buffers-tabs.md#34-tab-pages) |  |
-| to do | `g<Up>` | same as "gk" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | today: ignored, though gk works |
+| to do | `g<Up>` | same as "gk" | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 
 ## Commands starting with z
 
@@ -587,7 +587,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
 | partial | `z<CR>` | redraw, cursor line to top of window, | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | scrolls as zt does but leaves the cursor in its column; Vim also puts it on the first non-blank. A count (the line to show) is ignored; scrolloff is not applied until the cursor next moves |
-| to do | `z{height}<CR>` | redraw, make window {height} lines high | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | today: z and the digits are dropped, and the &lt;CR> then moves down a line |
+| to do | `z{height}<CR>` | redraw, make window {height} lines high | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `z+` | cursor on line N (default line below | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | partial | `z-` | redraw, cursor line at bottom of window, | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | scrolls as zb does but leaves the cursor in its column; Vim also puts it on the first non-blank. A count (the line to show) is ignored; scrolloff is not applied until the cursor next moves |
 | partial | `z.` | redraw, cursor line to center of window, | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) | scrolls as zz does but leaves the cursor in its column; Vim also puts it on the first non-blank. A count (the line to show) is ignored; scrolloff is not applied until the cursor next moves |
@@ -645,9 +645,9 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
-| to do | `v` | force operator to work charwise | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) | today: the operator and the v are dropped, and the motion after them then moves the cursor |
-| to do | `V` | force operator to work linewise | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) | today: the operator and the V are dropped, and the motion after them then moves the cursor |
-| to do | `CTRL-V` | force operator to work blockwise | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) | today: the operator and the Ctrl-v are dropped, and the motion after them then moves the cursor |
+| to do | `v` | force operator to work charwise | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) |  |
+| to do | `V` | force operator to work linewise | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) |  |
+| to do | `CTRL-V` | force operator to work blockwise | [1.15](phase-1-grammar.md#115-repeat-counts-forced-motions) |  |
 
 ## Visual mode
 
@@ -655,15 +655,15 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
-| to do | `CTRL-\ CTRL-N` | stop Visual mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | today: Ctrl-\ is dropped and the Ctrl-n extends the selection down a line |
+| to do | `CTRL-\ CTRL-N` | stop Visual mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | to do | `CTRL-\ CTRL-G` | go to Normal mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | to do | `CTRL-A` | add N to number in highlighted text | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `CTRL-C` | stop Visual mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
-| to do | `CTRL-G` | toggle between Visual mode and Select mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | today: ignored: no Select mode, and Ctrl-g (file info) is bound in normal mode only |
+| to do | `CTRL-G` | toggle between Visual mode and Select mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | to do | `<BS>` | Select mode: delete highlighted area | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | today: there is no Select mode; in visual mode &lt;BS> moves left, as h |
 | to do | `CTRL-H` | same as &lt;BS> | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | to do | `CTRL-O` | switch from Select to Visual mode for one | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
-| to do | `CTRL-V` | make Visual mode blockwise or stop Visual | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | today: dropped without the 'not in this version' message that normal mode gives; the next key is read as a command |
+| to do | `CTRL-V` | make Visual mode blockwise or stop Visual | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | to do | `CTRL-X` | subtract N from number in highlighted text | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `<Esc>` | stop Visual mode | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | to do | `CTRL-]` | jump to highlighted tag | [5.8](phase-5-files-persistence-lists.md#58-tags) |  |
@@ -672,13 +672,13 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | done | `<` | shift the highlighted lines one | [1.12](phase-1-grammar.md#112-indenting) |  |
 | to do | `=` | filter the highlighted lines through the | [1.12](phase-1-grammar.md#112-indenting) |  |
 | done | `>` | shift the highlighted lines one | [1.12](phase-1-grammar.md#112-indenting) |  |
-| to do | `A` | block mode: append same text in all lines, | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | today: A is dropped (no block mode) and the next key is read as a command |
+| to do | `A` | block mode: append same text in all lines, | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | done | `C` | delete the highlighted lines and start | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `D` | delete the highlighted lines | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| to do | `I` | block mode: insert same text in all lines, | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | today: I is dropped (no block mode) and the next key is read as a command |
+| to do | `I` | block mode: insert same text in all lines, | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | done | `J` | join the highlighted lines | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `K` | run 'keywordprg' on the highlighted area | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| to do | `O` | move horizontally to other corner of area | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | today: ignored |
+| to do | `O` | move horizontally to other corner of area | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | done | `P` | replace highlighted area with register | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `R` | delete the highlighted lines and start | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `S` | delete the highlighted lines and start | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
@@ -711,7 +711,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `g CTRL-X` | subtract N from number in highlighted text | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `gJ` | join the highlighted lines without | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | to do | `gq` | format the highlighted lines | [1.11](phase-1-grammar.md#111-formatting-text) |  |
-| to do | `gv` | exchange current and previous highlighted | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | today: ignored in visual mode; gv works from normal mode |
+| to do | `gv` | exchange current and previous highlighted | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | done | `i"` | extend highlighted area with a double | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | done | `i'` | extend highlighted area with a single | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | done | `i(` | same as ib | [1.9](phase-1-grammar.md#19-text-objects) |  |
@@ -733,7 +733,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | done | `i}` | same as iB | [1.9](phase-1-grammar.md#19-text-objects) |  |
 | done | `o` | move cursor to other corner of area | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
 | done | `p` | replace highlighted area with register | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
-| to do | `r` | replace highlighted area with a character | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) | today: r is dropped and the character after it is read as a command (here x: delete) |
+| to do | `r` | replace highlighted area with a character | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `s` | delete highlighted area and start insert | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `u` | make highlighted area lowercase | [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) |  |
 | done | `v` | make Visual mode charwise or stop | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
@@ -743,7 +743,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 
 ## Command-line editing
 
-53 entries: 15 done, 9 partial, 29 to do.
+53 entries: 17 done, 9 partial, 27 to do.
 
 | Status | Key | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -760,8 +760,8 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `<S-Tab>` | same as CTRL-P | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | partial | `'wildchar'` | Do completion on the pattern in front of the cursor (default: &lt;Tab>) | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | fixed to &lt;Tab>: there is no 'wildchar' option. completes a command name from the editor's own : names, or a file name after e edit w write sp split vs vsplit cd source so (to the longest common prefix, then lists up to 40 candidates in the echo area); no cycling through matches, no wildmenu, nothing for options, buffers or help; in a search prompt it does nothing |
 | partial | `CTRL-I` | same as &lt;Tab> | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | same as &lt;Tab> |
-| to do | `<NL>` | same as &lt;CR> | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
-| to do | `CTRL-J` | same as &lt;CR> | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | today: ignored: the line is not run |
+| done | `<NL>` | same as &lt;CR> | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | the same as &lt;CR> |
+| done | `CTRL-J` | same as &lt;CR> | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | the same as &lt;CR> |
 | to do | `CTRL-K {char1} {char2}` | enter digraph | [1.10](phase-1-grammar.md#110-insert-mode) | digraphs |
 | to do | `CTRL-L` | do completion on the pattern in front of the cursor and insert the longest common part | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | done | `<CR>` | execute entered command | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
@@ -770,7 +770,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | partial | `CTRL-P` | after using 'wildchar' with multiple matches: go to previous match, otherwise: recall older command-line from history. | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | recalls the older line; walks the history of this kind of prompt (100 entries, : and / and ? apart); there is no completion menu for it to move in |
 | to do | `CTRL-Q` | same as CTRL-V, unless it's used for terminal control flow | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | partial | `CTRL-R {regname}` | insert the contents of a register or object under the cursor as if typed | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | registers only (unnamed, a-z, + and *), and of several lines only the first; nothing for the object under the cursor: ran: '\|word' :&lt;C-r>&lt;C-w> -> '\|word' (cmdline mode) [command line: '', cursor at 0] |
-| to do | `CTRL-R CTRL-R {regname}` |  | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | today: the register's name is typed as text |
+| to do | `CTRL-R CTRL-R {regname}` |  | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `CTRL-R CTRL-O {regname}` | insert the contents of a register or object under the cursor literally | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `CTRL-T` | previous match when 'incsearch' is active | [1.14](phase-1-grammar.md#114-search-and-substitute) | next and previous match while searching incrementally |
 | done | `CTRL-U` | remove all characters between the cursor and beginning of command-line | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
@@ -778,7 +778,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | partial | `CTRL-W` | delete the word in front of the cursor | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | deletes back to white space, a WORD and the blanks after it, not a keyword: ran: '\|a' :e foo/bar.txt&lt;C-w> -> '\|a' (cmdline mode) [command line: 'e ', cursor at 2] (Vim leaves 'e foo/bar.') |
 | done | `<Esc>` | abandon command-line without executing it | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | done | `CTRL-[` | same as &lt;Esc> | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
-| to do | `CTRL-\ CTRL-N` | go to Normal mode, abandon command-line | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | today: Ctrl-\ is ignored and the Ctrl-n, read as history, empties the line; the command line stays open |
+| to do | `CTRL-\ CTRL-N` | go to Normal mode, abandon command-line | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `CTRL-\ CTRL-G` | go to Normal mode, abandon command-line | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `CTRL-\ e {expr}` | replace the command line with the result of {expr} | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `CTRL-]` | trigger abbreviation | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
@@ -791,13 +791,13 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `<S-Right>` | cursor one word right | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `<C-Right>` | cursor one word right | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | partial | `<Up>` | recall previous command-line from history that matches pattern in front of the cursor | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | recalls from history but does not match what is typed before the cursor, so it behaves as &lt;S-Up>/&lt;S-Down> do in Vim: ran: '\|a\nb\nc' :1&lt;CR>:23&lt;CR>:1&lt;Up> -> 'a\nb\n\|c' (cmdline mode) [command line: '23', cursor at 2] (Vim: '1') |
-| to do | `<S-Up>` | recall previous command-line from history | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | today: ignored; plain &lt;Up> is what recalls without matching |
+| to do | `<S-Up>` | recall previous command-line from history | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | partial | `<Down>` | recall next command-line from history that matches pattern in front of the cursor | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | recalls from history but does not match what is typed before the cursor, so it behaves as &lt;S-Up>/&lt;S-Down> do in Vim: ran: '\|a\nb\nc' :1&lt;CR>:23&lt;CR>:1&lt;Up> -> 'a\nb\n\|c' (cmdline mode) [command line: '23', cursor at 2] (Vim: '1') |
 | to do | `<S-Down>` | recall next command-line from history | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | done | `<Home>` | cursor to start of command-line | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | done | `<End>` | cursor to end of command-line | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `<PageDown>` | same as &lt;S-Down> | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `<PageUp>` | same as &lt;S-Up> | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
-| to do | `<Insert>` | toggle insert/overstrike mode | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) | today: ignored: no overstrike |
+| to do | `<Insert>` | toggle insert/overstrike mode | [2.3](phase-2-command-line.md#23-command-line-editing-completion-history-cmdwin) |  |
 | to do | `<LeftMouse>` | cursor at mouse click Char		Wildmenu action	~ &lt;Up>		move up to parent &lt;Down>		move down to submenu &lt;Left>		select the previous match &lt;Right>		select the next match &lt;CR>		move into submenu when doing menu completion CTRL-E		stop completion and go back to original text CTRL-Y		accept selected match and stop completion other		stop completion and insert the typed character Char		Wildmenu action	~ &lt;PageUp>	select a match several entries back &lt;PageDown>	select a match several entries forward | [4.9](phase-4-display.md#49-mouse) | today: a click closes the command line without running it |
 

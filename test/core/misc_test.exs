@@ -66,13 +66,69 @@ defmodule VimScenic.Core.MiscTest do
 
   describe "Ex" do
     test "name, bang and argument" do
-      assert Ex.parse("w") == {:ok, %{range: nil, name: "w", bang: false, arg: ""}}
-      assert Ex.parse("q!") == {:ok, %{range: nil, name: "q", bang: true, arg: ""}}
+      assert Ex.parse("w") ==
+               {:ok, %{range: nil, name: "w", command: {:vim, "write"}, bang: false, arg: ""}}
+
+      assert Ex.parse("q!") ==
+               {:ok, %{range: nil, name: "q", command: {:vim, "quit"}, bang: true, arg: ""}}
 
       assert Ex.parse("e  lib/app.ex") ==
-               {:ok, %{range: nil, name: "e", bang: false, arg: "lib/app.ex"}}
+               {:ok,
+                %{range: nil, name: "e", command: {:vim, "edit"}, bang: false, arg: "lib/app.ex"}}
 
-      assert Ex.parse("b2") == {:ok, %{range: nil, name: "b", bang: false, arg: "2"}}
+      assert {:ok, %{name: "b", command: {:vim, "buffer"}, arg: "2"}} = Ex.parse("b2")
+    end
+
+    test "a name is one of Vim's commands however it is cut short, one of the editor's own, or neither" do
+      for typed <- ~w(s su sub substitute) do
+        assert {:ok, %{command: {:vim, "substitute"}}} = Ex.parse(typed <> "/a/b/")
+      end
+
+      assert {:ok, %{command: {:vim, "suspend"}}} = Ex.parse("sus")
+      # a name of the editor's own begins with a capital, and may hold digits
+      assert {:ok, %{name: "Tree", command: {:own, "Tree"}}} = Ex.parse("Tree")
+      assert {:ok, %{name: "Tree2", command: {:own, "Tree2"}, arg: "x"}} = Ex.parse("Tree2 x")
+      assert {:ok, %{name: "frobnicate", command: nil}} = Ex.parse("frobnicate")
+      # one of the commands that are not letters
+      assert {:ok, %{name: "!", command: {:vim, "!"}, bang: false, arg: "ls -l"}} =
+               Ex.parse("!ls -l")
+
+      assert {:ok, %{name: "!", bang: false, arg: "!"}} = Ex.parse("!!")
+
+      assert {:ok, %{name: ">", command: {:vim, ">"}, range: {{:abs, 1}, {:abs, 2}}}} =
+               Ex.parse("2,3>")
+
+      # what follows `:s`, `:d` and `:k` with no space
+      assert {:ok, %{name: "s", command: {:vim, "substitute"}, arg: "gi"}} = Ex.parse("sgi")
+      assert {:ok, %{name: "d", command: {:vim, "delete"}, arg: "l"}} = Ex.parse("dl")
+      assert {:ok, %{name: "k", command: {:vim, "k"}, arg: "a"}} = Ex.parse("ka")
+      # white space at the end of the argument is kept: to `:s` it is text
+      assert {:ok, %{arg: "/a/b /"}} = Ex.parse("s/a/b /")
+      assert {:ok, %{arg: "name  "}} = Ex.parse("e name  ")
+      assert Ex.parse("(") == {:error, "E492: Not an editor command: ("}
+      assert Ex.parse("  :: w") |> elem(1) |> Map.fetch!(:name) == "w"
+    end
+
+    test "addresses the editor parses and cannot follow yet are refused by name" do
+      assert {:ok, %{range: {{:mark, "a", 0}, {:mark, "a", 0}}}} = Ex.parse("'a")
+
+      assert Ex.check_range({{:mark, "a", 0}, {:mark, "a", 0}}) ==
+               {:error, "Marks are not in this version"}
+
+      assert Ex.check_range({{:mark, "<", 0}, {:mark, ">", 0}}) == :ok
+
+      assert {:ok, %{range: {{:pattern, "two", :forward, 0}, _}, name: ""}} = Ex.parse("/two/")
+      assert {:ok, %{range: {{:pattern, "a/b", :backward, 1}, _}, name: "d"}} = Ex.parse("?a/b?+1d")
+      assert {:ok, %{range: {{:pattern, :last_search, :forward, 0}, _}}} = Ex.parse("\\/")
+
+      assert Ex.check_range({{:pattern, "two", :forward, 0}, {:cur, 0}}) ==
+               {:error, "A pattern as a line address is not in this version"}
+
+      # a sign with no number is one line, and `*` is the last selection
+      assert {:ok, %{range: {{:cur, 1}, {:cur, 1}}, name: ""}} = Ex.parse("+")
+      assert {:ok, %{range: {{:cur, -2}, {:cur, -2}}}} = Ex.parse("--")
+      assert {:ok, %{range: {{:abs, 1}, {:last, -1}}, name: "d"}} = Ex.parse("2,$-d")
+      assert {:ok, %{range: {{:mark, "<", 0}, {:mark, ">", 0}}, name: "s"}} = Ex.parse("*s/a/b/")
     end
 
     test "ranges" do
@@ -130,7 +186,7 @@ defmodule VimScenic.Core.MiscTest do
     defp frame(text, opts) do
       buf =
         text
-        |> Buffer.from_string()
+        |> VimScenic.House.buffer()
         |> Buffer.attach(:v,
           rows: opts[:rows] || 5,
           cols: opts[:cols] || 20,
@@ -202,7 +258,7 @@ defmodule VimScenic.Core.MiscTest do
     end
 
     test "decorations are clipped to the view" do
-      buf = "0123456789abcdef" |> Buffer.from_string() |> Buffer.attach(:v, rows: 2, cols: 8)
+      buf = "0123456789abcdef" |> VimScenic.House.buffer() |> Buffer.attach(:v, rows: 2, cols: 8)
 
       frame =
         Frame.build(buf, :v,

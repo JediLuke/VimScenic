@@ -165,7 +165,7 @@ defmodule VimScenic.MenuBarSpex do
         open("View")
         assert item("Split Right").hint == "Ctrl-w v"
         assert item("Split Down").hint == "Ctrl-w s"
-        assert item("File Tree").hint == ":tree"
+        assert item("File Tree").hint == ":Tree"
         {:ok, context}
       end
 
@@ -557,7 +557,7 @@ defmodule VimScenic.MenuBarSpex do
       end
     end
 
-    scenario "Save As… starts :w, and the name typed becomes the file" do
+    scenario "Save As… starts :saveas, and the name typed becomes the file" do
       given_ "a new buffer with text", context do
         dir = Window.start_with(@files)
         Window.keys("ifresh text<Esc>")
@@ -566,7 +566,7 @@ defmodule VimScenic.MenuBarSpex do
 
       when_ "File → Save As… is clicked and a name is typed", context do
         Window.choose("File", "Save As…")
-        cmdline(":w ")
+        cmdline(":saveas ")
         Window.keys("fresh.txt<CR>")
         {:ok, context}
       end
@@ -883,9 +883,9 @@ defmodule VimScenic.MenuBarSpex do
         {:ok, context}
       end
 
-      and_ "Replace in Project… starts :replace, and the review opens", context do
+      and_ "Replace in Project… starts :Replace, and the review opens", context do
         Window.choose("Search", "Replace in Project…")
-        cmdline(":replace ")
+        cmdline(":Replace ")
         Window.keys("needle pin<CR>")
         list = Window.await(fn -> Enum.find(Window.pane_ids(), &(&1 != 1)) end)
         Window.await_text(list, "pin")
@@ -1002,7 +1002,7 @@ defmodule VimScenic.MenuBarSpex do
       then_ "the bar is gone and the editor says how to get it back", context do
         Window.await(fn -> Window.menu_bar() == nil end)
         assert Window.menu_titles() == []
-        Window.await_message("F10 or :menubar")
+        Window.await_message("F10 or :Menubar")
         {:ok, context}
       end
 
@@ -1025,10 +1025,10 @@ defmodule VimScenic.MenuBarSpex do
         {:ok, context}
       end
 
-      and_ ":menubar does the same from the command line", context do
-        Window.keys(":menubar<CR>")
+      and_ ":Menubar does the same from the command line", context do
+        Window.keys(":Menubar<CR>")
         Window.await(fn -> Window.menu_bar() == nil end)
-        Window.keys(":menubar<CR>")
+        Window.keys(":Menubar<CR>")
         Window.await(fn -> Window.menu_bar() != nil end)
         {:ok, context}
       end
@@ -1260,7 +1260,7 @@ defmodule VimScenic.MenuBarSpex do
         Window.keys("<End>")
         Window.await(fn -> selected() == "Replace in Project…" end)
         Window.click_menu_item("Replace in Project…")
-        cmdline(":replace ")
+        cmdline(":Replace ")
         Window.keys("<Esc>")
         Window.resize(Window.default_size())
         {:ok, context}

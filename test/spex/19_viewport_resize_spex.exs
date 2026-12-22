@@ -141,7 +141,7 @@ defmodule VimScenic.ViewportResizeSpex do
     scenario "the tree keeps its width and the editor takes the rest" do
       given_ "the tree beside a file", context do
         Window.start_with(%{"long.txt" => @text}, open: "long.txt")
-        Window.keys(":tree<CR><C-w>l")
+        Window.keys(":Tree<CR><C-w>l")
         Window.await(fn -> length(Window.pane_ids()) == 2 end)
         tree = Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list))
         {:ok, Map.merge(context, %{tree: tree, width: Window.bounds(tree).width})}

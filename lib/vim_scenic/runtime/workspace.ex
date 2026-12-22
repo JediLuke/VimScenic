@@ -385,30 +385,80 @@ defmodule VimScenic.Runtime.Workspace do
 
   @doc false
   def ex(%Session{} = s, text) do
-    case Ex.parse(text) do
-      {:ok, %{name: "", range: nil}} ->
-        {:ok, s}
+    with {:ok, parsed} <- Ex.parse(text),
+         :ok <- Ex.check_range(parsed.range) do
+      case parsed do
+        %{name: "", range: nil} ->
+          {:ok, s}
 
-      {:ok, %{name: "", range: {_, address}}} ->
-        Session.buf(s, {:goto_line, address})
+        %{name: "", range: {_, address}} ->
+          Session.buf(s, {:goto_line, address})
 
-      {:ok, %{name: "", range: :all}} ->
-        Session.buf(s, {:goto_line, {:last, 0}})
+        %{name: "", range: :all} ->
+          Session.buf(s, {:goto_line, {:last, 0}})
 
-      {:ok, %{name: name} = parsed} ->
-        case s.ex[name] do
-          nil -> {:error, Session.error(s, "Not an editor command: #{name}")}
-          command -> command(s, command, Map.delete(parsed, :name))
+        %{command: command} ->
+          case ex_command(s, command, text) do
+            {:ok, name} -> command(s, name, ex_args(s.commands[name], parsed))
+            {:error, message} -> {:error, Session.error(s, message)}
+          end
+      end
+    else
+      {:error, message} -> {:error, Session.error(s, message)}
+    end
+  end
+
+  @doc """
+  The command a name typed after `:` runs, as `{:ok, command_name}`, or why
+  it runs none.
+  """
+  @spec ex_lookup(Session.t(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def ex_lookup(%Session{} = s, typed) do
+    with {:ok, %{command: command}} <- Ex.parse(typed), do: ex_command(s, command, typed)
+  end
+
+  # The command a name on the command line runs. One of Vim's commands is
+  # found by its full name, however it was typed; one the editor does not
+  # have is answered as Neovim answers a command it was built without. The
+  # editor's own commands and those a configuration defines begin with a
+  # capital, and answer to any beginning that could be no other.
+  defp ex_command(s, {:vim, full}, text) do
+    case s.ex[full] do
+      nil -> {:error, "E319: The command is not available in this version: #{line(text)}"}
+      name -> {:ok, name}
+    end
+  end
+
+  defp ex_command(s, {:own, typed}, text) do
+    case s.ex[typed] do
+      nil ->
+        case for {ex, name} <- s.ex, String.starts_with?(ex, typed), uniq: true, do: name do
+          [name] -> {:ok, name}
+          [] -> {:error, "E492: Not an editor command: #{line(text)}"}
+          _ -> {:error, "E464: Ambiguous use of user-defined command: #{line(text)}"}
         end
 
-      {:error, message} ->
-        {:error, Session.error(s, message)}
+      name ->
+        {:ok, name}
     end
+  end
+
+  defp ex_command(_s, nil, text), do: {:error, "E492: Not an editor command: #{line(text)}"}
+
+  defp line(text), do: text |> String.trim() |> String.trim_leading(":")
+
+  # What a command is given of the line: the name it was called by, and its
+  # argument without the white space after it, unless that is text to the
+  # command (`:s/a/b /`).
+  defp ex_args(command, parsed) do
+    {_, ex} = parsed.command
+    arg = if command[:raw], do: parsed.arg, else: String.trim_trailing(parsed.arg)
+    parsed |> Map.drop([:name, :command]) |> Map.merge(%{arg: arg, ex: ex})
   end
 
   @doc false
   def command(%Session{} = s, name, args) do
-    args = Map.merge(%{arg: "", bang: false, range: nil, count: nil, args: []}, args)
+    args = Map.merge(%{arg: "", bang: false, range: nil, count: nil, args: [], ex: nil}, args)
 
     case s.commands[name] do
       nil ->
@@ -590,7 +640,16 @@ defmodule VimScenic.Runtime.Workspace do
       mode: Vim.label(s.vim),
       pending: Keys.format(s.vim.keys),
       cmdline: line && %{label: line.label, text: line.text, pos: line.pos},
-      message: s.message
+      message: menu_tip(s) || s.message
     }
+  end
+
+  # While a menu is open, the message line says what the selected item does.
+  # It is shown, not stored: it goes when the menu closes.
+  defp menu_tip(s) do
+    case MenuBar.tip(s) do
+      nil -> nil
+      tip -> %{text: tip, kind: :info}
+    end
   end
 end

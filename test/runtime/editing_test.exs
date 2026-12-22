@@ -34,12 +34,12 @@ defmodule VimScenic.Runtime.EditingTest do
   end
 
   test "an unknown command is an error and changes nothing" do
-    assert {:error, "Not an editor command: frobnicate"} = ex("frobnicate")
+    assert {:error, "E492: Not an editor command: frobnicate"} = ex("frobnicate")
   end
 
   test "saving a buffer with no name asks for one", %{dir: dir} do
     keys("ihello<Esc>")
-    assert {:error, "No file name"} = ex("w")
+    assert {:error, "E32: No file name"} = ex("w")
     assert :ok = ex("w new.txt")
     assert File.read!(Path.join(dir, "new.txt")) == "hello\n"
     assert pane().name == "new.txt"

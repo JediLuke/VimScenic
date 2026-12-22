@@ -3,9 +3,9 @@
   "editor": "VimScenic 1.0.0",
   "index": "Neovim v0.13.0 (scripts/parity/nvim.json)",
   "how": "Read the core and runtime, then fed keys to the pure core (Vim.feed with the default keymap, Buffer.apply) without starting the application: the repository's 285-row grammar table (all pass) and about 690 probes of my own. 'ran:' quotes a probe; | marks the cursor. Commands that need the running editor (files, panes, lists) rest on the code and on tests that were read, not run.",
-  "status_rule": "have = the ordinary use does what Vim does (gaps outside it are in the note); partial = the ordinary use differs, or the README states a difference, or only part of the command exists; stub = recognised only to say it is not in this version; missing = absent, ignored or bound to something else. Rows left out are missing; the missing rows that are listed are ones where the key does something else.",
+  "status_rule": "have = the ordinary use does what Vim does (gaps outside it are in the note); partial = the ordinary use differs, or the README states a difference, or only part of the command exists; stub and missing = not built: the key or command is answered as not in this version (a key by the interpreter, an Ex command with E319) and is never taken for another. Rows left out are missing; a missing row with a note is one where the key has a meaning of the editor's own.",
   "set_forms": "",
-  "audited": "2026-12-22, by reading the code and feeding keys to the pure core; update the rows as steps land; 2026-12-22: the corrections of phase 1 and step 0.1's oracle landed, and rows they settle now cite test/oracle (cases run in Neovim v0.13.0 itself)"
+  "audited": "2026-12-22, by reading the code and feeding keys to the pure core; update the rows as steps land; 2026-12-22: the corrections of phase 1 and step 0.1's oracle landed, and rows they settle now cite test/oracle (cases run in Neovim v0.13.0 itself); later that day: step 0.1 finished (recognition test, documentation gate, mix parity) and the corrections of phase 2 landed; then step 0.2: every option of Vim's known, with Vim's scopes and Neovim's defaults"
  },
  "rows": [
   {
@@ -22,7 +22,7 @@
    "key": "CTRL-G u",
    "status": "missing",
    "evidence": "ran: '|abc' i<C-g>u -> 'u|abc' (insert mode)",
-   "note": "Ctrl-g is ignored and the u is typed as text"
+   "note": ""
   },
   {
    "section": "insert",
@@ -60,9 +60,9 @@
    "section": "insert",
    "tag": "i_CTRL-J",
    "key": "CTRL-J",
-   "status": "missing",
-   "evidence": "ran: 'ab|c' i<C-j><Esc> -> 'a|bc'",
-   "note": "ignored: no line is begun"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/vim.ex (insert_key/2, cmdline/3); test/core/recognition_test.exs",
+   "note": "the same as <CR>"
   },
   {
    "section": "insert",
@@ -70,7 +70,7 @@
    "key": "CTRL-K {char1} {char2}",
    "status": "missing",
    "evidence": "ran: '|abc' i<C-k>a: -> 'a:|abc' (insert mode)",
-   "note": "Ctrl-k is ignored and the two characters are typed as they are"
+   "note": ""
   },
   {
    "section": "insert",
@@ -94,7 +94,7 @@
    "key": "CTRL-O",
    "status": "missing",
    "evidence": "ran: '|abc def' i<C-o>w -> 'w|abc def' (insert mode)",
-   "note": "Ctrl-o is ignored and the next key is typed as text"
+   "note": ""
   },
   {
    "section": "insert",
@@ -110,7 +110,7 @@
    "key": "CTRL-R CTRL-R {register}",
    "status": "missing",
    "evidence": "ran: '|abc' i<C-r><C-r>a<Esc> -> '|aabc'",
-   "note": "the register's name is typed as text; the register is not inserted"
+   "note": ""
   },
   {
    "section": "insert",
@@ -126,7 +126,7 @@
    "key": "CTRL-V {char}",
    "status": "missing",
    "evidence": "ran: '|abc' i<C-v>u -> 'u|abc' (insert mode)",
-   "note": "Ctrl-v is ignored and the next key is typed as text"
+   "note": ""
   },
   {
    "section": "insert",
@@ -134,7 +134,7 @@
    "key": "CTRL-SHIFT-V {char}",
    "status": "missing",
    "evidence": "lib/vim_scenic/core/keymap.ex:133; ran: i<C-S-v> -> {:command, \"edit.paste_clipboard\", [], nil}",
-   "note": "Ctrl-Shift-v is bound to edit.paste_clipboard: it pastes the system clipboard"
+   "note": "Ctrl-Shift-v pastes the system clipboard, as desktop programs have it (edit.paste_clipboard); Vim's meaning, the next key taken literally, is CTRL-V and CTRL-Q"
   },
   {
    "section": "insert",
@@ -222,7 +222,7 @@
    "key": "<Insert>",
    "status": "missing",
    "evidence": "ran: '|abc' i<Insert>x -> 'x|abc' (insert mode)",
-   "note": "ignored: there is no replace mode (Shift-Insert pastes the clipboard)"
+   "note": ""
   },
   {
    "section": "insert",
@@ -390,7 +390,7 @@
    "key": "CTRL-V",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:462, lib/vim_scenic/runtime/workspace.ex:373; test/runtime/commands_test.exs:532; ran: <C-v> -> {:unsupported, \"Visual block mode is\"} [message: Visual block mode is not in this version]",
-   "note": "normal mode only: in visual mode Ctrl-v is dropped without a word and the next key is read as a command (ran: '|abc def' v<C-v>d -> '|bc def')"
+   "note": ""
   },
   {
    "section": "normal",
@@ -414,7 +414,7 @@
    "key": "CTRL-\\ CTRL-N",
    "status": "missing",
    "evidence": "ran: '|a' <C-\\><C-n> -> '|a'",
-   "note": "Ctrl-\\ is dropped and the Ctrl-n is then read as j"
+   "note": ""
   },
   {
    "section": "normal",
@@ -460,9 +460,9 @@
    "section": "normal",
    "tag": "N%",
    "key": "{count}%",
-   "status": "missing",
-   "evidence": "ran: '|1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10' 50% -> '|1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10'",
-   "note": "the count is handed to the bracket match and nothing moves"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/motion.ex (match_pair with a count); test/oracle/corrections_test.exs",
+   "note": ""
   },
   {
    "section": "normal",
@@ -470,7 +470,7 @@
    "key": "'{a-zA-Z0-9}",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:538-542; test/runtime/commands_test.exs:527; ran: 'a -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -478,7 +478,7 @@
    "key": "''",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '' -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -486,7 +486,7 @@
    "key": "'(",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '( -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -494,7 +494,7 @@
    "key": "')",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '( -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -502,7 +502,7 @@
    "key": "'<",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '< -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -510,7 +510,7 @@
    "key": "'>",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '< -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -518,7 +518,7 @@
    "key": "'[",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '[ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -526,7 +526,7 @@
    "key": "']",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '[ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -534,7 +534,7 @@
    "key": "'{",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '{ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -542,7 +542,7 @@
    "key": "'}",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '{ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -758,7 +758,7 @@
    "key": "@{a-z}",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:453-457; test/runtime/commands_test.exs:530; ran: @a -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": "says 'Macros are not in this version'; normal mode only"
+   "note": ""
   },
   {
    "section": "normal",
@@ -766,7 +766,7 @@
    "key": "@:",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:456; ran: @: -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": "read as @{register}: the message is about macros"
+   "note": ""
   },
   {
    "section": "normal",
@@ -774,7 +774,7 @@
    "key": "@@",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:456; ran: @@ -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": "read as @{register}"
+   "note": ""
   },
   {
    "section": "normal",
@@ -902,7 +902,7 @@
    "key": "R",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:459; test/runtime/commands_test.exs:531; ran: R -> {:unsupported, \"Replace mode is\"} [message: Replace mode is not in this version]",
-   "note": "says 'Replace mode is not in this version'"
+   "note": ""
   },
   {
    "section": "normal",
@@ -926,7 +926,7 @@
    "key": "U",
    "status": "missing",
    "evidence": "ran: '|abc' xU -> '|bc'",
-   "note": "ignored"
+   "note": ""
   },
   {
    "section": "normal",
@@ -982,7 +982,7 @@
    "key": "[{char}",
    "status": "partial",
    "evidence": "lib/vim_scenic/core/keymap.ex:125,127,129; ran: [c -> {:command, \"diff.previous_hunk\", [], nil}",
-   "note": "only [c is Vim's ([q and [f are the editor's own); see the brackets rows"
+   "note": "only [c is Vim's ([q and [F are the editor's own); see the brackets rows"
   },
   {
    "section": "normal",
@@ -990,7 +990,7 @@
    "key": "]{char}",
    "status": "partial",
    "evidence": "lib/vim_scenic/core/keymap.ex:124,126,128; ran: ]c -> {:command, \"diff.next_hunk\", [], nil}",
-   "note": "only ]c is Vim's (]q and ]f are the editor's own); see the brackets rows"
+   "note": "only ]c is Vim's (]q and ]F are the editor's own); see the brackets rows"
   },
   {
    "section": "normal",
@@ -1014,7 +1014,7 @@
    "key": "`{a-zA-Z0-9}",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:538-542; test/runtime/commands_test.exs:528; ran: `a -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1022,7 +1022,7 @@
    "key": "`(",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `( -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1030,7 +1030,7 @@
    "key": "`)",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `( -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1038,7 +1038,7 @@
    "key": "`<",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `< -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1046,7 +1046,7 @@
    "key": "`>",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `< -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1054,7 +1054,7 @@
    "key": "`[",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `[ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1062,7 +1062,7 @@
    "key": "`]",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `[ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1070,7 +1070,7 @@
    "key": "\"``\"",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `` -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1078,7 +1078,7 @@
    "key": "`{",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `} -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1086,7 +1086,7 @@
    "key": "`}",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `} -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1206,7 +1206,7 @@
    "key": "m{A-Za-z}",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:504-508; test/runtime/commands_test.exs:526; ran: ma -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": "says 'Marks are not in this version', also after an operator and in visual mode"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1238,7 +1238,7 @@
    "key": "q{0-9a-zA-Z\"}",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:447-451; test/runtime/commands_test.exs:529; ran: qa -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": "says 'Macros are not in this version' and takes the register name; normal mode only: in visual mode q is dropped and the next key is read as a command (ran: '|abc def' vqd -> '|bc def')"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1246,7 +1246,7 @@
    "key": "q",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:447-448; test/runtime/commands_test.exs:546; ran: '|abcdef' qaxqx -> '|cdef' [message: Macros are not in this version]",
-   "note": "nothing is recorded: after q{register} the next q is swallowed without a message, as the q that would end the recording"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1254,7 +1254,7 @@
    "key": "[count]q:",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:450-451; ran: q: -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": "read as q{register}: the message is 'Macros are not in this version' and the next q is swallowed; there is no command-line window"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1262,7 +1262,7 @@
    "key": "q/",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:450-451; ran: q/ -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": "read as q{register}: the message is 'Macros are not in this version' and the next q is swallowed; there is no command-line window"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1270,7 +1270,7 @@
    "key": "q?",
    "status": "stub",
    "evidence": "lib/vim_scenic/core/vim.ex:450-451; ran: q? -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": "read as q{register}: the message is 'Macros are not in this version' and the next q is swallowed; there is no command-line window"
+   "note": ""
   },
   {
    "section": "normal",
@@ -1750,7 +1750,7 @@
    "key": "CTRL-W CTRL-C",
    "status": "missing",
    "evidence": "ran: <C-w><C-c> emits nothing and leaves nothing pending",
-   "note": "not bound; any unbound key after Ctrl-w cancels it, which happens to be all Vim does here"
+   "note": "answered as not built; in Vim it only cancels the CTRL-W"
   },
   {
    "section": "ctrl_w",
@@ -1798,7 +1798,7 @@
    "key": "CTRL-W CTRL-P",
    "status": "missing",
    "evidence": "ran: <C-w><C-p> emits nothing",
-   "note": "not bound, though Ctrl-w p is"
+   "note": ""
   },
   {
    "section": "ctrl_w",
@@ -1806,7 +1806,7 @@
    "key": "CTRL-W CTRL-Q",
    "status": "missing",
    "evidence": "ran: <C-w><C-q> emits nothing",
-   "note": "not bound, though Ctrl-w q is"
+   "note": ""
   },
   {
    "section": "ctrl_w",
@@ -1838,7 +1838,7 @@
    "key": "CTRL-W S",
    "status": "missing",
    "evidence": "ran: <C-w>S emits nothing",
-   "note": "the capital is not bound, though Ctrl-w s is"
+   "note": ""
   },
   {
    "section": "ctrl_w",
@@ -1862,7 +1862,7 @@
    "key": "CTRL-W g }",
    "status": "missing",
    "evidence": "ran: <C-w>g} emits {:buf, {:move, :para_fwd, nil}, nil}",
-   "note": "Ctrl-w g is dropped and the } then moves a paragraph"
+   "note": ""
   },
   {
    "section": "ctrl_w",
@@ -1990,7 +1990,7 @@
    "key": "[f",
    "status": "missing",
    "evidence": "lib/vim_scenic/core/keymap.ex:129; ran: [f -> {:command, \"diff.previous_file\", [], nil}",
-   "note": "bound to diff.previous_file: the previous changed file in the differ, not gf"
+   "note": ""
   },
   {
    "section": "brackets",
@@ -2006,7 +2006,7 @@
    "key": "]f",
    "status": "missing",
    "evidence": "lib/vim_scenic/core/keymap.ex:128; ran: ]f -> {:command, \"diff.next_file\", [], nil}",
-   "note": "bound to diff.next_file: the next changed file in the differ, not gf"
+   "note": ""
   },
   {
    "section": "g",
@@ -2014,7 +2014,7 @@
    "key": "g'{mark}",
    "status": "missing",
    "evidence": "ran: '|abc' g'a -> 'a|bc' (insert mode)",
-   "note": "g' is dropped and the mark's letter is read as a command (here a: insert mode)"
+   "note": ""
   },
   {
    "section": "g",
@@ -2022,7 +2022,7 @@
    "key": "g?",
    "status": "missing",
    "evidence": "ran: '|abc' g?? -> '|abc' (cmdline mode) [command line: '', cursor at 0]",
-   "note": "g? is dropped and the second ? opens a backward search"
+   "note": ""
   },
   {
    "section": "g",
@@ -2070,7 +2070,7 @@
    "key": "gq{motion}",
    "status": "missing",
    "evidence": "ran: '|abc' gqq -> '|abc'",
-   "note": "gq is dropped and the next q waits for a register name, as the macro stub does"
+   "note": ""
   },
   {
    "section": "g",
@@ -2102,7 +2102,7 @@
    "key": "g<Down>",
    "status": "missing",
    "evidence": "ran: '|a\\nb' g<Down> -> '|a\\nb'",
-   "note": "ignored, though gj works"
+   "note": ""
   },
   {
    "section": "g",
@@ -2110,7 +2110,7 @@
    "key": "g<Up>",
    "status": "missing",
    "evidence": "ran: 'a\\n|b' g<Up> -> 'a\\n|b'",
-   "note": "ignored, though gk works"
+   "note": ""
   },
   {
    "section": "z",
@@ -2126,7 +2126,7 @@
    "key": "z{height}<CR>",
    "status": "missing",
    "evidence": "ran (100 lines, 10 rows): z5<CR> -> cursor line 2 col 5, first line shown 1",
-   "note": "z and the digits are dropped, and the <CR> then moves down a line"
+   "note": ""
   },
   {
    "section": "z",
@@ -2174,7 +2174,7 @@
    "key": "v",
    "status": "missing",
    "evidence": "ran: 'a|bc\\ndef' dvj -> 'abc\\nd|ef'",
-   "note": "the operator and the v are dropped, and the motion after them then moves the cursor"
+   "note": ""
   },
   {
    "section": "operator_pending",
@@ -2182,7 +2182,7 @@
    "key": "V",
    "status": "missing",
    "evidence": "ran: 'a|bc def' dVw -> 'abc |def'",
-   "note": "the operator and the V are dropped, and the motion after them then moves the cursor"
+   "note": ""
   },
   {
    "section": "operator_pending",
@@ -2190,7 +2190,7 @@
    "key": "CTRL-V",
    "status": "missing",
    "evidence": "ran: 'a|bc\\ndef' d<C-v>j -> 'abc\\nd|ef'",
-   "note": "the operator and the Ctrl-v are dropped, and the motion after them then moves the cursor"
+   "note": ""
   },
   {
    "section": "visual",
@@ -2198,7 +2198,7 @@
    "key": "CTRL-\\ CTRL-N",
    "status": "missing",
    "evidence": "ran: '|abc\\nd' v<C-\\><C-n> -> 'abc\\n|d' (visual mode)",
-   "note": "Ctrl-\\ is dropped and the Ctrl-n extends the selection down a line"
+   "note": ""
   },
   {
    "section": "visual",
@@ -2214,7 +2214,7 @@
    "key": "CTRL-G",
    "status": "missing",
    "evidence": "ran: '|abc' v<C-g> -> '|abc' (visual mode)",
-   "note": "ignored: no Select mode, and Ctrl-g (file info) is bound in normal mode only"
+   "note": ""
   },
   {
    "section": "visual",
@@ -2230,7 +2230,7 @@
    "key": "CTRL-V",
    "status": "missing",
    "evidence": "ran: '|abc def' v<C-v>d -> '|bc def'",
-   "note": "dropped without the 'not in this version' message that normal mode gives; the next key is read as a command"
+   "note": ""
   },
   {
    "section": "visual",
@@ -2270,7 +2270,7 @@
    "key": "A",
    "status": "missing",
    "evidence": "ran: '|abc' vAx -> '|bc'",
-   "note": "A is dropped (no block mode) and the next key is read as a command"
+   "note": ""
   },
   {
    "section": "visual",
@@ -2294,7 +2294,7 @@
    "key": "I",
    "status": "missing",
    "evidence": "ran: 'a|bc' vIx -> 'a|c'",
-   "note": "I is dropped (no block mode) and the next key is read as a command"
+   "note": ""
   },
   {
    "section": "visual",
@@ -2310,7 +2310,7 @@
    "key": "O",
    "status": "missing",
    "evidence": "ran: '|abc' vlO -> 'a|bc' (visual mode)",
-   "note": "ignored"
+   "note": ""
   },
   {
    "section": "visual",
@@ -2518,7 +2518,7 @@
    "key": "gv",
    "status": "missing",
    "evidence": "ran: '|one two three' vey$vhgvd -> 'one two th|r'",
-   "note": "ignored in visual mode; gv works from normal mode"
+   "note": ""
   },
   {
    "section": "visual",
@@ -2670,7 +2670,7 @@
    "key": "r",
    "status": "missing",
    "evidence": "ran: '|abc' vlrx -> '|c'",
-   "note": "r is dropped and the character after it is read as a command (here x: delete)"
+   "note": ""
   },
   {
    "section": "visual",
@@ -2788,9 +2788,9 @@
    "section": "cmdline_edit",
    "tag": "c_CTRL-J",
    "key": "CTRL-J",
-   "status": "missing",
-   "evidence": "ran: '|a\\nb' :2<C-j> -> '|a\\nb' (cmdline mode) [command line: '2', cursor at 1]",
-   "note": "ignored: the line is not run"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/vim.ex (insert_key/2, cmdline/3); test/core/recognition_test.exs",
+   "note": "the same as <CR>"
   },
   {
    "section": "cmdline_edit",
@@ -2838,7 +2838,7 @@
    "key": "CTRL-R CTRL-R {regname}",
    "status": "missing",
    "evidence": "ran: '|a' :<C-r><C-r>a -> '|a' (cmdline mode) [command line: 'a', cursor at 1]",
-   "note": "the register's name is typed as text"
+   "note": ""
   },
   {
    "section": "cmdline_edit",
@@ -2878,7 +2878,7 @@
    "key": "CTRL-\\ CTRL-N",
    "status": "missing",
    "evidence": "ran: '|a' :ab<C-\\><C-n> -> '|a' (cmdline mode) [command line: '', cursor at 0]",
-   "note": "Ctrl-\\ is ignored and the Ctrl-n, read as history, empties the line; the command line stays open"
+   "note": ""
   },
   {
    "section": "cmdline_edit",
@@ -2918,7 +2918,7 @@
    "key": "<S-Up>",
    "status": "missing",
    "evidence": "ran: '|a\\nb\\nc' :1<CR>:<S-Up> -> '|a\\nb\\nc' (cmdline mode) [command line: '', cursor at 0]",
-   "note": "ignored; plain <Up> is what recalls without matching"
+   "note": ""
   },
   {
    "section": "cmdline_edit",
@@ -2950,7 +2950,7 @@
    "key": "<Insert>",
    "status": "missing",
    "evidence": "ran: '|a' :ab<Left><Insert>X -> '|a' (cmdline mode) [command line: 'aXb', cursor at 2]",
-   "note": "ignored: no overstrike"
+   "note": ""
   },
   {
    "section": "cmdline_edit",
@@ -2973,16 +2973,16 @@
    "tag": ":range",
    "key": ":{range}",
    "status": "have",
-   "evidence": "lib/vim_scenic/runtime/workspace.ex:386-390, lib/vim_scenic/core/ex.ex:31-99, lib/vim_scenic/core/buffer.ex:259-263; test/support/test_helpers/grammar.ex:216 ':N' (passes in the pure core); test/support/test_helpers/grammar.ex:217 ':$' (passes in the pure core); ran: '|a\\nb\\nc' :1,2<CR> -> 'a\\n|b\\nc'; ran: '|a\\nb\\nc' :%<CR> -> 'a\\nb\\n|c'; test/runtime/input_test.exs:280",
-   "note": "addresses: a number, . $ % '< '> and +N/-N offsets. Marks ('a), /patterns/ and a bare + or - are not addresses, and such a line does nothing, without a message: ran: '|a\\nb\\nc' :'a<CR> -> '|a\\nb\\nc', ran: '|a\\nb\\nc' :+<CR> -> '|a\\nb\\nc'. A ; between addresses is not read: Ex.parse gives :1;3 the range of line 1 alone"
+   "evidence": "lib/vim_scenic/core/ex.ex (range/1, check_range/1); test/core/misc_test.exs, test/runtime/ex_names_test.exs",
+   "note": "addresses: a number, . $ % * '< '> and +N/-N offsets, a sign alone being one line. Marks ('a) and patterns (/pat/, ?pat?, \\/ \\? \\&) are read and refused by name until steps 1.2 and 2.1; no ; between addresses"
   },
   {
    "section": "ex",
    "tag": ":!",
    "key": ":!",
    "status": "missing",
-   "evidence": "ran: '|a' :!ls<CR> -> '|a'",
-   "note": "accepted without a message and nothing is run; the same goes for :& :> :< :~ :@ and other commands that are not letters"
+   "evidence": "lib/vim_scenic/core/ex/table.ex, lib/vim_scenic/runtime/workspace.ex (ex_command/3); test/oracle/ex_names_test.exs, test/runtime/ex_names_test.exs",
+   "note": "answered E319 (not available in this version), as every command of Vim's that is not built is: :& :> :< :~ :@ := :# and the rest"
   },
   {
    "section": "ex",
@@ -2990,7 +2990,7 @@
    "key": ":b[uffer]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:108-114,349-371; test/runtime/editing_test.exs:98; test/runtime/commands_test.exs:218,226; registered as buffer.switch",
-   "note": "accepted: :b :buffer (not :bu :buf :buff :buffe). by number, or by a part of the name that fits one buffer; :b alone is an error; no :b#, no +cmd, no !"
+   "note": "by number, or by a part of the name that fits one buffer; :b alone is an error; no :b#, no +cmd, no !"
   },
   {
    "section": "ex",
@@ -2998,15 +2998,15 @@
    "key": ":bN[ext]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:119; registered as buffer.previous",
-   "note": "accepted: :bN (not :bNe :bNex :bNext). no count"
+   "note": "no count"
   },
   {
    "section": "ex",
    "tag": ":bdelete",
    "key": ":bd[elete]",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:122,388-423; test/spex/12_unsaved_changes_spex.exs:238; registered as buffer.delete",
-   "note": "accepted: :bd :bdelete (not :bde :bdel :bdele :bdelet). always the current buffer: a number or a name after it is ignored (:bd 3 closes this one); :bd! drops unsaved changes; the last buffer is replaced by an empty one"
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex (delete/2); test/runtime/ex_names_test.exs",
+   "note": ":bd, :bd N, :bd name and :bd!; one buffer at a time (no list of buffers, no range); the last buffer is replaced by an empty one"
   },
   {
    "section": "ex",
@@ -3014,7 +3014,7 @@
    "key": ":bn[ext]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:115,373-386; test/runtime/commands_test.exs:243; registered as buffer.next",
-   "note": "accepted: :bn :bnext (not :bne :bnex). no count"
+   "note": "no count"
   },
   {
    "section": "ex",
@@ -3022,7 +3022,7 @@
    "key": ":bp[revious]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:116-121,373-386; test/runtime/commands_test.exs:243; registered as buffer.previous",
-   "note": "accepted: :bp :bprevious (not :bpr :bpre :bprev :bprevi :bprevio :bpreviou). no count"
+   "note": "no count"
   },
   {
    "section": "ex",
@@ -3030,7 +3030,7 @@
    "key": ":buffers",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:107,329-347; registered as buffer.list",
-   "note": "accepted: :buffers. as :ls"
+   "note": "as :ls"
   },
   {
    "section": "ex",
@@ -3038,7 +3038,7 @@
    "key": ":cN[ext]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/search.ex:50; registered as search.previous_result",
-   "note": "accepted: :cN :cNext (not :cNe :cNex). works on the editor's list of project-search results, its stand-in for the quickfix list; no count. Not in the README"
+   "note": "works on the editor's list of project-search results, its stand-in for the quickfix list; no count."
   },
   {
    "section": "ex",
@@ -3046,7 +3046,7 @@
    "key": ":cd",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/commands.ex:214,673-682; test/runtime/commands_test.exs:335; registered as editor.cd",
-   "note": "accepted: :cd. changes the editor's project directory (what the tree, the searches and relative names use), not the process's; with no argument it shows the directory (Vim on Unix goes home); no :cd -"
+   "note": "changes the editor's project directory (what the tree, the searches and relative names use), not the process's; with no argument it shows the directory (Vim on Unix goes home); no :cd -"
   },
   {
    "section": "ex",
@@ -3054,7 +3054,7 @@
    "key": ":clo[se]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:148-153,488-494; test/spex/15_panes_spex.exs:432; registered as pane.close",
-   "note": "accepted: :clo :close (not :clos). refuses the last pane; no ! and no count. Not in the README"
+   "note": "refuses the last pane; no ! and no count."
   },
   {
    "section": "ex",
@@ -3062,7 +3062,7 @@
    "key": ":cn[ext]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/search.ex:41-46,229-234; README.md:176; test/spex/21_project_find_spex.exs; registered as search.next_result",
-   "note": "accepted: :cn :cnext (not :cne :cnex). works on the editor's list of project-search results, its stand-in for the quickfix list; no count"
+   "note": "works on the editor's list of project-search results, its stand-in for the quickfix list; no count"
   },
   {
    "section": "ex",
@@ -3070,7 +3070,7 @@
    "key": ":cope[n]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/search.ex:53-58,212-227; registered as search.results",
-   "note": "accepted: :copen (not :cope). shows the project-search results again in a pane below, or says there are none; no height. Not in the README"
+   "note": "shows the project-search results again in a pane below, or says there are none; no height."
   },
   {
    "section": "ex",
@@ -3078,7 +3078,7 @@
    "key": ":cp[revious]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/search.ex:47-52,229-234; README.md:176; registered as search.previous_result",
-   "note": "accepted: :cp :cprevious (not :cpr :cpre :cprev :cprevi :cprevio :cpreviou). works on the editor's list of project-search results, its stand-in for the quickfix list; no count"
+   "note": "works on the editor's list of project-search results, its stand-in for the quickfix list; no count"
   },
   {
    "section": "ex",
@@ -3086,15 +3086,15 @@
    "key": ":cw[indow]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/search.ex:56 (the same command as :copen); registered as search.results",
-   "note": "accepted: :cw (not :cwi :cwin :cwind :cwindo :cwindow). always opens the results; it never closes them when there are none. Not in the README"
+   "note": "always opens the results; it never closes them when there are none."
   },
   {
    "section": "ex",
    "tag": ":diffupdate",
    "key": ":dif[fupdate]",
    "status": "missing",
-   "evidence": "lib/vim_scenic/runtime/diff.ex:27-33; registered as diff.open",
-   "note": "accepted: :diff (not :dif :diffu :diffup :diffupd :diffupda :diffupdat :diffupdate). :diff, an abbreviation of :diffupdate in Vim, opens the editor's differ (diff.open); the comparison there updates itself as you type"
+   "evidence": "lib/vim_scenic/core/ex/table.ex, lib/vim_scenic/runtime/workspace.ex (ex_command/3); test/oracle/ex_names_test.exs, test/runtime/ex_names_test.exs",
+   "note": "answered E319; :diff no longer opens the editor's differ, which is :Changes"
   },
   {
    "section": "ex",
@@ -3102,7 +3102,7 @@
    "key": ":diffo[ff]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/diff.ex:34,74-100; README.md:219; test/spex/23_differ_spex.exs; registered as diff.close",
-   "note": "accepted: :diffoff (not :diffo :diffof). leaves the editor's own differ: the base pane and the list of changed files close. There is no per-window 'diff' mode to switch off, and no !"
+   "note": "leaves the editor's own differ: the base pane and the list of changed files close. There is no per-window 'diff' mode to switch off, and no !"
   },
   {
    "section": "ex",
@@ -3110,7 +3110,7 @@
    "key": ":di[splay]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:195-200,564-572; registered as registers.show",
-   "note": "accepted: :di :display (not :dis :disp :displ :displa). as :registers"
+   "note": "as :registers"
   },
   {
    "section": "ex",
@@ -3118,7 +3118,7 @@
    "key": ":e[dit]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:94-100,266-301; test/runtime/commands_test.exs:264-300; test/runtime/editing_test.exs:11; registered as buffer.edit",
-   "note": "accepted: :e :edit (not :ed :edi). :e {file}, :e! (reload from disk), :e! {file}. :e alone is an error (Vim edits the current file again); no +cmd, ++opt, wildcards, % or #; the rest of the line is the name, spaces and all"
+   "note": ":e {file}, :e! (reload from disk), :e! {file}. :e alone is an error (Vim edits the current file again); no +cmd, ++opt, wildcards, % or #; the rest of the line is the name, spaces and all"
   },
   {
    "section": "ex",
@@ -3126,7 +3126,7 @@
    "key": ":ene[w]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:101-106,323-327; test/runtime/commands_test.exs:254; registered as buffer.new",
-   "note": "accepted: :enew (not :ene). never refuses: the buffer left behind stays open"
+   "note": "never refuses: the buffer left behind stays open"
   },
   {
    "section": "ex",
@@ -3134,7 +3134,7 @@
    "key": ":ev[al]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/eval.ex:23-29,120-146; test/runtime/bar_and_eval_test.exs; test/spex/25_eval_and_config_spex.exs; registered as eval.run",
-   "note": "accepted: :ev :eval (not :eva). evaluates Elixir, with VimScenic.API imported, not a Vim expression, and shows the value (Vim discards it)"
+   "note": "evaluates Elixir, with VimScenic.API imported, not a Vim expression, and shows the value (Vim discards it)"
   },
   {
    "section": "ex",
@@ -3142,15 +3142,15 @@
    "key": ":f[ile]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/commands.ex:123-128,428-436; test/runtime/commands_test.exs:231; registered as buffer.info",
-   "note": "accepted: :f :file (not :fi :fil). shows the name, [Modified], the line count and how far down the cursor is; :file {name} does not rename the buffer (the argument is ignored)"
+   "note": "shows the name, [Modified], the line count and how far down the cursor is; :file {name} does not rename the buffer (the argument is ignored)"
   },
   {
    "section": "ex",
    "tag": ":files",
    "key": ":files",
-   "status": "missing",
-   "evidence": "lib/vim_scenic/runtime/picker.ex:29-34; registered as picker.files",
-   "note": "accepted: :files. :files opens the file picker (picker.files), not the list of buffers"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/ex/table.ex, lib/vim_scenic/runtime/workspace.ex (ex_command/3); test/oracle/ex_names_test.exs, test/runtime/ex_names_test.exs",
+   "note": "as :ls"
   },
   {
    "section": "ex",
@@ -3158,23 +3158,23 @@
    "key": ":gr[ep]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/search.ex:21-27,66-84; test/runtime/search_test.exs; test/spex/21_project_find_spex.exs; registered as project.grep",
-   "note": "accepted: :gr :grep (not :gre). the editor's own project search, in Elixir: no 'grepprg'; the whole argument is one PCRE pattern, after the flags -F -i -s -w -g GLOB; the matches go to a list in a pane below and the cursor does not jump to the first"
+   "note": "the editor's own project search, in Elixir: no 'grepprg'; the whole argument is one PCRE pattern, after the flags -F -i -s -w -g GLOB; the matches go to a list in a pane below and the cursor does not jump to the first"
   },
   {
    "section": "ex",
    "tag": ":help",
    "key": ":h[elp]",
    "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:208-213,684-722; test/runtime/tree_test.exs:132; test/runtime/command_bar_test.exs:297; test/spex/26_help_and_discoverability_spex.exs; registered as help.open",
-   "note": "accepted: :h :help (not :he :hel). opens a read-only [Help] buffer in a split that lists every command with its : names and keys; a subject is ignored: there are no help topics"
+   "evidence": "lib/vim_scenic/runtime/help.ex, lib/vim_scenic/core/vim/help.ex; test/runtime/documentation_test.exs",
+   "note": "opens a read-only [Help] page in a split: every command with its Ex names and keys, every key by mode, every option, each with a line of what it does; :help {subject} opens it at the entry for a key's help tag, an Ex command, an option or a command name. One page written from the descriptions in the code, not Vim's manual with its topics and links (step 7.8)"
   },
   {
    "section": "ex",
    "tag": ":lgetfile",
    "key": ":lg[etfile]",
    "status": "missing",
-   "evidence": "lib/vim_scenic/runtime/picker.ex:36-41; registered as picker.grep",
-   "note": "accepted: :lg (not :lge :lget :lgetf :lgetfi :lgetfil :lgetfile). :lg, an abbreviation of :lgetfile in Vim, opens the editor's search-as-you-type picker (picker.grep)"
+   "evidence": "lib/vim_scenic/core/ex/table.ex, lib/vim_scenic/runtime/workspace.ex (ex_command/3); test/oracle/ex_names_test.exs, test/runtime/ex_names_test.exs",
+   "note": "answered E319; the search-as-you-type picker is :LiveGrep"
   },
   {
    "section": "ex",
@@ -3182,15 +3182,15 @@
    "key": ":ls",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:107,329-347; test/runtime/editing_test.exs:98; test/runtime/commands_test.exs:231; registered as buffer.list",
-   "note": "accepted: :ls. its own layout: number, % a/h = +, name, line count; no flags argument"
+   "note": "its own layout: number, % a/h = +, name, line count; no flags argument"
   },
   {
    "section": "ex",
    "tag": ":new",
    "key": ":new",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:136-141 (the same command as :split); test/spex/15_panes_spex.exs:492; test/runtime/commands_test.exs:392; registered as pane.split_horizontal",
-   "note": "accepted: :new. splits, but with no name the new pane shows the current buffer, not an empty one; :new {file} is :split {file}. Not in the README"
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex (split_new/3); test/runtime/ex_names_test.exs",
+   "note": ":new (an empty buffer in a new pane) and :new {file}; no count, no +cmd"
   },
   {
    "section": "ex",
@@ -3198,7 +3198,7 @@
    "key": ":noh[lsearch]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:184-189,547-551; ran: '|a a' /a<CR>:noh<CR> -> 'a |a'; test/spex/08_search_in_buffer_spex.exs; registered as search.clear_highlight",
-   "note": "accepted: :noh :nohlsearch (not :nohl :nohls :nohlse :nohlsea :nohlsear :nohlsearc). clears the highlight in every pane; the next search or n shows it again"
+   "note": "clears the highlight in every pane; the next search or n shows it again"
   },
   {
    "section": "ex",
@@ -3206,7 +3206,7 @@
    "key": ":on[ly]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:160,504-509; test/runtime/panes_test.exs:78; test/spex/15_panes_spex.exs:399; registered as pane.only",
-   "note": "accepted: :on :only (not :onl). the tree's dock stays; from the dock it keeps the file pane you came from"
+   "note": "the tree's dock stays; from the dock it keeps the file pane you came from"
   },
   {
    "section": "ex",
@@ -3214,7 +3214,7 @@
    "key": ":pw[d]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:214,673; test/runtime/commands_test.exs:338; registered as editor.cd",
-   "note": "accepted: :pwd (not :pw). shows the project directory (the same command as :cd, so :pwd {dir} changes it)"
+   "note": "shows the project directory (the same command as :cd, so :pwd {dir} changes it)"
   },
   {
    "section": "ex",
@@ -3222,7 +3222,7 @@
    "key": ":q[uit]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:154-159,496-502; test/runtime/panes_test.exs:86; test/spex/15_panes_spex.exs:372; test/runtime/editing_test.exs:72; registered as pane.quit",
-   "note": "accepted: :q :quit (not :qu :qui). closes the pane; on the last one it quits, and refuses while any buffer has unsaved changes unless !"
+   "note": "closes the pane; on the last one it quits, and refuses while any buffer has unsaved changes unless !"
   },
   {
    "section": "ex",
@@ -3230,7 +3230,7 @@
    "key": ":quita[ll]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:172-177,531-539; registered as editor.quit",
-   "note": "accepted: :quita :quitall (not :quital)."
+   "note": ""
   },
   {
    "section": "ex",
@@ -3238,7 +3238,7 @@
    "key": ":qa[ll]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:172-177,531-539; test/runtime/commands_test.exs:609,615; registered as editor.quit",
-   "note": "accepted: :qa :qall (not :qal)."
+   "note": ""
   },
   {
    "section": "ex",
@@ -3246,7 +3246,7 @@
    "key": ":reg[isters]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:195-200,564-572; test/runtime/commands_test.exs:132; registered as registers.show",
-   "note": "accepted: :reg :registers (not :regi :regis :regist :registe :register). lists every register that holds something, with l or c for its kind; an argument naming registers is ignored"
+   "note": "lists every register that holds something, with l or c for its kind; an argument naming registers is ignored"
   },
   {
    "section": "ex",
@@ -3254,15 +3254,15 @@
    "key": ":s[ubstitute]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/commands.ex:129-135,438-445, lib/vim_scenic/core/ex.ex:106-127, lib/vim_scenic/core/buffer.ex:635-685; test/support/test_helpers/grammar.ex:210 ':s' (passes in the pure core); test/support/test_helpers/grammar.ex:211 ':%s g' (passes in the pure core); test/support/test_helpers/grammar.ex:213 ':s with a group' (passes in the pure core); test/support/test_helpers/grammar.ex:218 ':range s' (passes in the pure core); test/spex/09_substitute_spex.exs; registered as buffer.substitute",
-   "note": "accepted: :s :substitute (not :su :sub :subs :subst :substi :substit :substitu :substitut). README: patterns are PCRE with smartcase, not Vim's dialect (ran: '|ab' :s/\\(a\\)\\(b\\)/\\2\\1/<CR> -> '|ab' [message: Pattern not found: \\(a\\)\\(b\\)]). Flags g and i only; c n e & and a count are ignored (ran: '|a a' :s/a/b/c<CR> -> '|b a'). The replacement takes & \\1 \\n \\t: \\n is a line break where Vim wants \\r (ran: '|a,b' :s/,/\\r/<CR> -> '|a\\rb'), no ~ and no \\=. :s alone does not repeat (ran: '|a a' :s/a/b/<CR>:s<CR> -> '|b a' [message: No previous substitute])"
+   "note": "patterns are PCRE, not Vim's dialect (step 0.5). Flags g i I n e; the others (& c p # l r) and a count are refused by name, never dropped; :s alone and :s with only flags (repeat the last substitute) say they are not in this version"
   },
   {
    "section": "ex",
    "tag": ":set",
    "key": ":se[t]",
    "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:201-207,574-660; test/runtime/commands_test.exs:21-80; test/spex/27_settings_spex.exs; registered as settings.set",
-   "note": "accepted: :se :set. six options only (see options_have). Forms: :set, :set opt, :set opt?, :set noopt, :set opt=value, several on a line. No :set all, opt!, invopt, opt&, +=, -=, ^=; every setting is for all buffers; :set alone lists all six, not those changed"
+   "evidence": "lib/vim_scenic/runtime/commands.ex (set/3), lib/vim_scenic/runtime/options.ex; test/runtime/commands_test.exs, test/oracle/options_test.exs",
+   "note": "every option of Vim's, with Vim's scopes: the value here and the global one. Forms: :set (those not at their defaults), :set opt, :set opt?, :set noopt, :set opt=value, several on a line. The other forms say they are not in this version until step 2.4: :set all, opt!, invopt, opt&, opt<, +=, -=, ^=, opt:value"
   },
   {
    "section": "ex",
@@ -3270,7 +3270,7 @@
    "key": ":so[urce]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/eval.ex:37-43,98-110; test/spex/25_eval_and_config_spex.exs; registered as config.source",
-   "note": "accepted: :so :source (not :sou :sour :sourc). evaluates an Elixir file as init.exs is; it cannot read Vim script, Lua or Ex commands"
+   "note": "evaluates an Elixir file as init.exs is; it cannot read Vim script, Lua or Ex commands"
   },
   {
    "section": "ex",
@@ -3278,7 +3278,7 @@
    "key": ":sp[lit]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:136-141,452-473; test/spex/15_panes_spex.exs:97,124; registered as pane.split_horizontal",
-   "note": "accepted: :sp :split (not :spl :spli). :sp and :sp {file}; the new pane is below and takes focus (as with 'splitbelow'); no count, no +cmd"
+   "note": ":sp and :sp {file}; the new pane is below and takes focus (as with 'splitbelow'); no count, no +cmd"
   },
   {
    "section": "ex",
@@ -3286,7 +3286,7 @@
    "key": ":ve[rsion]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/editing.ex:58,96-103; test/runtime/menu_bar_test.exs:574; registered as help.about",
-   "note": "accepted: :version (not :ve :ver :vers :versi :versio). one line: the editor's name and version. Not in the README's command tables"
+   "note": "one line: the editor's name and version."
   },
   {
    "section": "ex",
@@ -3294,15 +3294,15 @@
    "key": ":vim[grep]",
    "status": "partial",
    "evidence": "lib/vim_scenic/runtime/search.ex:24 (the same command as :grep); registered as project.grep",
-   "note": "accepted: :vimgrep (not :vim :vimg :vimgr :vimgre). no /pattern/[gj] {file} form: the whole argument is the pattern and the whole project is searched. Not in the README"
+   "note": "no /pattern/[gj] {file} form: the whole argument is the pattern and the whole project is searched."
   },
   {
    "section": "ex",
    "tag": ":vnew",
    "key": ":vne[w]",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:142-147 (the same command as :vsplit); registered as pane.split_vertical",
-   "note": "accepted: :vnew (not :vne). as :new, side by side. Not in the README"
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex (split_new/3); test/runtime/ex_names_test.exs",
+   "note": "as :new, side by side"
   },
   {
    "section": "ex",
@@ -3310,15 +3310,15 @@
    "key": ":vs[plit]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:142-147,452-473; test/runtime/panes_test.exs:6; test/spex/15_panes_spex.exs:58; registered as pane.split_vertical",
-   "note": "accepted: :vs :vsplit (not :vsp :vspl :vspli). the new pane is on the right and takes focus (as with 'splitright')"
+   "note": "the new pane is on the right and takes focus (as with 'splitright')"
   },
   {
    "section": "ex",
    "tag": ":write",
    "key": ":w[rite]",
    "status": "have",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:76-81,220-237; test/runtime/editing_test.exs:11,40,48; test/spex/11_files_spex.exs; registered as buffer.save",
-   "note": "accepted: :w :write (not :wr :wri :writ). :w, :w!, :w {file}. :w {file} also makes that file the buffer's own, as :saveas does; no range, no >>, no :w !cmd, no ++opt"
+   "evidence": "lib/vim_scenic/runtime/commands.ex (save/3), lib/vim_scenic/runtime/document.ex (save_file/4); test/runtime/documents_test.exs",
+   "note": ":w, :w!, :w {file} (a copy is written and the buffer keeps its name, unless it had none), :w! {file} over a file that exists; no range, no >>, no :w !cmd, no ++opt"
   },
   {
    "section": "ex",
@@ -3326,7 +3326,7 @@
    "key": ":wa[ll]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:82-87,239-253; test/runtime/commands_test.exs:356,370; registered as buffer.save_all",
-   "note": "accepted: :wa :wall (not :wal)."
+   "note": ""
   },
   {
    "section": "ex",
@@ -3334,7 +3334,7 @@
    "key": ":wq",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:88-93,255-264; test/runtime/commands_test.exs:344; registered as buffer.save_quit",
-   "note": "accepted: :wq. writes only when the buffer is changed or a name is given, as :x; closes the pane, or quits on the last one"
+   "note": "writes only when the buffer is changed or a name is given, as :x; closes the pane, or quits on the last one"
   },
   {
    "section": "ex",
@@ -3342,7 +3342,7 @@
    "key": ":wqa[ll]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:178-183,541-543; registered as editor.save_quit",
-   "note": "accepted: :wqa :wqall (not :wqal)."
+   "note": ""
   },
   {
    "section": "ex",
@@ -3350,7 +3350,7 @@
    "key": ":x[it]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:88-93,255-264; registered as buffer.save_quit",
-   "note": "accepted: :x :xit (not :xi)."
+   "note": ""
   },
   {
    "section": "ex",
@@ -3358,15 +3358,15 @@
    "key": ":xa[ll]",
    "status": "have",
    "evidence": "lib/vim_scenic/runtime/commands.ex:178-183,541-543; registered as editor.save_quit",
-   "note": "accepted: :xa :xall (not :xal)."
+   "note": ""
   },
   {
    "section": "options",
    "tag": "'autoindent'",
    "key": "ai",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:574-631 (ai, autoindent -> :auto_indent), lib/vim_scenic/core/buffer.ex:444,451,465,865; test/runtime/commands_test.exs:70",
-   "note": "on by default, as in Neovim; README: :set changes it for every buffer, open now or opened later; there is no local value; README lists it, the command's own doc line does not"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/options.ex; test/oracle/options_test.exs (the stores after :set, :setlocal and :setglobal, run in Neovim v0.13.0 and in VimScenic), test/runtime/options_test.exs",
+   "note": ""
   },
   {
    "section": "options",
@@ -3381,7 +3381,7 @@
    "tag": "'clipboard'",
    "key": "cb",
    "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:611-613, lib/vim_scenic/runtime/session.ex:444,467; test/runtime/commands_test.exs:80; ran: :set clipboard=unnamed -> 'Unknown option: clipboard=unnamed'",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/options.ex; test/oracle/options_test.exs (the stores after :set, :setlocal and :setglobal, run in Neovim v0.13.0 and in VimScenic), test/runtime/options_test.exs",
    "note": "only clipboard=unnamedplus and clipboard= (empty) are taken; unnamed and lists of values are refused"
   },
   {
@@ -3396,9 +3396,9 @@
    "section": "options",
    "tag": "'expandtab'",
    "key": "et",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:574-631 (et, expandtab -> :expand_tab); ran: :set noet -> expand_tab false; test/spex/27_settings_spex.exs",
-   "note": "on by default (Vim off); README: :set changes it for every buffer, open now or opened later; there is no local value"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/options.ex; test/oracle/options_test.exs (the stores after :set, :setlocal and :setglobal, run in Neovim v0.13.0 and in VimScenic), test/runtime/options_test.exs",
+   "note": ""
   },
   {
    "section": "options",
@@ -3437,8 +3437,8 @@
    "tag": "'ignorecase'",
    "key": "ic",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/buffer.ex (opts), lib/vim_scenic/runtime/commands.ex (:set); test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic)",
-   "note": "off by default, as in Neovim; one value for every buffer; / ? :s and * # follow it (a pattern's own \\c and \\C come with step 0.5)"
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/options.ex; test/oracle/options_test.exs (the stores after :set, :setlocal and :setglobal, run in Neovim v0.13.0 and in VimScenic), test/runtime/options_test.exs",
+   "note": "a pattern's own \\c and \\C come with step 0.5"
   },
   {
    "section": "options",
@@ -3460,25 +3460,25 @@
    "section": "options",
    "tag": "'scrolloff'",
    "key": "so",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:574-631 (so, scrolloff), lib/vim_scenic/core/buffer.ex:1262-1316; ran: :set so=5 -> scrolloff 5; test/spex/16_scrolling_spex.exs",
-   "note": "default 2 (Vim 0); one value for all panes; zt zb H and L do not keep to it at once (see those rows)"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/options.ex; test/oracle/options_test.exs (the stores after :set, :setlocal and :setglobal, run in Neovim v0.13.0 and in VimScenic), test/runtime/options_test.exs",
+   "note": "global-local to a window, as in Vim; capped at half the window"
   },
   {
    "section": "options",
    "tag": "'shiftwidth'",
    "key": "sw",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:574-631 (sw, shiftwidth -> :shift_width); test/runtime/commands_test.exs:22; ran: :set sw=4 ts=4",
-   "note": "default 2 (Vim 8); README: :set changes it for every buffer, open now or opened later; there is no local value; 0 becomes 1 where Vim takes it to mean 'tabstop'; it is also the step of <Tab> and <BS> in insert mode"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/options.ex; test/oracle/options_test.exs (the stores after :set, :setlocal and :setglobal, run in Neovim v0.13.0 and in VimScenic), test/runtime/options_test.exs",
+   "note": "0 stands for 'tabstop', as in Vim; it is also the step of <Tab> and <BS> in an indent"
   },
   {
    "section": "options",
    "tag": "'smartcase'",
    "key": "scs",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/buffer.ex (opts), lib/vim_scenic/runtime/commands.ex (:set); test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic)",
-   "note": "off by default, as in Neovim; / ? and :s follow it, * and # do not, as in Vim"
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/options.ex; test/oracle/options_test.exs (the stores after :set, :setlocal and :setglobal, run in Neovim v0.13.0 and in VimScenic), test/runtime/options_test.exs",
+   "note": ""
   },
   {
    "section": "options",
@@ -3500,9 +3500,9 @@
    "section": "options",
    "tag": "'tabstop'",
    "key": "ts",
-   "status": "partial",
-   "evidence": "lib/vim_scenic/runtime/commands.ex:574-631 (ts, tabstop -> :tab_width), lib/vim_scenic/core/buffer.ex:58; test/runtime/commands_test.exs:22; ran: :set ts=8 -> buffer option tab_width 8",
-   "note": "default 4 (Vim 8); README: :set changes it for every buffer, open now or opened later; there is no local value; 0 becomes 1"
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/options.ex; test/oracle/options_test.exs (the stores after :set, :setlocal and :setglobal, run in Neovim v0.13.0 and in VimScenic), test/runtime/options_test.exs",
+   "note": ""
   },
   {
    "section": "options",
@@ -3533,46 +3533,94 @@
    "tag": "'startofline'",
    "key": "sol",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/buffer.ex (opts), lib/vim_scenic/runtime/commands.ex (:set); test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic)",
-   "note": "off by default, as in Neovim: G gg H M L, a line number, and linewise d << >> keep the cursor's column; on, they go to the first non-blank. Ctrl-D Ctrl-U Ctrl-F Ctrl-B do not consult it yet (step 1.7)"
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/runtime/options.ex; test/oracle/options_test.exs (the stores after :set, :setlocal and :setglobal, run in Neovim v0.13.0 and in VimScenic), test/runtime/options_test.exs",
+   "note": "Ctrl-D Ctrl-U Ctrl-F Ctrl-B do not consult it yet (step 1.7)"
+  },
+  {
+   "section": "insert",
+   "tag": "i_<NL>",
+   "key": "<NL>",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/vim.ex (insert_key/2, cmdline/3); test/core/recognition_test.exs",
+   "note": "the same as <CR>"
+  },
+  {
+   "section": "cmdline_edit",
+   "tag": "c_<NL>",
+   "key": "<NL>",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/vim.ex (insert_key/2, cmdline/3); test/core/recognition_test.exs",
+   "note": "the same as <CR>"
+  },
+  {
+   "section": "ex",
+   "tag": ":saveas",
+   "key": ":sav[eas]",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex (save/3); test/runtime/documents_test.exs",
+   "note": "writes to the name, and the buffer is that file from then on; a file that exists is not written over without !"
+  },
+  {
+   "section": "ex",
+   "tag": ":exit",
+   "key": ":exi[t]",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/ex/table.ex, lib/vim_scenic/runtime/workspace.ex (ex_command/3); test/oracle/ex_names_test.exs, test/runtime/ex_names_test.exs",
+   "note": "as :xit"
+  },
+  {
+   "section": "ex",
+   "tag": ":setlocal",
+   "key": ":setl[ocal]",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/commands.ex (set/3); test/runtime/options_test.exs, test/oracle/options_test.exs",
+   "note": "as :set, for the value here only; the same forms"
+  },
+  {
+   "section": "ex",
+   "tag": ":setglobal",
+   "key": ":setg[lobal]",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/commands.ex (set/3); test/runtime/options_test.exs, test/oracle/options_test.exs",
+   "note": "as :set, for the global value only; the same forms"
   }
  ],
  "own": [
   {
    "feature": "Menu bar: File, Edit, Search, View, Go, Tools, Help, with the key or : command printed beside each item",
-   "where": "commands menu.open (F10; Alt-f e s v g t h in normal, visual and insert mode) and menu.toggle (:menubar); lib/vim_scenic/core/menu.ex, runtime/menu_bar.ex; add_menu_item/3 in init.exs"
+   "where": "commands menu.open (F10; Alt-f e s v g t h in normal, visual and insert mode) and menu.toggle (:Menubar); lib/vim_scenic/core/menu.ex, runtime/menu_bar.ex; add_menu_item/3 in init.exs"
   },
   {
    "feature": "Command bar (palette): every command by name, fuzzy-matched",
-   "where": "command.palette (:palette, Alt-x in normal, visual and insert mode); runtime/picker.ex"
+   "where": "command.palette (:Palette, Alt-x in normal, visual and insert mode); runtime/picker.ex"
   },
   {
    "feature": "Pickers: a file of the project, an open buffer, a line found as you type",
-   "where": "picker.files (:files), picker.buffers (:pick), picker.grep (:livegrep, :lg); runtime/picker.ex, adapters/finder.ex"
+   "where": "picker.files (:Files), picker.buffers (:Pick), picker.grep (:LiveGrep); runtime/picker.ex, adapters/finder.ex"
   },
   {
    "feature": "Project search with a results list (flags -F -i -s -w -g GLOB; unsaved buffers searched as they are)",
-   "where": "project.grep (:grep, :gr, :vimgrep), search.next_result (]q, :cn, :cnext), search.previous_result ([q, :cp, :cprevious, :cN, :cNext), search.results (:copen, :cw); in the list Enter/o opens, R runs again, q closes; runtime/search.ex, providers/search.ex"
+   "where": "project.grep (:grep, :vimgrep), search.next_result (]q, :cn, :cnext), search.previous_result ([q, :cp, :cprevious, :cN, :cNext), search.results (:copen, :cwindow); in the list Enter/o opens, R runs again, q closes; runtime/search.ex, providers/search.ex"
   },
   {
    "feature": "Project replace with a review before anything is written",
-   "where": "project.replace (:replace), replace.apply (:apply, A in the list); in the list dd dismisses a line or a file, U restores; runtime/search.ex"
+   "where": "project.replace (:Replace), replace.apply (:Apply, A in the list); in the list dd dismisses a line or a file, U restores; runtime/search.ex"
   },
   {
    "feature": "Differ: the branch against its base (or any ref), changed files as a tree, two aligned panes that scroll together and follow edits",
-   "where": "diff.open (:diff [REF]), diff.close (:diffoff), diff.toggle, diff.next_hunk (]c), diff.previous_hunk ([c), diff.next_file (]f), diff.previous_file ([f); runtime/diff.ex, core/diff.ex, providers/changes.ex, adapters/git.ex"
+   "where": "diff.open (:Changes [REF]), diff.close (:diffoff), diff.toggle, diff.next_hunk (]c), diff.previous_hunk ([c), diff.next_file (]F), diff.previous_file ([F); runtime/diff.ex, core/diff.ex, providers/changes.ex, adapters/git.ex"
   },
   {
    "feature": "File tree in a dock, an ordinary buffer that follows the disk",
-   "where": "tree.toggle (:tree), tree.focus, tree.reveal (:reveal), list.action; in the tree Enter/o opens, l/h expand and collapse, H dotfiles, R refresh, q closes; runtime/tree.ex, providers/tree.ex"
+   "where": "tree.toggle (:Tree), tree.focus, tree.reveal (:Reveal), list.action; in the tree Enter/o opens, l/h expand and collapse, H dotfiles, R refresh, q closes; runtime/tree.ex, providers/tree.ex"
   },
   {
    "feature": "Elixir evaluation inside the editor, with bindings kept between evaluations and an [Eval] buffer for long results",
-   "where": "eval.run (:eval, :ev), eval.prompt (Alt-:), eval.buffer (:evalbuffer, with a range or a selection); runtime/eval.ex"
+   "where": "eval.run (:eval, :ev), eval.prompt (Alt-:), eval.buffer (:EvalBuffer, with a range or a selection); runtime/eval.ex"
   },
   {
    "feature": "Configuration and extension in Elixir: init.exs, commands, key bindings and menu items as data",
-   "where": "config.source (:source, :so), config.edit (:config); VimScenic.API: keys/1, ex/1, command/2, map/3, unmap/2, define_command/4, add_menu_item/3, text/1, lines/3, panes/0, buffers/0, register/1, message/1; lib/vim_scenic/api.ex, runtime/config.ex"
+   "where": "config.source (:source, :so), config.edit (:Config); VimScenic.API: keys/1, ex/1, command/2, map/3, unmap/2, define_command/4, add_menu_item/3, text/1, lines/3, panes/0, buffers/0, register/1, message/1; lib/vim_scenic/api.ex, runtime/config.ex"
   },
   {
    "feature": "Semantic layer: the window as nodes with a role, a name, state and actions, read by range and driven without pixels",
@@ -3588,11 +3636,11 @@
   },
   {
    "feature": "Help as a list of every command with its : names and keys; which editor this is",
-   "where": "help.open (:help, :h, :commands), help.about (:version); runtime/commands.ex:684-722, runtime/editing.ex:96"
+   "where": "help.open (:help, :h, :Commands), help.about (:version); runtime/commands.ex:684-722, runtime/editing.ex:96"
   },
   {
    "feature": "Its own : commands (names Neovim's index does not have, or has for something else)",
-   "where": ":tree :reveal :replace :apply :diff :palette :files :pick :livegrep :lg :evalbuffer :config :menubar :commands (and :eval :source :grep :vimgrep :cn :cp :copen :cw :diffoff :help, which keep Vim's names for the editor's own things)"
+   "where": ":Tree :Reveal :Replace :Apply :diff :Palette :Files :Pick :LiveGrep :lg :EvalBuffer :Config :Menubar :Commands (and :eval :source :grep :vimgrep :cn :cp :copen :cw :diffoff :help, which keep Vim's names for the editor's own things)"
   },
   {
    "feature": "Its own keys",
@@ -3620,63 +3668,55 @@
    "name": "tabstop",
    "short": "ts",
    "nvim_tag": "'tabstop'",
-   "accepts": "a number, 0 or more (0 becomes 1)",
-   "default": "4 (Neovim: 8)",
-   "difference": "one value for every buffer, open or opened later (Neovim: local to buffer); how wide a tab is drawn and how > and < measure an indent"
+   "accepts": "a number, 1 or more",
+   "default": "8 (as Neovim)",
+   "difference": "none"
   },
   {
    "name": "shiftwidth",
    "short": "sw",
    "nvim_tag": "'shiftwidth'",
-   "accepts": "a number, 0 or more (0 becomes 1)",
-   "default": "2 (Neovim: 8)",
-   "difference": "one value for every buffer; 0 does not mean 'use tabstop'; also the step of <Tab> and of <BS> in leading white space while inserting"
+   "accepts": "a number, 0 or more (0 is tabstop)",
+   "default": "8 (as Neovim)",
+   "difference": "none"
   },
   {
    "name": "expandtab",
    "short": "et",
    "nvim_tag": "'expandtab'",
-   "accepts": "expandtab / noexpandtab (et / noet)",
-   "default": "on (Neovim: off)",
-   "difference": "one value for every buffer; decides both what <Tab> inserts and how > and < write an indent back"
+   "accepts": "expandtab / noexpandtab",
+   "default": "off (as Neovim)",
+   "difference": "none"
   },
   {
    "name": "autoindent",
    "short": "ai",
    "nvim_tag": "'autoindent'",
-   "accepts": "autoindent / noautoindent (ai / noai)",
+   "accepts": "autoindent / noautoindent",
    "default": "on (as Neovim)",
-   "difference": "one value for every buffer; applies to o, O, <CR> in insert mode, cc and S"
+   "difference": "none"
   },
   {
    "name": "scrolloff",
    "short": "so",
    "nvim_tag": "'scrolloff'",
    "accepts": "a number, 0 or more",
-   "default": "2 (Neovim: 0)",
-   "difference": "one value for every pane (Neovim: global or local to window); capped at half the pane; zt, zb, H and L act first and the margin is restored afterwards"
-  },
-  {
-   "name": "clipboard",
-   "short": "",
-   "nvim_tag": "'clipboard'",
-   "accepts": "clipboard=unnamedplus or clipboard= (empty)",
-   "default": "empty",
-   "difference": "the short name cb, the value unnamed and comma-separated lists are refused; with unnamedplus every yank and delete also goes to the system clipboard and p reads from it"
+   "default": "0 (as Neovim)",
+   "difference": "none"
   },
   {
    "name": "startofline",
    "short": "sol",
    "nvim_tag": "'startofline'",
-   "accepts": "startofline / nostartofline (sol / nosol)",
+   "accepts": "startofline / nostartofline",
    "default": "off (as Neovim)",
-   "difference": "one value for every buffer (Neovim: global); the scrolling commands do not consult it yet"
+   "difference": "the scrolling commands do not consult it yet"
   },
   {
    "name": "ignorecase",
    "short": "ic",
    "nvim_tag": "'ignorecase'",
-   "accepts": "ignorecase / noignorecase (ic / noic)",
+   "accepts": "ignorecase / noignorecase",
    "default": "off (as Neovim)",
    "difference": "none in what it does; patterns themselves are not yet Vim's (step 0.5)"
   },
@@ -3684,9 +3724,17 @@
    "name": "smartcase",
    "short": "scs",
    "nvim_tag": "'smartcase'",
-   "accepts": "smartcase / nosmartcase (scs / noscs)",
+   "accepts": "smartcase / nosmartcase",
    "default": "off (as Neovim)",
-   "difference": "none in what it does"
+   "difference": "none"
+  },
+  {
+   "name": "clipboard",
+   "short": "cb",
+   "nvim_tag": "'clipboard'",
+   "accepts": "clipboard=unnamedplus or clipboard= (empty)",
+   "default": "empty (as Neovim)",
+   "difference": "the value unnamed and lists of values are refused"
   }
  ]
 }

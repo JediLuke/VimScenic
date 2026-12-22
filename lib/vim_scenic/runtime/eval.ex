@@ -23,7 +23,7 @@ defmodule VimScenic.Runtime.Eval do
       %{
         name: "eval.run",
         doc: "Evaluate an Elixir expression with the editor API in scope",
-        ex: ~w(eval ev),
+        ex: ~w(eval),
         arg: "expression",
         run: &run/2
       },
@@ -31,17 +31,17 @@ defmodule VimScenic.Runtime.Eval do
       %{
         name: "eval.buffer",
         doc: "Evaluate the buffer, or a range of its lines, as Elixir",
-        ex: ~w(evalbuffer),
+        ex: ~w(EvalBuffer),
         run: &buffer/2
       },
       %{
         name: "config.source",
         doc: "Evaluate an Elixir file, as init.exs is at startup",
-        ex: ~w(so source),
+        ex: ~w(source),
         arg: "file",
         run: &source/2
       },
-      %{name: "config.edit", doc: "Open your init.exs", ex: ~w(config), run: &edit_config/2}
+      %{name: "config.edit", doc: "Open your init.exs", ex: ~w(Config), run: &edit_config/2}
     ]
   end
 
@@ -64,21 +64,24 @@ defmodule VimScenic.Runtime.Eval do
   defp buffer(s, args, doc) do
     info = Document.info(doc.pid)
 
-    # With a range, only those lines are run: `:'<,'>evalbuffer` from a
-    # selection, `:3,5evalbuffer`, `:.evalbuffer` for the line under the cursor.
-    lines =
-      case args.range do
-        {first, last} ->
-          view = Document.view(doc.pid, Session.focus(s))
+    # With a range, only those lines are run: `:'<,'>EvalBuffer` from a
+    # selection, `:3,5EvalBuffer`, `:.EvalBuffer` for the line under the cursor.
+    case args.range do
+      {first, last} ->
+        view = Document.view(doc.pid, Session.focus(s))
+
+        if view.marks == nil and match?({:mark, _, _}, first) do
+          # no selection was ever made in this pane
+          {:error, "E20: Mark not set"}
+        else
           from = view |> address(first, info.lines - 1) |> max(0) |> min(info.lines - 1)
           to = view |> address(last, info.lines - 1) |> max(from) |> min(info.lines - 1)
-          Document.lines(doc.pid, from, to - from + 1)
+          eval(s, Enum.join(Document.lines(doc.pid, from, to - from + 1), "\n"), info.name)
+        end
 
-        _ ->
-          Document.lines(doc.pid, 0, info.lines)
-      end
-
-    eval(s, Enum.join(lines, "\n"), info.name)
+      _ ->
+        eval(s, Enum.join(Document.lines(doc.pid, 0, info.lines), "\n"), info.name)
+    end
   end
 
   # The line an address of a range names, counted from 0.

@@ -18,6 +18,7 @@ defmodule VimScenic.Core do
       Diff,
       Edit,
       Ex,
+      Ex.Table,
       Frame,
       Fuzzy,
       Glob,
@@ -26,10 +27,13 @@ defmodule VimScenic.Core do
       Layout,
       Menu,
       Motion,
+      Options,
       Pattern,
       Provider,
       Text,
       TextObject,
-      Vim
+      Vim,
+      Vim.Help,
+      Vim.Table
     ]
 end

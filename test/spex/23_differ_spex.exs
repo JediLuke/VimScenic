@@ -2,7 +2,7 @@ defmodule VimScenic.DifferSpex do
   @moduledoc """
   The differ: what changed against a base commit, file by file, side by side.
 
-  `:diff` lists the changed files in the dock. Opening one shows the base
+  `:Changes` lists the changed files in the dock. Opening one shows the base
   version on the left and the working copy on the right, with rows lined up
   by blank fillers, changed rows tinted, and the two panes scrolling as
   one. These scenarios build real Git repositories, and read the rows, the
@@ -48,7 +48,7 @@ defmodule VimScenic.DifferSpex do
 
   defp open_diff(dir, args \\ "") do
     Window.start(dir)
-    Window.keys(":diff#{args}<CR>")
+    Window.keys(":Changes#{args}<CR>")
     list = Window.await(fn -> Enum.find(Window.pane_ids(), &(Window.pane(&1).type == :list)) end)
     Window.await(fn -> (hd(Window.rows(list)) || "") =~ "changed" end)
     list
@@ -66,13 +66,13 @@ defmodule VimScenic.DifferSpex do
 
   defp kinds(pane), do: Enum.map(Window.row_info(pane), & &1.kind)
 
-  spex "The list of changes", description: ":diff and what the dock shows" do
+  spex "The list of changes", description: ":Changes and what the dock shows" do
     scenario "the dock lists each changed file with what happened to it" do
       given_ "a branch that changed, added, removed and renamed files", context do
         {:ok, Map.put(context, :dir, branch_with_changes())}
       end
 
-      when_ ":diff is run", context do
+      when_ ":Changes is run", context do
         {:ok, Map.put(context, :list, open_diff(context.dir))}
       end
 
@@ -109,7 +109,7 @@ defmodule VimScenic.DifferSpex do
         {:ok, Map.put(context, :dir, dir)}
       end
 
-      when_ ":diff is run", context do
+      when_ ":Changes is run", context do
         {:ok, Map.put(context, :list, open_diff(context.dir))}
       end
 
@@ -123,7 +123,7 @@ defmodule VimScenic.DifferSpex do
       end
     end
 
-    scenario ":diff REF compares with any commit" do
+    scenario ":Changes REF compares with any commit" do
       given_ "a repository with two commits on main", context do
         dir = Project.create(%{"a.txt" => "v1\n"})
         Project.git_init(dir)
@@ -133,7 +133,7 @@ defmodule VimScenic.DifferSpex do
         {:ok, Map.put(context, :dir, dir)}
       end
 
-      when_ ":diff HEAD~1 is run and the file opened", context do
+      when_ ":Changes HEAD~1 is run and the file opened", context do
         list = open_diff(context.dir, " HEAD~1")
         {base, work} = open_file(list, "a.txt")
         {:ok, Map.merge(context, %{base: base, work: work})}
@@ -146,14 +146,14 @@ defmodule VimScenic.DifferSpex do
       end
     end
 
-    scenario "outside a repository, or with a ref that does not exist, :diff says why" do
+    scenario "outside a repository, or with a ref that does not exist, :Changes says why" do
       given_ "a directory that is not a repository", context do
         Window.start_with(%{"a.txt" => "a\n"})
         {:ok, context}
       end
 
-      then_ ":diff is refused with a reason", context do
-        Window.keys(":diff<CR>")
+      then_ ":Changes is refused with a reason", context do
+        Window.keys(":Changes<CR>")
         Window.await(fn -> Window.error?() end)
         assert Window.pane_ids() == [1]
         {:ok, context}
@@ -163,7 +163,7 @@ defmodule VimScenic.DifferSpex do
         dir = Project.create(%{"a.txt" => "a\n"})
         Project.git_init(dir)
         Window.start(dir)
-        Window.keys(":diff no-such-ref<CR>")
+        Window.keys(":Changes no-such-ref<CR>")
         Window.await(fn -> Window.error?() end)
         assert Window.pane_ids() == [1]
         {:ok, context}
@@ -178,8 +178,8 @@ defmodule VimScenic.DifferSpex do
         {:ok, context}
       end
 
-      when_ ":diff is run", context do
-        Window.keys(":diff<CR>")
+      when_ ":Changes is run", context do
+        Window.keys(":Changes<CR>")
         {:ok, context}
       end
 
@@ -454,7 +454,7 @@ defmodule VimScenic.DifferSpex do
   end
 
   spex "From file to file", description: "]f [f and leaving" do
-    scenario "]f and [f step through the changed files in the same two panes" do
+    scenario "]F and [F step through the changed files in the same two panes" do
       given_ "the first changed file open in the differ", context do
         dir = branch_with_changes()
         list = open_diff(dir)
@@ -464,7 +464,7 @@ defmodule VimScenic.DifferSpex do
 
       then_ "]f opens each next file, and the list's cursor follows", context do
         for name <- ["keep.ex", "new.ex", "new_name.ex"] do
-          Window.keys("]f")
+          Window.keys("]F")
           Window.await(fn -> Window.status(context.work) =~ name end)
           assert length(Window.pane_ids()) == 3
           row = Enum.at(Window.rows(context.list), Window.cursor(context.list).row)
@@ -475,7 +475,7 @@ defmodule VimScenic.DifferSpex do
       end
 
       and_ "[f goes back", context do
-        Window.keys("[f")
+        Window.keys("[F")
         Window.await(fn -> Window.status(context.work) =~ "new.ex" end)
         {:ok, context}
       end

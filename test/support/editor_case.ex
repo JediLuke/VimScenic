@@ -34,7 +34,11 @@ defmodule VimScenic.EditorCase do
     end
 
     Application.put_env(:vim_scenic, :on_quit, :ignore)
-    :ok = VimScenic.API.reset(root: dir, size: context[:size] || {100, 30})
+    # The editor starts with the option values the tests are written against
+    # (test_helper.exs configures them), unless the test says which it wants:
+    # `@tag options: %{}` for VimScenic's defaults.
+    options = if context[:options], do: [options: context[:options]], else: []
+    :ok = VimScenic.API.reset([root: dir, size: context[:size] || {100, 30}] ++ options)
     {:ok, dir: dir}
   end
 

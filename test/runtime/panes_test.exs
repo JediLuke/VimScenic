@@ -129,12 +129,12 @@ defmodule VimScenic.Runtime.PanesTest do
 
       # a pane can still change what it shows, and the tree can still open
       assert :ok = ex("enew")
-      assert :ok = ex("tree")
+      assert :ok = ex("Tree")
       assert length(panes()) == 32
       assert {:error, "Too many panes"} = ex("vs")
 
       # closing panes gives the room back
-      assert :ok = ex("tree")
+      assert :ok = ex("Tree")
       assert :ok = ex("only")
       assert [_one] = panes()
       assert :ok = ex("vs")

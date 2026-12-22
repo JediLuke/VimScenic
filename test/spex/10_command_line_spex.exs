@@ -232,7 +232,7 @@ defmodule VimScenic.CommandLineSpex do
       and_ "commands are listed the same way", context do
         Window.keys(":w<Tab>")
         Window.await(fn -> Window.messages() != [] end)
-        assert hd(Window.messages()) =~ ~r/^w\s+wa\s+wall\s+wq\b/
+        assert hd(Window.messages()) =~ ~r/^wall\s+wq\s+wqall\s+write$/
         Window.keys("<Esc>")
         {:ok, context}
       end
@@ -490,7 +490,7 @@ defmodule VimScenic.CommandLineSpex do
       when_ "keys with no meaning in normal mode are pressed", context do
         Window.keys("<F5>")
         Window.keys("<C-k>")
-        Window.keys("gq")
+        Window.keys("]x")
         {:ok, context}
       end
 
@@ -498,6 +498,55 @@ defmodule VimScenic.CommandLineSpex do
         assert Window.rows(1) == ["text"]
         Window.keys("x")
         Window.await_all_rows(1, ["ext"])
+        {:ok, context}
+      end
+    end
+
+    scenario "any key of Vim's that is not built says so, and takes what it takes in Vim" do
+      given_ "a buffer in normal mode", context do
+        {:ok, context}
+      end
+
+      then_ "gq takes its motion: gqap is not the a that starts an insert", context do
+        Window.start_marked("|text here")
+        Window.keys("gqap")
+        Window.await_message("gq is not in this version")
+        assert Window.mode(1) == "NORMAL"
+        assert Window.rows(1) == ["text here"]
+        {:ok, context}
+      end
+
+      and_ "]f is not f waiting for a character", context do
+        Window.start_marked("|text here")
+        Window.keys("]f")
+        Window.await_message("]f is not in this version")
+        Window.keys("x")
+        Window.await_all_rows(1, ["ext here"])
+        {:ok, context}
+      end
+
+      and_ "grx replaces nothing, and its x deletes nothing", context do
+        Window.start_marked("|text here")
+        Window.keys("grx")
+        Window.await_message("gr is not in this version")
+        assert Window.rows(1) == ["text here"]
+        {:ok, context}
+      end
+
+      and_ "in Insert mode Ctrl-V and the key after it type nothing", context do
+        Window.start_marked("|text")
+        Window.keys("i<C-v>x")
+        Window.await_message("CTRL-V is not in this version")
+        assert Window.mode(1) == "INSERT"
+        assert Window.rows(1) == ["text"]
+        {:ok, context}
+      end
+
+      and_ "a command of Vim's that is not built says so on the command line", context do
+        Window.start_marked("|text")
+        Window.keys(":normal dd<CR>")
+        Window.await_message("E319: The command is not available in this version: normal dd")
+        assert Window.rows(1) == ["text"]
         {:ok, context}
       end
     end
