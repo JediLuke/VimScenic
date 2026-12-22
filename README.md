@@ -29,6 +29,7 @@ following an edit as it is typed.
 - [How it is built](#how-it-is-built)
 - [Testing](#testing)
 - [Measured](#measured)
+- [Roadmap](#roadmap)
 - [Limits and differences from Vim](#limits-and-differences-from-vim)
 - [Found in Scenic along the way](#found-in-scenic-along-the-way)
 - [License](#license)
@@ -517,12 +518,334 @@ The plan's target for that case was 50 ms at p95 with four panes, measured
 to presentation. These figures stop at the graph: the time the driver takes
 to put it on the glass was not measured.
 
+## Roadmap
+
+VimScenic is a proof of concept: a Vim clone on Scenic. The work ahead is
+in two parts.
+
+**First, base Neovim.** VimScenic itself is to be functionally equivalent
+to Neovim as installed, with no plugins: Vim's look, feel and keys, with
+Elixir where Neovim has Lua. That plan is a checklist of every key,
+command, option, event and API function of Neovim 0.13, each with the step
+that builds it: [docs/parity](docs/parity/README.md).
+
+**Then, the plugins a working setup collects.** Neovim's plugins are Lua
+and will not run here, so what they do is to be written in Elixir, as
+plugins fetched from Git, in a repository of their own. The list below is
+what that takes. It was drawn, plugin by plugin, from a Neovim
+configuration in daily use, and each line says what the thing does for the
+person at the keyboard. Some of it is base Neovim (a language-server
+client, syntax trees, a terminal, folds, marks, sessions) and is built by
+the first part; the rest sits on top. None of it is built yet; an item
+leaves the list when it is. No keys are proposed: each becomes a named
+command, in the menus and the command bar, to bind as you like.
+
+### Pickers
+
+The command bar picks a command, a file, a buffer or a line found as you
+type. Still to come:
+
+- **A preview beside the list.** The entry under the cursor is shown in a
+  pane next to the results: the file itself, coloured, and for a search hit
+  scrolled to the line and the match marked. The picker takes the whole
+  window while it is open.
+- **Resume.** Reopen the last picker as it was left: its query, its results
+  and the entry it was on.
+- **Send to the results list.** One key turns what a picker is showing into
+  the results pane, to walk with `]q` and `[q`.
+- **Mark several entries** and open them, or send them, together.
+- **Open the choice in a split** as well as in the pane you came from.
+- **A smart file list.** Open buffers, recent files and the project's files
+  in one list, ordered by how recently and how often each was used.
+- **Recent files,** remembered from one run to the next.
+- **More to pick from:** the lines of this buffer, registers (to paste
+  one), marks, key bindings, earlier commands and searches, help, messages,
+  changed hunks, commits and branches, and symbols and diagnostics once
+  there is a language server.
+- **Switches while it is open:** hidden files, ignored files, follow links,
+  and the `:grep` flags in find-as-you-type.
+
+### File tree
+
+- **File operations:** a new file or directory, rename, move, copy, and
+  delete to the trash. An open buffer follows its file when it is renamed.
+- **Git state:** modified, added, untracked and ignored files marked, and
+  the directories that hold them.
+- **Preview:** the file under the cursor in a floating pane, without
+  opening it. An image is shown as the image.
+- **A directory as text.** The listing as a buffer you edit: change a name
+  to rename, delete a line to delete, write to apply. Columns for
+  permissions, size and date.
+- **A column view:** the parent, the directory and what is in the entry
+  under the cursor, side by side.
+
+### Git
+
+The differ compares the working tree with a commit. Still to come:
+
+- **Signs in the gutter** of any buffer for added, changed and removed
+  lines, with next and previous change, a look at what the lines were, and
+  resetting or staging one hunk.
+- **Changed characters** marked inside a changed line of a diff, not only
+  the line.
+- **An inline diff,** old and new in one pane, as well as side by side.
+- **Blame:** who last changed each line, when and in which commit, as a
+  column beside the file or for the current line alone.
+- **File history.** The commits that touched this file. Open the file as it
+  was at one of them, read-only, in a split; or compare the working copy
+  with it. The same for the current line or selection.
+- **The project's log:** commits and their diffs, to browse.
+- **Search the history** for text that was added or removed, or for words
+  in commit messages.
+- **A status view.** Staged, unstaged and untracked files; stage and
+  unstage a file or a hunk; commit, with the message in a buffer; amend,
+  stash, switch and create branches, fetch, pull, push and rebase.
+- **Conflicts:** each conflict marked, with ours, theirs, both or neither
+  to take, next and previous, and a two- or three-way view for a hard one.
+- **A link to this line** on the Git host, copied or opened in a browser.
+- **Worktrees:** list, create, switch.
+- **Pull requests and issues:** list, check out, read the changed files,
+  comment, review, merge.
+- **Jujutsu** as well as Git: log, diff, conflicts.
+- **Patch files** opened as the diffs of the files they change.
+
+### Language servers and completion
+
+- **A language server client.** A server per language (Expert for Elixir),
+  started when a file of that language opens, restartable, with its
+  progress shown while it works.
+- **Diagnostics:** underlines, signs in the gutter, the message on request,
+  next and previous (errors only, if asked), a list for the buffer or the
+  project, and a switch to hide them.
+- **Hover:** the documentation for what is under the cursor in a floating
+  pane that scrolls, with its Markdown drawn. **Signature help** while
+  arguments are typed.
+- **Go to** definition, references, implementation and type; a picker with
+  a preview when there are several.
+- **Rename** a symbol, with the result shown as the new name is typed.
+- **Code actions** and **code lenses**; organise imports.
+- **Symbols:** an outline of the file in a side pane, a picker for the
+  symbols of the file or the project, and a trail of where the cursor is
+  (module, function).
+- **Inlay hints:** inferred types and parameter names, in the line or at
+  its end.
+- **Format on save,** and format a selection, with a formatter per
+  language (`mix format`) and a time limit.
+- **Lint on save** with outside tools (Credo), reported as diagnostics.
+- **Check the project** (`mix compile`, `:make`) and walk its errors in the
+  results list.
+- **Completion:** a list while typing, from the language server, the words
+  of open buffers, the words of the project, file paths and snippets, with
+  the documentation of the entry beside it. On the command line too.
+- **Snippets:** expansions with fields to step through, read from VS Code
+  snippet files, and a picker for them.
+- **For Elixir:** nested calls into a pipe and back, expand a macro, go
+  between a module and its test, `mix` tasks by name.
+
+### Syntax
+
+Colouring is by Makeup's lexers, for five languages, and knows tokens but
+not structure. Still to come:
+
+- **A syntax tree** for each buffer, and with it more languages, and
+  languages inside others: HEEx in `~H`, code blocks in Markdown.
+- **Select by syntax:** grow the selection to the enclosing node, and
+  shrink it back.
+- **Text objects by syntax:** function, module, argument, call.
+- **Motions by syntax:** the next and previous function or module, its
+  start or its end.
+- **Swap** an argument or a function with its neighbour.
+- **Folds by syntax,** a look inside a closed fold without opening it, and
+  closing or opening every fold of one kind.
+- **Sticky context:** the lines that open the enclosing module and function
+  stay at the top of the pane once they have scrolled past.
+- **Block-end hints:** the line that opened a block, shown faintly after
+  its distant `end`.
+- **Matching pairs:** the partner of the bracket or keyword under the
+  cursor is lit, and `%` goes between `do` and `end`.
+- **`end` typed for you** after `do` and `fn`; HTML tags closed, and
+  renamed in pairs.
+- **Split and join:** a list, map or call between one line and one item to
+  a line.
+- **Comment and uncomment** by motion or selection, with the right marker
+  for the language at that spot.
+- **Indent guides,** the current scope picked out, and an option to dim
+  everything outside it.
+
+### Moving around
+
+- **Jump labels.** Type a character or two and every match on screen gets a
+  letter; press the letter to go there. It is a motion, so it works after
+  an operator; it labels `/` matches too; and it can act on text somewhere
+  else and come back.
+- **Marks in view:** shown in the gutter, listed in a picker, and named
+  bookmarks kept per project.
+- **Pinned files:** a short numbered list per project, with a command for
+  "the first", "the second" and so on, kept as text you can edit.
+- **Back and forward** through where the cursor has been, and through where
+  the edits were.
+- **Peek at a line:** `:123` shows line 123 while it is typed, before
+  `Enter`.
+- **Open what is under the cursor:** a file path (making the file if there
+  is none), or a link in the browser.
+- **Stay centred:** an option that keeps the cursor line in the middle of
+  the pane while moving, searching and scrolling.
+- **The other buffer:** one command to flip to the buffer you were in last.
+
+### Editing
+
+- **Surround:** add, change and delete the quotes, brackets or tags around
+  something.
+- **More text objects:** an argument, any bracket, a function call, an
+  indent level, part of a `snake_case` or `camelCase` word, a key or a
+  value, a link, the whole buffer; and the next or the last of each.
+- **Multiple cursors:** one on every match of a word or every line of a
+  selection, all typing at once.
+- **Pairs:** the closing bracket or quote typed for you, and `Tab` steps
+  out past it.
+- **Move lines:** carry the selected lines up or down, indented to suit.
+- **Selections that last:** indenting keeps the selection, and pasting over
+  one keeps what was yanked.
+- **Indentation found out** from the file, and `.editorconfig` honoured.
+- **Undo:** the history as a tree to walk, with a diff of each state;
+  kept on disk from one run to the next; and an option to break one long
+  insert into steps at punctuation.
+- **Show what changed:** yanked text flashes, and so does text put back or
+  taken away by undo, redo and paste.
+- **Macros in view:** what is being recorded shown in the status line,
+  several of them kept, and one opened as text to correct.
+- **Debug prints:** put an `IO.inspect` of what is under the cursor on the
+  next line, labelled, and take them all out again.
+- **Refactors:** extract a function, a variable or a block; inline a
+  variable.
+- **Colours:** a colour written in the text is shown in that colour, and a
+  picker adjusts it.
+- **Notes in comments:** `TODO`, `FIXME`, `HACK` and `NOTE` stand out, and
+  all of them across the project can be listed.
+- **Whitespace:** shown inside a selection; marks for non-breaking spaces,
+  trailing spaces and a line running off the pane.
+- **Small things:** a blank line above or below, and paste as a new line,
+  without leaving normal mode; write a file you do not own, asking for the
+  password.
+
+### Search and replace
+
+- **The match count** in the status line: 3 of 17.
+- **Replace from here:** start a replace with the word under the cursor or
+  the selection already filled in.
+- **A replace panel:** pattern, replacement and file filter as fields, the
+  results following each change to them.
+- **Results with a preview:** the hit under the cursor shown beside the
+  list, and the list filtered by typing.
+- **ripgrep** used for project search when it is installed.
+
+### The interface
+
+- **Key hints.** After the first key of a binding, a panel lists what can
+  follow, with what each does and groups named (git, code, debug). The
+  same after `"` for registers, `'` for marks, and `g`, `z` and `Ctrl-w`.
+- **A fuller status line:** branch, lines added and removed, diagnostics,
+  the language server, file type and size, the match count, a recording in
+  progress; parts dropped in order as the pane narrows; one line for the
+  whole window as an option.
+- **Messages as notifications** in a corner, with a history to browse;
+  long output goes to a split; the output of any `:` command can be sent
+  to a buffer.
+- **Floating panes** for documentation, previews and questions.
+- **Questions asked:** closing a changed buffer offers save, discard or
+  cancel.
+- **A start screen:** recent files and projects, the usual first moves.
+- **A minimap** beside a pane, marked with search hits, diagnostics and
+  Git changes; click to go.
+- **Themes:** colour schemes to choose from, light and dark, set in
+  `init.exs`.
+- **The mode by colour:** the cursor line and its number take the colour
+  of the mode.
+- **Line numbers:** relative; and a gutter put together to order from
+  numbers, signs and fold marks.
+- **Wrapped lines** that keep their indent.
+- **Zen:** one buffer, centred, everything else out of sight.
+- **Motion:** smooth scrolling, a cursor that glides, panes that open
+  rather than appear.
+- **Icons** for file types in the tree, the pickers and the status line.
+- **Images** opened as pictures.
+
+### Running things
+
+- **Terminal panes:** a shell in a pane, with long scrollback and the pane
+  keys still working.
+- **Tests:** run the nearest test, this file, the last run, or everything;
+  a pass or fail mark beside each test and the failure in the line; an
+  output pane; a tree of the tests; watch and re-run on save.
+- **Tasks:** `mix` tasks and other project commands from a list, shown
+  while they run, re-run with a key, their errors in the results list.
+- **A debugger:** breakpoints, plain and conditional; continue, step in,
+  over, out and back; run to the cursor; values shown beside the code;
+  panes for scopes, the stack, watches and breakpoints; set up for
+  `mix test` and a Phoenix server.
+- **Evaluate elsewhere:** send a line, a selection or a file to IEx in a
+  pane; attach to a running node; a scratch buffer evaluated as you type,
+  the result beside each line.
+- **Databases:** saved connections, tables to browse, a query run from a
+  buffer with its rows in a pane, table and column names completed.
+- **Notebooks:** a buffer in cells, a cell run with its output under it.
+- **Assistants:** suggestions inline as you type, taken whole or a word at
+  a time; a chat about the selection or the buffer; an agent in a side
+  pane, given files and selections, whose changes arrive as diffs to
+  accept or refuse.
+
+### Documents and data
+
+- **Markdown drawn in place:** headings, lists, tables, code blocks and
+  check boxes shown as such while editing; a live preview; a table of
+  contents made for you.
+- **Typst and LaTeX:** compile and preview.
+- **Structured data as a graph:** JSON, YAML, TOML and XML as boxes and
+  arrows to explore.
+
+### Sessions and the outside
+
+- **Sessions:** the panes, buffers and cursors of a project brought back
+  when it is opened again, and a restart that keeps them.
+- **Remembered between runs:** registers, marks, command and search
+  history, recent files.
+- **Open from the shell** in the editor already running, and wait there
+  for a commit message (`$EDITOR`, `$GIT_EDITOR`).
+- **Settings for one project,** read as data, never run as code.
+- **`init.exs` applied again** when it is saved.
+
+### Extensions in Elixir
+
+`init.exs` adds commands, keys and menu items today. A plugin needs more:
+
+- **Packages:** named in `init.exs`, fetched from Git or Hex, pinned by a
+  lock file, checked for updates, listed in a pane, and loaded on first use
+  (a command, a key, a file type, an event).
+- **Events** to act on: a buffer opened, saved or closed, text changed or
+  yanked, the mode changed, the cursor at rest, a file type recognised.
+- **Decorations:** signs, highlights, and text drawn beside or between
+  lines that is not in the buffer.
+- **Sources and parts:** a plugin's own picker source, completion source,
+  results, status-line part or kind of pane.
+- **Jobs:** outside programs and timers, tied to the plugin's life.
+- **Settings by file type,** and options a plugin declares that `:set`
+  then knows.
+- **Isolation:** each plugin supervised on its own, so one that crashes is
+  reported and restarted and the editor carries on.
+
+### Vim's own
+
+Everything Vim and Neovim do out of the box that VimScenic does not yet:
+macros, marks, the jump list, visual block mode, replace mode, folds,
+wrapped lines, tab pages and the long remainder. The full list, entry by
+entry, is the parity plan in [docs/parity](docs/parity/README.md).
+
 ## Limits and differences from Vim
 
-- **Not here yet:** macros, marks, the jumplist, visual block mode, replace
-  mode, folds, wrapped lines, relative line numbers, key hints, LSP,
-  completion, terminal panes, sessions, tabs. The keys for the first five
-  (`q @ m ' \` Ctrl-v R`) say so instead of being read as something else.
+- **Not here yet:** what the [parity plan](docs/parity/README.md) and the
+  [Roadmap](#roadmap) list. The keys for
+  macros, marks, visual block mode and replace mode (`q @ m ' \` Ctrl-v R`)
+  say so instead of being read as something else.
 - The menu bar has no submenus and no icons. An item shows its state only
   by being greyed or ticked. In a window narrower than the seven titles the
   last of them are out of the pointer's reach; `F10` and the arrows still
