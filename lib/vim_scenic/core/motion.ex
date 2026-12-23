@@ -207,7 +207,8 @@ defmodule VimScenic.Core.Motion do
     line = graphemes(text, l)
     dir = if how in [:f, :t], do: 1, else: -1
     till? = how in [:t, :T]
-    skip_first? = repeat? and till? and n(count) == 1
+    # (`repeat?` is false, or says which of `;` and `,` it was)
+    skip_first? = repeat? != false and till? and n(count) == 1
 
     case find_char(line, c, char, dir, n(count), not skip_first?) do
       nil -> :error

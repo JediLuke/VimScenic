@@ -542,7 +542,7 @@ mix precommit                                         # no warnings, no boundary
 mix test.oracle                                       # only the comparisons with the real Neovim
 ```
 
-There are 2,603 unit, adapter, runtime and oracle tests (2,611 with the
+There are 2,624 unit, adapter, runtime and oracle tests (2,632 with the
 window tests) and 531 spex scenarios in 45 files. Together they reach 96%
 of the editor's lines; what is left is mostly `rescue` clauses and
 fallbacks for things that should not happen. The headless tests take about

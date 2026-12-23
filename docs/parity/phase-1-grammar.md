@@ -791,6 +791,11 @@ What the oracle found on the way, beyond the block itself:
 - The step back that a motion of the last selection left to come is
   taken by a word object on a new selection too (`v2aw` after `veS`),
   where Vim's end_word() is the one that looks.
+- `;` and `,` given to an operator are read again when `.` repeats it:
+  they look for what was looked for last by then, which a find typed
+  since has changed, also one that failed (`d;`, `fz`, `.` deletes
+  nothing). This was wrong in Normal mode before: `.` looked for what
+  `;` had found the first time.
 - `f` and `t` that fail after the cursor stepped back for
   `'selection'` exclusive step forward again only from a character that
   is after the selection's start: not from the end of the line above,

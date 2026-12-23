@@ -1395,19 +1395,13 @@ defmodule VimScenic.Core.Vim do
 
       # with no `f` or `t` before them, `;` and `,` have nothing to repeat:
       # a motion that fails
+      # (the motion says which of the two it was: `.` reads the key again,
+      # with whatever was looked for last by then; see `refind/2`)
       [";"] ->
-        with {char, how} <- st.last_find do
-          {:ok, {:find, char, how, true}, st}
-        else
-          _ -> {:ok, :no_find, st}
-        end
+        {:ok, refind({:find, nil, nil, :again}, st), st}
 
       [","] ->
-        with {char, how} <- st.last_find do
-          {:ok, {:find, char, reverse_find(how), true}, st}
-        else
-          _ -> {:ok, :no_find, st}
-        end
+        {:ok, refind({:find, nil, nil, :back}, st), st}
 
       [k] when k in ["n", "N"] ->
         case ctx[:search] do
@@ -1464,7 +1458,7 @@ defmodule VimScenic.Core.Vim do
   # A register given to `.` is the one the change is made with again, when
   # the change named none itself.
   defp repeat(%{last_change: change} = st, count, register) do
-    change = change |> recount(count) |> next_register() |> in_register(register)
+    change = change |> recount(count) |> next_register() |> in_register(register) |> refound(st)
 
     # (a put is what `.` repeats from here on, with this count and this
     # register, whether or not there is anything to put)
@@ -1474,6 +1468,28 @@ defmodule VimScenic.Core.Vim do
         else: st
 
     {%{st | pending_change: change}, took_text(change) ++ commands(change)}
+  end
+
+  # `;` and `,` as an operator's motion are read again when the change is
+  # repeated: they look for what was looked for last by then, which a find
+  # typed since has changed, also one that failed (`d;`, `fz`, `.`).
+  defp refound({:insert, begin, typed, times}, st), do: {:insert, refound(begin, st), typed, times}
+
+  defp refound(
+         [{:buf, {:operate, op, {:motion, {:find, _, _, way} = motion}, count}, reg} | rest],
+         st
+       )
+       when way in [:again, :back],
+       do: [{:buf, {:operate, op, {:motion, refind(motion, st)}, count}, reg} | rest]
+
+  defp refound(change, _st), do: change
+
+  defp refind({:find, _char, _how, way}, st) do
+    case {st.last_find, way} do
+      {{char, how}, :again} -> {:find, char, how, :again}
+      {{char, how}, :back} -> {:find, char, reverse_find(how), :back}
+      {nil, _} -> :no_find
+    end
   end
 
   # A change said again that takes a character as text (`dfx`, `rx`) reads
