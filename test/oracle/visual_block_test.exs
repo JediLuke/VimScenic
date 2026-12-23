@@ -108,6 +108,19 @@ defmodule VimScenic.Oracle.VisualBlockTest do
     end
   end
 
+  describe "a count before CTRL-V, from the cell Vim knows the cursor to be in" do
+    test "on a tab that is the tab's last cell" do
+      text = "|ab\tcd\nab\tcdefghijklmnop\nab\tcdefghijklmnop"
+      keys = ["<C-v>lyjll1<C-v>d", "<C-v>lyjll1<C-v>", "<C-v>lyjll2<C-v>d", "<C-v>lyjf\t1<C-v>d"]
+      same(keys ++ ["<C-v>lyj3|1<C-v>d", "vlyjll1vd", "<C-v>lyjlljk1<C-v>d"], text)
+    end
+
+    test "after a block is joined and the cursor ends where it was, the block's left column" do
+      keys = ["x<C-v>wJ1v", "x<C-v>wJ1vJ", "x<C-v>wJ.", "x<C-v><S-Right>J.", "xvwJ1vJ"]
+      same(keys ++ ["x<C-v><C-g><S-Right><C-o>J.", "x<C-v>wJ<C-v>wJ"], "  |\"one\"\n")
+    end
+  end
+
   describe ". after an operation on a selection" do
     @text "|one two three four\nfive six seven\neight nine\n\nten eleven twelve\n\tx y z\nlast line here\nthe end"
 
@@ -170,6 +183,29 @@ defmodule VimScenic.Oracle.VisualBlockTest do
 
     test "a put over a selection that was lost to its keys is repeated as the put alone" do
       same(["ylv<C-d>pgg.", "yiwwgh<Right><C-g>pw.", "yiwwv<C-g><C-g>epww."], @text)
+    end
+
+    test "a key that is no character is not typed again, but the plain cursor keys are" do
+      text =
+        "|one two three four five six seven eight\nnine ten eleven twelve thirteen\nx y z w v u t s r q"
+
+      same(["v<S-Right>dw.", "v<Right>dw.", "v<S-Right><Right>dw.", "v<Right><S-Right>dw."], text)
+
+      same(
+        ["vl<BS>dw.", "vll<BS>dw.", "vl<C-h>dw.", "v<S-Down>dj.", "v<Down>dj.", "v<End>dj."],
+        text
+      )
+
+      same(["v<S-End>dj.", "wv<Home>dw.", "wv<S-Home>dw.", "wwv<S-Left>dw.", "wwv<Left>dw."], text)
+      same(["v<PageDown>d.", "ylv<S-Right>pw.", "ylv<Right>pw.", "v<S-Right>cx<Esc>w."], text)
+
+      same(
+        ["v<S-Right>dw2.", "<C-v><S-Right>jdw.", "V<S-Down>dj.", "v3<S-Right>dw.", "v<Space>dw."],
+        text
+      )
+
+      # ('keymodel' with startsel: in a selection the key is the one without Shift)
+      same(["v<S-Right>dw.", "v<S-Down>dj."], text, set: [keymodel: "startsel"])
     end
 
     test "a search typed while the selection is made is typed again" do

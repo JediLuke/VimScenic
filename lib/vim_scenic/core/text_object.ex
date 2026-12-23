@@ -463,8 +463,12 @@ defmodule VimScenic.Core.TextObject do
     start_pos = Scan.pos(start)
     last_pos = Scan.pos(last)
 
-    # in Visual mode there is nothing to select inside an empty pair
-    if visual != nil and start_pos > last_pos, do: throw(:fail)
+    # In Visual mode there is nothing to select inside an empty pair: the
+    # place after the opening bracket is the closing one. (A closing
+    # bracket with only indent before it, on the line after the opening
+    # one, is no empty pair: the line break and the indent are taken, from
+    # the end backwards.)
+    if visual != nil and start_pos == Scan.pos(close_at), do: throw(:fail)
 
     if visual != nil and start_pos >= old_start and old_end >= last_pos and start_pos != last_pos do
       {_, before} = old_start |> then(&Scan.at(open_at.text, &1)) |> Scan.decl()

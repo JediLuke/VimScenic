@@ -247,8 +247,17 @@ defmodule VimScenic.Core.Vim do
 
   def feed(%__MODULE__{} = st, key, ctx) do
     {new, cmds} = feed_key(st, key, ctx)
-    {st |> visual_keys(key, new, cmds) |> selecting(st), cmds}
+    {st |> visual_keys(as_typed(st, key, ctx), new, cmds) |> selecting(st), cmds}
   end
+
+  # ('keymodel' with `startsel`: in a selection a shifted cursor key is the
+  # key without Shift, and that is the key `.` types again)
+  defp as_typed(%__MODULE__{mode: mode}, key, ctx)
+       when mode in @visual and is_map_key(@shifted, key) do
+    if "startsel" in (ctx[:keymodel] || []), do: @shifted[key], else: key
+  end
+
+  defp as_typed(_st, key, _ctx), do: key
 
   defp feed_key(%__MODULE__{mode: :insert} = st, key, ctx), do: insert(st, key, ctx)
   defp feed_key(%__MODULE__{mode: :cmdline} = st, key, ctx), do: cmdline(st, key, ctx)
@@ -586,6 +595,16 @@ defmodule VimScenic.Core.Vim do
     )
   end
 
+  # Vim's special keys: those that are no character. (`<C-x>` is one, and
+  # so are the keys that only name a character.)
+  @named_chars ~w(<CR> <NL> <Tab> <Esc> <Space> <lt> <Bar> <Bslash> <Nul>)
+  @typed_again ~w(<Down> <End> <Home> <Left> <Right> <Up>)
+
+  defp special_key?(key) do
+    String.length(key) > 1 and String.starts_with?(key, "<") and String.ends_with?(key, ">") and
+      key not in @named_chars and not Regex.match?(~r/^<C-.>$/u, key)
+  end
+
   # Which of the commands typed while a selection is made `.` types again
   # (Neovim's rule). Not one that only beeped and left the cursor where it
   # was (`j` on the last line); one that failed with a message of its own
@@ -594,14 +613,26 @@ defmodule VimScenic.Core.Vim do
   # when it moved the cursor. A scroll is never typed again, and one that
   # moved the cursor makes the selection one keys cannot make again, as
   # does a `gv` that selected something.
+  #
+  # A key that is no character (`<S-Right>`, `<BS>`, `<PageDown>`) is not
+  # typed again either, and when it moved the selection, keys cannot make
+  # the selection again. The plain cursor keys, `<Home>` and `<End>` are
+  # the exception: they are typed again as any motion is.
   defp settled(%{vkeys: %{typing: false, from: from, keys: keys} = vk, mode: mode} = st, outcome)
        when mode in [:visual, :visual_line, :visual_block] and from > 0 do
-    search? =
-      match?({_, _, [key | _], _} when key in ["/", "?"], take_prefix(Enum.drop(keys, from)))
+    first =
+      case take_prefix(Enum.drop(keys, from)) do
+        {_, _, [key | _], _} -> key
+        _ -> nil
+      end
+
+    search? = first in ["/", "?"]
+    special? = is_binary(first) and special_key?(first) and first not in @typed_again
 
     keep? =
       case outcome do
         _ when vk.kind == :scroll -> false
+        _ when special? -> false
         _ when search? -> vk.moved
         :ok -> true
         {:failed, said?} -> said? or vk.moved
@@ -611,8 +642,8 @@ defmodule VimScenic.Core.Vim do
       case vk.kind do
         :scroll -> vk.moved and :lost
         :reselect -> outcome == :ok and :gv
-        :reshaped -> outcome != :ok and :lost
-        nil -> false
+        :reshaped -> (outcome != :ok or special?) and :lost
+        nil -> special? and vk.moved and :lost
       end
 
     # (what is lost stays lost)

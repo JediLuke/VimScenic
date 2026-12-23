@@ -1120,6 +1120,7 @@ defmodule VimScenic.Core.Buffer do
   # the cursor's line alone joins nothing and goes to its first column.
   defp run(buf, id, v, {:join, count}) do
     buf = resel(buf, v, :selection)
+    before = buf
     last = Text.last_line(buf.text)
 
     {first, times} =
@@ -1182,7 +1183,24 @@ defmodule VimScenic.Core.Buffer do
 
     # a count cut down to the lines there were is the count `.` repeats
     redo = if v.visual == nil and count != nil and times + 1 != count, do: {:join, times + 1}
-    {buf |> end_visual(id) |> set_cursor(id, {first, col}), receipt(redo: redo)}
+    buf = buf |> end_visual(id) |> set_cursor(id, {first, col})
+
+    # (Over a block Vim sent the cursor to the block's corners by their
+    # screen columns first, and the join reports its change at the end of
+    # the first line, after the cursor: a cursor that ends where it was
+    # before the join is still taken to be in the corner's cell.)
+    buf =
+      with %{type: :block} <- v.visual,
+           {:ok, %{kind: :block} = r} <- region(before, v, :join, :selection, nil),
+           true <- elem(r.start, 1) < first_len,
+           %{cursor: cursor} = now when cursor == v.cursor <- buf.views[id],
+           cell when is_integer(cell) <- block_cell(before, v, r) do
+        put_view(buf, id, %{now | want: cell, vcol: cell})
+      else
+        _ -> buf
+      end
+
+    {buf, receipt(redo: redo)}
   end
 
   # ── undo ────────────────────────────────────────────────────────────────
@@ -1594,16 +1612,14 @@ defmodule VimScenic.Core.Buffer do
             kind == :line ->
               set_cursor(buf, id, {bottom, c})
 
-            # so many screen columns on from the cursor's (which on a tab
-            # is its last cell, unless a selection of several lines gives
-            # the column itself)
+            # so many screen columns on from the cell Vim knows the cursor
+            # to be in (on a tab its last, as a rule), unless a selection
+            # by characters of several lines gives the column itself
             true ->
               from =
-                cond do
-                  kind == :char and lines > 1 -> nil
-                  kind == :block -> elem(Cells.span(here, c, tab), 0)
-                  true -> v.vcol || Cells.want(here, c, tab, false)
-                end
+                if kind == :char and lines > 1,
+                  do: nil,
+                  else: v.vcol || Cells.want(here, c, tab, false)
 
               one = if exclusive?(buf), do: 0, else: 1
               want = if from, do: from + vcol * count - one, else: vcol

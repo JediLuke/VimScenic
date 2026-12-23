@@ -254,6 +254,13 @@ defmodule VimScenic.Oracle.SelectionTest do
         )
       end
 
+      test "what is in braces when only indent stands before the closing one" do
+        keys = ["vi{", "vi{d", "vi{y", "vi{o", "jvi{d", "$vi{d", "vi{c!<Esc>", "va{d", "lvi{"]
+        same(keys, @how, "|one {\n  }\nx")
+        same(["vi{", "vi{d", "jvi{d", "vi(", "vi(d", "3lvi(d"], @how, "|f() {\n}\nx")
+        same(["vi{d", "jvi{d", "jjvi{d", "vi{i{d"], @how, "|a {\n  b\n  }")
+      end
+
       test "a quoted string over a selection of more than one line" do
         keys = ["}vggi\"", "}vggi\"J", "}vggi\"<Esc>", "jvki\"<Esc>", "jvka\"<Esc>", "}vgga\"d"]
         same(keys, @how, "|\"\" one\n\n")

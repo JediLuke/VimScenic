@@ -764,6 +764,17 @@ What the oracle found on the way, beyond the block itself:
   where it began (`VLp` on the last line, twice): the cursor then aims
   for the first column, because that is where Vim sent it after the
   delete, and the lines were put below it.
+- Which keys `.` types again goes by what kind of key it is: a key
+  that is no character (`<S-Right>`, `<BS>`, `<PageDown>`) is not typed
+  again, and a selection it moved is given as much text again; the plain
+  cursor keys, `<Home>` and `<End>` are typed again like any motion.
+- A count before `CTRL-V` counts its columns from the cell Vim knows the
+  cursor to be in: on a tab its last cell, and after a block was joined
+  with the cursor ending where it began, the block's left column.
+- `vi{` where only indent stands before the closing brace, on the line
+  after the opening one, takes the line break and the indent, selected
+  from the end backwards; only a pair with nothing at all between its
+  brackets fails.
 - `f` and `t` that fail after the cursor stepped back for
   `'selection'` exclusive step forward again only from a character that
   is after the selection's start: not from the end of the line above,
@@ -793,6 +804,10 @@ Differences, written down rather than copied:
 - The size a count before `v` selects again is kept with the buffer; in
   Vim it is one for all buffers. So is the note of `'selection'`
   exclusive that outlives a selection.
+- With `'keymodel'` `startsel`, `.` after an operation on a selection
+  that a shifted cursor key began: Neovim types the cursor keys again
+  without beginning a selection, and the operator is left waiting for a
+  motion. Here the selection is begun again and the operation done.
 - `'report'` is read for the column a yank leaves the cursor aiming for,
   and not yet for the messages (`3 lines yanked` and the like are said
   for more than two lines whatever it is set to).
