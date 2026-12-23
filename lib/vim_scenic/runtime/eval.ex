@@ -70,12 +70,10 @@ defmodule VimScenic.Runtime.Eval do
       {first, last} ->
         view = Document.view(doc.pid, Session.focus(s))
 
-        if view.marks == nil and match?({:mark, _, _}, first) do
-          # no selection was ever made in this pane
-          {:error, "E20: Mark not set"}
-        else
-          from = view |> address(first, info.lines - 1) |> max(0) |> min(info.lines - 1)
-          to = view |> address(last, info.lines - 1) |> max(from) |> min(info.lines - 1)
+        with from when is_integer(from) <- address(view, first, info.lines - 1),
+             to when is_integer(to) <- address(view, last, info.lines - 1) do
+          from = from |> max(0) |> min(info.lines - 1)
+          to = to |> max(from) |> min(info.lines - 1)
           eval(s, Enum.join(Document.lines(doc.pid, from, to - from + 1), "\n"), info.name)
         end
 
@@ -89,12 +87,11 @@ defmodule VimScenic.Runtime.Eval do
   defp address(%{cursor: {line, _}}, {:cur, offset}, _last), do: line + offset
   defp address(_view, {:last, offset}, last), do: last + offset
 
-  defp address(%{cursor: {line, _}, marks: marks}, {:mark, name, offset}, _last) do
-    case {marks, name} do
-      {{from, _to}, "<"} -> from + offset
-      {{_from, to}, ">"} -> to + offset
-      # no selection was ever made in this pane
-      _ -> line + offset
+  defp address(%{marks: marks}, {:mark, name, offset}, _last) do
+    case marks[if(name == "`", do: "'", else: name)] do
+      {line, _} -> line + offset
+      # (for '<: no selection was ever made in this buffer)
+      nil -> {:error, "E20: Mark not set"}
     end
   end
 

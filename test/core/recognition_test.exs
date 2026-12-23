@@ -172,7 +172,7 @@ defmodule VimScenic.Core.RecognitionTest do
       assert {%{mode: :normal}, [{:unsupported, "as is"}]} = feed(~w(d a s))
       assert {%{mode: :normal}, [{:unsupported, "do is"}]} = feed(~w(d o))
       # a command that is built and is no motion calls the operator off
-      assert {%{mode: :normal, keys: []}, []} = feed(~w(d x))
+      assert {%{mode: :normal, keys: []}, [{:buf, :beep, nil}]} = feed(~w(d x))
     end
 
     test "in Visual mode leaves the selection as it was" do
@@ -192,9 +192,11 @@ defmodule VimScenic.Core.RecognitionTest do
                feed(["i", "<C-x>", "a"])
     end
 
-    test "a key Vim has no command for is ignored" do
-      assert {%{mode: :normal, keys: []}, []} = feed(["<F5>"])
-      assert {%{mode: :normal, keys: []}, []} = feed(["]", "x"])
+    test "a key Vim has no command for is a command that failed, and nothing else" do
+      # (the buffer is told: what one failed command leaves for the next is
+      # cleared, and the rest of a mapping is dropped)
+      assert {%{mode: :normal, keys: []}, [{:buf, :beep, nil}]} = feed(["<F5>"])
+      assert {%{mode: :normal, keys: []}, [{:buf, :beep, nil}]} = feed(["]", "x"])
       assert {%{mode: :insert}, [_begin]} = feed(["i", "<F5>"])
     end
   end

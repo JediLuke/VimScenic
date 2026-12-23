@@ -63,7 +63,7 @@ defmodule VimScenic.Runtime.Editing do
   # of its own; from anywhere else the keys are typed in normal mode.
   defp typed(s, _args, keys) do
     s =
-      if s.vim.mode in [:visual, :visual_line] and keys[:visual],
+      if s.vim.mode in [:visual, :visual_line, :visual_block] and keys[:visual],
         do: Workspace.type(s, keys[:visual]),
         else: s |> Session.leave_mode() |> Workspace.type(keys[:normal])
 

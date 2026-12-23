@@ -22,7 +22,7 @@ defmodule VimScenic.Runtime.Commands do
   """
 
   alias VimScenic.Core.Ex.Table
-  alias VimScenic.Core.{Layout, Vim}
+  alias VimScenic.Core.{Layout, Marks, Vim}
   alias VimScenic.Runtime.{Document, Events, Options, Session}
 
   @doc "Put every built-in command into a session."
@@ -279,6 +279,52 @@ defmodule VimScenic.Runtime.Commands do
         doc: "Show what the registers hold",
         ex: ~w(registers display),
         run: &registers/2
+      },
+      %{
+        name: "registers.execute",
+        doc:
+          "Run a register's lines as Ex commands, after going to the line given; @@ the one run last, @: the last command line",
+        ex: ~w(@),
+        arg: "register",
+        run: &execute_register/2
+      },
+      %{
+        name: "jumps.show",
+        doc: "Show the jump list of this window: the places CTRL-O and CTRL-I go to",
+        ex: ~w(jumps),
+        run: &jumps/2
+      },
+      %{
+        name: "jumps.clear",
+        doc: "Empty the jump list of this window",
+        ex: ~w(clearjumps),
+        run: &clear_jumps/2
+      },
+      %{
+        name: "changes.show",
+        doc: "Show the change list of this buffer: the places g; and g, go to",
+        ex: ~w(changes),
+        run: &changes/2
+      },
+      %{
+        name: "marks.show",
+        doc: "Show the marks that are set, or those named",
+        ex: ~w(marks),
+        run: &marks/2
+      },
+      %{
+        name: "marks.set",
+        doc: "Set a mark on a line: the last line of the range, or the cursor's",
+        ex: ~w(mark k),
+        arg: "mark",
+        run: &mark/2
+      },
+      %{
+        name: "marks.delete",
+        doc: "Delete the marks named (a-d for a to d); with ! the marks a to z",
+        ex: ~w(delmarks),
+        arg: "marks",
+        run: &delmarks/2
       },
       %{
         name: "settings.set",
@@ -790,6 +836,192 @@ defmodule VimScenic.Runtime.Commands do
       end
 
     Session.info(s, Enum.join(["Type Name Content" | lines], "\n"))
+  end
+
+  # `:[addr]@{register}`: the cursor goes to the line given, and each line
+  # of the register is then a command line. With no register it is the one
+  # run last (`:@@` says so outright).
+  defp execute_register(s, args) do
+    register =
+      case String.trim(args.arg) do
+        "" -> "@"
+        name -> String.first(name)
+      end
+
+    view = Document.view(elem(Session.doc_of(s), 1).pid, Session.focus(s))
+    {_, col} = view.cursor
+
+    case range_line(view, Map.get(args, :range)) do
+      {:error, message} ->
+        {:error, message}
+
+      line ->
+        s =
+          if line,
+            do: elem(Session.buf(s, {:goto, {min(max(line, 0), view.lines - 1), col}}), 1),
+            else: s
+
+        elem(VimScenic.Runtime.Macros.execute(s, register, 1, ex: true), 1)
+    end
+  end
+
+  # The line the last address of a range names: nil with no range, and an
+  # error for a mark that is not set.
+  defp range_line(_view, nil), do: nil
+
+  defp range_line(view, {_, address}) do
+    {cursor_line, _} = view.cursor
+
+    case address do
+      {:abs, n} -> n
+      {:cur, off} -> cursor_line + off
+      {:last, off} -> view.lines - 1 + off
+      {:mark, mark, off} -> mark_line(view, mark, off)
+    end
+  end
+
+  # `:jumps` and `:changes`, as Vim prints them: how far each place is from
+  # the one the window is at (which has a `>`), its line and column, and
+  # the text of its line, or the name of the file for a place in another
+  # buffer. A `>` on a line of its own says the window is past the newest
+  # place.
+  defp jumps(s, _args) do
+    # (the places that say the same as a later one go for good, as in Vim)
+    s = elem(Session.buf(s, :tidy_jumps), 1)
+    {places, at} = Session.lists(s).jumps
+    Session.info(s, listed(" jump line  col file/text", places, at, 2, s))
+  end
+
+  defp changes(s, _args) do
+    {places, at} = Session.lists(s).changes
+    Session.info(s, listed("change line  col text", places, at, 3, s))
+  end
+
+  defp listed(title, places, at, width, s) do
+    {cols, _rows} = s.size
+
+    rows =
+      for {%{at: {line, col}, text: text}, i} <- Enum.with_index(places) do
+        row =
+          "#{if i == at, do: ">", else: " "} #{String.pad_leading("#{abs(i - at)}", width)} " <>
+            "#{String.pad_leading("#{line + 1}", 5)} #{String.pad_leading("#{col}", 4)} " <>
+            String.trim_leading(text)
+
+        String.slice(row, 0, cols - 1)
+      end
+
+    Enum.join([title | rows] ++ if(at == length(places), do: [">"], else: []), "\n")
+  end
+
+  defp clear_jumps(s, _args), do: elem(Session.buf(s, :clear_jumps), 1)
+
+  # `:marks`, as Vim prints it: the name, the line and the column, and the
+  # text of the line the mark is on, or the name of the file for a mark in
+  # another one. With an argument, only the marks it names.
+  defp marks(s, args) do
+    wanted = args.arg |> String.replace("`", "'") |> String.graphemes()
+    {cols, _rows} = s.size
+
+    rows =
+      for {name, {line, col}, text} <- Session.marks(s), wanted == [] or name in wanted do
+        row =
+          " #{name} #{String.pad_leading("#{line + 1}", 6)} #{String.pad_leading("#{col}", 4)} " <>
+            String.trim_leading(text)
+
+        String.slice(row, 0, cols - 1)
+      end
+
+    case rows do
+      [] when wanted != [] -> {:error, "E283: No marks matching \"#{args.arg}\""}
+      _ -> Session.info(s, Enum.join(["mark line  col file/text" | rows], "\n"))
+    end
+  end
+
+  # `:mark x`, `:k x` and `:kx`: the mark goes on the last line of the range
+  # (the cursor's line with none), in its first column.
+  defp mark(s, args) do
+    name = String.trim(args.arg)
+
+    cond do
+      name == "" ->
+        {:error, "E471: Argument required"}
+
+      String.length(name) > 1 ->
+        {:error, "E488: Trailing characters: #{name}"}
+
+      name =~ ~r/^[a-zA-Z0-9'`\[\]<>]$/ ->
+        view = Document.view(elem(Session.doc_of(s), 1).pid, Session.focus(s))
+        {cursor_line, _} = view.cursor
+        last = view.lines - 1
+        line = range_line(view, Map.get(args, :range)) || cursor_line
+
+        case line do
+          {:error, message} ->
+            {:error, message}
+
+          line ->
+            pos = {line |> max(0) |> min(last), 0}
+            elem(Session.buf(s, {:set_mark, name, pos}), 1)
+        end
+
+      true ->
+        {:error, "E191: Argument must be a letter or forward/backward quote"}
+    end
+  end
+
+  defp mark_line(view, name, off) do
+    case view.marks[if(name == "`", do: "'", else: name)] do
+      {line, _} -> line + off
+      nil -> {:error, "E20: Mark not set"}
+    end
+  end
+
+  # `:delmarks a b`, `:delmarks a-d`, `:delmarks!`. The marks named before
+  # one that cannot be are gone all the same, as in Vim.
+  defp delmarks(s, %{bang: true} = args) do
+    if String.trim(args.arg) == "",
+      do: Session.delete_marks(s, Marks.lower()),
+      else: {:error, "E474: Invalid argument"}
+  end
+
+  defp delmarks(s, args) do
+    case String.trim(args.arg) do
+      "" ->
+        {:error, "E471: Argument required"}
+
+      arg ->
+        {names, error} = delmarks_named(String.graphemes(arg), [])
+        s = Session.delete_marks(s, Enum.reverse(names))
+        if error, do: Session.error(s, error), else: s
+    end
+  end
+
+  defp delmarks_named([], names), do: {names, nil}
+  defp delmarks_named([" " | rest], names), do: delmarks_named(rest, names)
+
+  defp delmarks_named([from, "-", to | rest] = all, names) do
+    kind = fn c ->
+      cond do
+        c =~ ~r/^[a-z]$/ -> :lower
+        c =~ ~r/^[A-Z]$/ -> :upper
+        c =~ ~r/^[0-9]$/ -> :digit
+        true -> nil
+      end
+    end
+
+    if kind.(from) != nil and kind.(from) == kind.(to) and from <= to do
+      <<a>> = from
+      <<b>> = to
+      delmarks_named(rest, Enum.reverse(Enum.map(a..b, &<<&1>>)) ++ names)
+    else
+      {names, "E475: Invalid argument: #{Enum.join(all)}"}
+    end
+  end
+
+  defp delmarks_named([name | rest] = all, names) do
+    if name =~ ~r/^[a-zA-Z0-9"^.\[\]<>]$/,
+      do: delmarks_named(rest, [name | names]),
+      else: {names, "E475: Invalid argument: #{Enum.join(all)}"}
   end
 
   # a control character as Vim shows it: ^J for a line break, ^I for a tab

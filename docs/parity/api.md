@@ -14,7 +14,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-171 entries: 2 done, 135 to do, 9 adapted, 25 excluded.
+171 entries: 3 done, 4 partial, 130 to do, 9 adapted, 25 excluded.
 
 The Elixir API (step 6.3) covers each of these under its own name; `VimScenic.API.Nvim` offers them under Neovim's names.
 
@@ -25,7 +25,7 @@ The Elixir API (step 6.3) covers each of these under its own name; `VimScenic.AP
 | to do | `nvim_create_buf()` | Creates a new, empty, unnamed buffer. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_del_current_line()` | Deletes the current line. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_del_keymap()` | Unmaps a global \|mapping\| for the given mode. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `nvim_del_mark()` | Deletes an uppercase/file named mark. See \|mark-motions\|. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| done | `nvim_del_mark()` | Deletes an uppercase/file named mark. See \|mark-motions\|. | [6.3](phase-6-plugin-platform.md#63-editor-api) | as delete_marks([name]): a mark A-Z is deleted wherever it is |
 | to do | `nvim_del_var()` | Removes a global (g:) variable. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_echo()` | Prints a message given by a list of `[text, hl_group]` "chunks". Emits a | [6.5](phase-6-plugin-platform.md#65-floating-windows-and-ui-hooks) |  |
 | to do | `nvim_eval_statusline()` | Evaluates statusline string. | [6.5](phase-6-plugin-platform.md#65-floating-windows-and-ui-hooks) |  |
@@ -44,7 +44,7 @@ The Elixir API (step 6.3) covers each of these under its own name; `VimScenic.AP
 | to do | `nvim_get_hl_id_by_name()` | Gets a highlight group by name | [6.4](phase-6-plugin-platform.md#64-decorations) |  |
 | to do | `nvim_get_hl_ns()` | Gets the active highlight namespace. | [6.4](phase-6-plugin-platform.md#64-decorations) |  |
 | to do | `nvim_get_keymap()` | Gets a list of global (non-buffer-local) \|mapping\| definitions. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `nvim_get_mark()` | Returns a `(row, col, buffer, buffername)` tuple representing the position | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| partial | `nvim_get_mark()` | Returns a `(row, col, buffer, buffername)` tuple representing the position | [6.3](phase-6-plugin-platform.md#63-editor-api) | marks/0 lists a mark A-Z with its file's name; mark/1 answers only for a mark in the focused buffer |
 | to do | `nvim_get_mode()` | Gets the current \|mode()\|. "blocking" is true if Nvim is waiting for | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | adapted | `nvim_get_proc()` | Gets info describing process `pid`. | [6.9](phase-6-plugin-platform.md#69-remote-control) | over the remote socket; process info comes from the BEAM and the OS |
 | adapted | `nvim_get_proc_children()` | Gets the immediate children of process `pid`. | [6.9](phase-6-plugin-platform.md#69-remote-control) | over the remote socket; process info comes from the BEAM and the OS |
@@ -108,14 +108,14 @@ The Elixir API (step 6.3) covers each of these under its own name; `VimScenic.AP
 | to do | `nvim_buf_attach()` | Activates \|api-buffer-updates\| events on a channel, or as Lua callbacks. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_call()` | Calls function `fn` in the context of buffer `buf` and returns its result | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_del_keymap()` | Unmaps a buffer-local \|mapping\| for the given mode. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `nvim_buf_del_mark()` | Deletes a named mark in the buffer. See \|mark-motions\|. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| partial | `nvim_buf_del_mark()` | Deletes a named mark in the buffer. See \|mark-motions\|. | [6.3](phase-6-plugin-platform.md#63-editor-api) | as delete_marks([name]), in the focused buffer |
 | to do | `nvim_buf_del_var()` | Removes a buffer-scoped (b:) variable | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_delete()` | Deletes a buffer and its metadata (like \|:bwipeout\|). | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_detach()` | Deactivates buffer-update events on the channel. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_get_changedtick()` | Gets a changed tick of a buffer | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_get_keymap()` | Gets a list of buffer-local \|mapping\| definitions. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_get_lines()` | Gets a line-range from the buffer. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `nvim_buf_get_mark()` | Returns a `(row,col)` tuple representing the position of the named mark. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| partial | `nvim_buf_get_mark()` | Returns a `(row,col)` tuple representing the position of the named mark. | [6.3](phase-6-plugin-platform.md#63-editor-api) | as mark(name): {line, column} of the focused buffer, both counted from 1, or nil |
 | to do | `nvim_buf_get_name()` | Gets the full/absolute filepath of the buffer, or the buffer name for | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_get_offset()` | Returns the byte offset of a line (0-indexed). \|api-indexing\| | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_get_text()` | Gets a range from the buffer (may be partial lines, unlike | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
@@ -125,7 +125,7 @@ The Elixir API (step 6.3) covers each of these under its own name; `VimScenic.AP
 | to do | `nvim_buf_line_count()` | Returns the number of lines in the given buffer. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_set_keymap()` | Sets a buffer-local \|mapping\| for the given mode. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_set_lines()` | Sets (replaces) a line-range in the buffer. | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
-| to do | `nvim_buf_set_mark()` | Sets a named mark in the given buffer, all marks are allowed | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| partial | `nvim_buf_set_mark()` | Sets a named mark in the given buffer, all marks are allowed | [6.3](phase-6-plugin-platform.md#63-editor-api) | as set_mark(name, {line, column}), in the focused buffer |
 | to do | `nvim_buf_set_name()` | Sets the full file name for a buffer, like \|:file_f\| | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_set_text()` | Sets (replaces) a range in the buffer | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `nvim_buf_set_var()` | Sets a buffer-scoped (b:) variable | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |

@@ -19,7 +19,7 @@ defmodule VimScenic.Parity do
 
   alias VimScenic.{Oracle, Sim}
 
-  @fields [:lines, :cursor, :mode, :registers]
+  @fields [:lines, :cursor, :mode, :registers, :marks, :jumps, :changes]
 
   @doc "Load the fixture into VimScenic's core, type `keys`, and read the state back."
   @spec run(String.t() | {[String.t()], {non_neg_integer, non_neg_integer}}, String.t(), keyword) ::
@@ -44,14 +44,36 @@ defmodule VimScenic.Parity do
       |> Sim.start(rows: opts[:rows] || 20, cols: opts[:cols] || 80, options: options)
       |> Sim.keys(keys)
 
-    state(sim, opts[:registers])
+    sim |> state(opts[:registers], opts[:marks] || []) |> Map.merge(lists(sim, opts[:lists]))
+  end
+
+  # The jump list and the change list, as the oracle reads Neovim's: each
+  # place `{line, column}`, the column no further than its line reaches.
+  defp lists(_sim, falsy) when falsy in [nil, false], do: %{jumps: nil, changes: nil}
+
+  defp lists(sim, true) do
+    lines = String.split(Sim.text(sim), "\n")
+
+    # (a place on a line that is no longer there is read at column 0)
+    place = fn {l, c} ->
+      {l, min(c, lines |> Enum.at(l, "") |> String.length())}
+    end
+
+    {jumps, at} = VimScenic.Core.Buffer.jumplist(sim.buf, Sim.view_id())
+    {changes, change} = VimScenic.Core.Buffer.changelist(sim.buf, Sim.view_id())
+
+    %{
+      jumps: {Enum.map(jumps, &place.(&1.at)), at},
+      changes: {Enum.map(changes, place), change}
+    }
   end
 
   @doc "The state of a `VimScenic.Sim` in the oracle's shape, with the registers named (all, unless said)."
-  @spec state(Sim.t(), [String.t()] | nil) :: map
-  def state(%Sim{} = sim, names \\ nil) do
+  @spec state(Sim.t(), [String.t()] | nil, [String.t()]) :: map
+  def state(%Sim{} = sim, names \\ nil, marked \\ []) do
     registers = VimScenic.Core.Registers.to_map(sim.registers)
     names = names || Map.keys(registers)
+    lines = String.split(Sim.text(sim), "\n")
 
     %{
       lines: String.split(Sim.text(sim), "\n"),
@@ -59,8 +81,21 @@ defmodule VimScenic.Parity do
       mode: mode(sim.vim),
       top: Sim.view(sim).top,
       registers: for(name <- names, reg = registers[name], into: %{}, do: {name, register(reg)}),
+      marks: marks(sim, marked, lines),
       error: List.first(sim.errors)
     }
+  end
+
+  # The marks named that are set, read as Neovim's getcharpos() reads them:
+  # a mark below the last line is measured against the last line, and a
+  # column past the end of the line is brought into it.
+  defp marks(sim, names, lines) do
+    all = VimScenic.Core.Buffer.marks(sim.buf, Sim.view_id())
+
+    for name <- names, {l, c} <- [all[name]], into: %{} do
+      length = lines |> Enum.at(min(l, length(lines) - 1)) |> String.length()
+      {name, {l, VimScenic.Core.Marks.shown(c, length)}}
+    end
   end
 
   # Neovim's own names for the modes: `mode(1)`.
@@ -68,12 +103,14 @@ defmodule VimScenic.Parity do
     if VimScenic.Core.Vim.label(vim) == "O-PENDING", do: "no", else: "n"
   end
 
-  defp mode(%{mode: :insert}), do: "i"
-  defp mode(%{mode: :visual}), do: "v"
-  defp mode(%{mode: :visual_line}), do: "V"
-  defp mode(%{mode: :cmdline}), do: "c"
+  defp mode(vim), do: VimScenic.Core.Vim.mode_name(vim)
 
   defp register(%{text: text, linewise: true}), do: {String.split(text, "\n"), :line}
+
+  # (Vim keeps a block's width as one less than its cells, and says the cells)
+  defp register(%{text: text, block: width}) when is_integer(width),
+    do: {String.split(text, "\n"), {:block, width + 1}}
+
   defp register(%{text: text}), do: {String.split(text, "\n"), :char}
 
   @doc """

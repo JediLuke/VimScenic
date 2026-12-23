@@ -77,17 +77,14 @@ defmodule VimScenic.Core.Ex do
   end
 
   @doc """
-  Whether the editor can find the lines a range names. Marks other than
-  those of the last selection, and patterns used as addresses, are parsed
-  and not yet followed; a range that uses one is refused, with the reason,
-  so that it is never read as some other line.
+  Whether the editor can find the lines a range names. Patterns used as
+  addresses are parsed and not yet followed; a range that uses one is
+  refused, with the reason, so that it is never read as some other line.
+  (Whether a mark is set is the buffer's to say.)
   """
   @spec check_range(range | nil) :: :ok | {:error, String.t()}
   def check_range({a, b}), do: with(:ok <- check_address(a), do: check_address(b))
   def check_range(_), do: :ok
-
-  defp check_address({:mark, name, _}) when name not in ["<", ">"],
-    do: {:error, "Marks are not in this version"}
 
   defp check_address({:pattern, _, _, _}),
     do: {:error, "A pattern as a line address is not in this version"}

@@ -95,7 +95,12 @@ defmodule VimScenic.Core.Events do
     "InsertEnter" => "Insert mode is being entered",
     "InsertLeave" => "Insert mode was left",
     "InsertLeavePre" => "Insert mode is about to be left",
+    "MarkSet" =>
+      "A mark a-z or A-Z was set or deleted; the pattern is its name, and v:event says where",
     "ModeChanged" => "The mode changed; the pattern is old:new, as n:i",
+    "RecordingEnter" => "Keys begin to be recorded into a register (q)",
+    "RecordingLeave" =>
+      "Recording is ending; v:event has the register's name and the keys that were recorded",
     "OptionSet" =>
       "An option was set; the pattern is its name, and v:option_new and v:option_old its values",
     "SafeState" => "Nothing is half typed and the editor is about to wait for a key",

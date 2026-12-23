@@ -165,7 +165,7 @@ defmodule VimScenic.Runtime.MenuBar do
     # Over a selection the command line starts with its range, and an item
     # can say what to type after that instead.
     {s, text} =
-      if s.vim.mode in [:visual, :visual_line] and item[:visual_ex],
+      if s.vim.mode in [:visual, :visual_line, :visual_block] and item[:visual_ex],
         do: {s, item.visual_ex},
         else: {Session.leave_mode(s), text}
 

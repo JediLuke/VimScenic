@@ -119,10 +119,12 @@ defmodule VimScenic.Core.MiscTest do
     test "addresses the editor parses and cannot follow yet are refused by name" do
       assert {:ok, %{range: {{:mark, "a", 0}, {:mark, "a", 0}}}} = Ex.parse("'a")
 
-      assert Ex.check_range({{:mark, "a", 0}, {:mark, "a", 0}}) ==
-               {:error, "Marks are not in this version"}
-
+      # a mark is followed: whether it is set is the buffer's to say
+      assert Ex.check_range({{:mark, "a", 0}, {:mark, "a", 0}}) == :ok
       assert Ex.check_range({{:mark, "<", 0}, {:mark, ">", 0}}) == :ok
+
+      assert Ex.check_range({{:pattern, "two", :forward, 0}, {:cur, 0}}) ==
+               {:error, "A pattern as a line address is not in this version"}
 
       assert {:ok, %{range: {{:pattern, "two", :forward, 0}, _}, name: ""}} = Ex.parse("/two/")
       assert {:ok, %{range: {{:pattern, "a/b", :backward, 1}, _}, name: "d"}} = Ex.parse("?a/b?+1d")

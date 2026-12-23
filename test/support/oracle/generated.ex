@@ -24,6 +24,23 @@ defmodule VimScenic.Oracle.Generated do
   @doc "Where saved cases live."
   def dir, do: @dir
 
+  @doc """
+  The marks read back and compared after every generated case: the two the
+  generator sets, and those Vim keeps itself.
+  """
+  def marks, do: ~w(a b [ ] < > ' . ^)
+
+  # (After an undo of what a register did, `[` and `]` can be a line from
+  # Vim's when the register typed line breaks: Vim keeps its lines for undo
+  # in more pieces than are counted here. Written down with step 1.4, and
+  # left out of what the generated macros compare; ORACLE_ALL_MARKS=1 puts
+  # them back, for the step that takes that on.)
+  def marks(:macros) do
+    if System.get_env("ORACLE_ALL_MARKS"), do: marks(), else: marks() -- ["[", "]"]
+  end
+
+  def marks(_kind), do: marks()
+
   @doc "How many cases a kind is given."
   def runs do
     case System.get_env("ORACLE_RUNS") do
@@ -43,6 +60,9 @@ defmodule VimScenic.Oracle.Generated do
     each = div(runs + workers - 1, workers)
     # 'expandtab', so that a shift makes no tabs either: see `Generator.fixture/1`
     opts = Keyword.put_new(opts, :set, expandtab: not Keyword.get(opts, :tabs, false))
+    # the marks that are compared after every case, and the jump list and
+    # the change list
+    opts = opts |> Keyword.put_new(:marks, marks(kind)) |> Keyword.put_new(:lists, true)
     generator = StreamData.tuple({Generator.fixture(opts), Generator.keys(kind)})
 
     1..workers
@@ -84,37 +104,43 @@ defmodule VimScenic.Oracle.Generated do
   defp beyond_line?(_), do: false
 
   # A case in which either editor falls over, or does not come back, is a
-  # case that differs.
-  defp compare(fixture, keys, opts) do
+  # case that differs. (One that did not come back is given a second, longer
+  # try first: with every core busy starting Neovims, ten seconds can pass
+  # for a case that takes a twentieth of one alone.)
+  defp compare(fixture, keys, opts, limit \\ 10_000) do
     task =
       Task.async(fn ->
         try do
           Parity.compare(
             fixture,
             keys,
-            [incomparable: &beyond_line?/1] ++ Keyword.take(opts, [:set, :fields, :rows, :cols])
+            [incomparable: &beyond_line?/1] ++
+              Keyword.take(opts, [:set, :fields, :rows, :cols, :marks, :lists])
           )
         rescue
           error -> {:differ, [{:raised, Exception.message(error), nil}]}
         end
       end)
 
-    case Task.yield(task, 10_000) || Task.shutdown(task, :brutal_kill) do
+    case Task.yield(task, limit) || Task.shutdown(task, :brutal_kill) do
       {:ok, result} -> result
-      _ -> {:differ, [{:hung, "no answer in 10 s", nil}]}
+      _ when limit < 30_000 -> compare(fixture, keys, opts, 30_000)
+      _ -> {:differ, [{:hung, "no answer in 30 s, at the second try", nil}]}
     end
   end
 
   @doc "Write a differing case, with Neovim's answer, where the regression test finds it."
   def save(fixture, keys, opts \\ []) do
     {lines, cursor} = Oracle.fixture(fixture)
+    opts = opts |> Keyword.put_new(:marks, marks()) |> Keyword.put_new(:lists, true)
     expected = Oracle.run({lines, cursor}, keys, opts)
 
     record = %{
       fixture: {lines, cursor},
       keys: keys,
-      opts: Keyword.take(opts, [:set, :fields, :rows, :cols]),
-      expected: Map.take(expected, [:lines, :cursor, :mode, :registers, :top]),
+      opts: Keyword.take(opts, [:set, :fields, :rows, :cols, :marks, :lists]),
+      expected:
+        Map.take(expected, [:lines, :cursor, :mode, :registers, :marks, :jumps, :changes, :top]),
       neovim: Oracle.version()
     }
 

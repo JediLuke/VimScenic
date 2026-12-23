@@ -561,13 +561,7 @@ defmodule VimScenic.Runtime.CommandsTest do
 
   describe "keys this version does not have" do
     for {keys, what} <- [
-          {"ma", "Marks are"},
-          {"'a", "Marks are"},
-          {"`a", "Marks are"},
-          {"qa", "Macros are"},
-          {"@a", "Macros are"},
-          {"R", "Replace mode is"},
-          {"<C-v>", "Visual block mode is"}
+          {"R", "Replace mode is"}
         ] do
       test "#{keys} says so and does nothing else" do
         ex("e a.txt")

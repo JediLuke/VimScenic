@@ -145,7 +145,9 @@ defmodule VimScenic.Runtime.Mappings do
 
       true ->
         expects = Vim.expects(s.vim)
-        %{modes: modes(s, expects), zero: expects.zero, command: expects.command}
+        # (the character `f`, `t` or `r` takes: a recording says where one was)
+        text = expects.map == nil and not expects.command and s.vim.mode not in [:insert, :cmdline]
+        %{modes: modes(s, expects), zero: expects.zero, command: expects.command, text: text}
     end
   end
 
@@ -181,6 +183,7 @@ defmodule VimScenic.Runtime.Mappings do
     mode =
       case s.vim.mode do
         :visual_line -> :visual
+        :visual_block -> :visual
         mode -> mode
       end
 

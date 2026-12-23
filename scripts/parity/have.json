@@ -388,8 +388,8 @@
    "section": "normal",
    "tag": "CTRL-V",
    "key": "CTRL-V",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:462, lib/vim_scenic/runtime/workspace.ex:373; test/runtime/commands_test.exs:532; ran: <C-v> -> {:unsupported, \"Visual block mode is\"} [message: Visual block mode is not in this version]",
+   "status": "have",
+   "evidence": "test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
    "note": ""
   },
   {
@@ -412,8 +412,8 @@
    "section": "normal",
    "tag": "CTRL-\\_CTRL-N",
    "key": "CTRL-\\ CTRL-N",
-   "status": "missing",
-   "evidence": "ran: '|a' <C-\\><C-n> -> '|a'",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
    "note": ""
   },
   {
@@ -468,81 +468,81 @@
    "section": "normal",
    "tag": "'",
    "key": "'{a-zA-Z0-9}",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:538-542; test/runtime/commands_test.exs:527; ran: 'a -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "to the first non-blank of the mark's line, linewise for an operator; a mark A-Z in another file opens the file. E20 for a mark that is not set, E78 for a name that is no mark. Not yet: 0-9 are set by nothing until there is a ShaDa file (step 5.4)"
   },
   {
    "section": "normal",
    "tag": "''",
    "key": "''",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '' -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "where the cursor was before the last jump: G gg / ? n N * # % { } H M L, a jump to a mark, :s, undo and redo are jumps. A jump that goes nowhere leaves it as it was"
   },
   {
    "section": "normal",
    "tag": "'(",
    "key": "'(",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '( -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "missing",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "answered as not built: with the sentence motions (step 1.7)"
   },
   {
    "section": "normal",
    "tag": "')",
    "key": "')",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '( -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "missing",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "answered as not built: with the sentence motions (step 1.7)"
   },
   {
    "section": "normal",
    "tag": "'<",
    "key": "'<",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '< -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "the two ends of the last Visual area, which belongs to the buffer; after a put over a selection, of what was put"
   },
   {
    "section": "normal",
    "tag": "'>",
    "key": "'>",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '< -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "the two ends of the last Visual area, which belongs to the buffer; after a put over a selection, of what was put"
   },
   {
    "section": "normal",
    "tag": "'[",
    "key": "'[",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '[ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "the first and last character of the text last changed, yanked, put or typed, as each of Vim's commands leaves them"
   },
   {
    "section": "normal",
    "tag": "']",
    "key": "']",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '[ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "the first and last character of the text last changed, yanked, put or typed, as each of Vim's commands leaves them"
   },
   {
    "section": "normal",
    "tag": "'{",
    "key": "'{",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '{ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "where { and } would go from the cursor"
   },
   {
    "section": "normal",
    "tag": "'}",
    "key": "'}",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ' ); ran: '{ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "where { and } would go from the cursor"
   },
   {
    "section": "normal",
@@ -581,8 +581,8 @@
    "tag": ".",
    "key": ".",
    "status": "partial",
-   "evidence": "test/oracle/corrections_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
-   "note": "a count replaces the old one for operators, p/P, J, ~, r and inserts. What is done to a selection is not repeated (step 1.15), and a Backspace that reached back before where the insert began is typed again on each count"
+   "evidence": "test/oracle/corrections_test.exs and test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "a count replaces the old one for operators, p/P, J, ~, r and inserts; after an operation on a selection the keys of the selection and the operation are typed again (Neovim's rule). Not yet: a Backspace that reached back before where the insert began is typed again on each count (step 1.15)"
   },
   {
    "section": "normal",
@@ -756,25 +756,25 @@
    "section": "normal",
    "tag": "@",
    "key": "@{a-z}",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:453-457; test/runtime/commands_test.exs:530; ran: @a -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/typeahead.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/macros.ex; test/oracle/macros_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/macros_test.exs, test/runtime/macros_test.exs",
+   "note": "a register's text is read as keys, as a mapping's right side is, N times; a failing command drops the rest and the remaining times; all it changes is one undo step. Registers 0-9 a-z A-Z \" . - * + =; E354 for % and #"
   },
   {
    "section": "normal",
    "tag": "@:",
    "key": "@:",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:456; ran: @: -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/typeahead.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/macros.ex; test/oracle/macros_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/macros_test.exs, test/runtime/macros_test.exs",
+   "note": "the last command line again, N times; E30 when there is none. @@ after it repeats it"
   },
   {
    "section": "normal",
    "tag": "@@",
    "key": "@@",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:456; ran: @@ -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/typeahead.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/macros.ex; test/oracle/macros_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/macros_test.exs, test/runtime/macros_test.exs",
+   "note": "the register @ read last, N times; E748 when none was"
   },
   {
    "section": "normal",
@@ -1012,81 +1012,81 @@
    "section": "normal",
    "tag": "`",
    "key": "`{a-zA-Z0-9}",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:538-542; test/runtime/commands_test.exs:528; ran: `a -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "to the mark itself, exclusive for an operator, and what it deletes goes to register 1"
   },
   {
    "section": "normal",
    "tag": "`(",
    "key": "`(",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `( -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "missing",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "answered as not built: with the sentence motions (step 1.7)"
   },
   {
    "section": "normal",
    "tag": "`)",
    "key": "`)",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `( -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "missing",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "answered as not built: with the sentence motions (step 1.7)"
   },
   {
    "section": "normal",
    "tag": "`<",
    "key": "`<",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `< -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "the two ends of the last Visual area, which belongs to the buffer; after a put over a selection, of what was put"
   },
   {
    "section": "normal",
    "tag": "`>",
    "key": "`>",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `< -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "the two ends of the last Visual area, which belongs to the buffer; after a put over a selection, of what was put"
   },
   {
    "section": "normal",
    "tag": "`[",
    "key": "`[",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `[ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "the first and last character of the text last changed, yanked, put or typed, as each of Vim's commands leaves them"
   },
   {
    "section": "normal",
    "tag": "`]",
    "key": "`]",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `[ -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "the first and last character of the text last changed, yanked, put or typed, as each of Vim's commands leaves them"
   },
   {
    "section": "normal",
    "tag": "``",
    "key": "\"``\"",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `` -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "where the cursor was before the last jump: G gg / ? n N * # % { } H M L, a jump to a mark, :s, undo and redo are jumps. A jump that goes nowhere leaves it as it was"
   },
   {
    "section": "normal",
    "tag": "`{",
    "key": "`{",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `} -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "where { and } would go from the cursor"
   },
   {
    "section": "normal",
    "tag": "`}",
    "key": "`}",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:541-542 (any key after ` ); ran: `} -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "where { and } would go from the cursor"
   },
   {
    "section": "normal",
@@ -1204,9 +1204,9 @@
    "section": "normal",
    "tag": "m",
    "key": "m{A-Za-z}",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:504-508; test/runtime/commands_test.exs:526; ran: ma -> {:unsupported, \"Marks are\"} [message: Marks are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "m{a-z} for the buffer, m{A-Z} for the editor (the file goes with it), m' and m` the place before the last jump, m[ m] m< m>. Marks move with the text as Vim moves them, and undo puts back those a change took away"
   },
   {
    "section": "normal",
@@ -1236,17 +1236,17 @@
    "section": "normal",
    "tag": "q",
    "key": "q{0-9a-zA-Z\"}",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:447-451; test/runtime/commands_test.exs:529; ran: qa -> {:unsupported, \"Macros are\"} [message: Macros are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/typeahead.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/macros.ex; test/oracle/macros_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/macros_test.exs, test/runtime/macros_test.exs",
+   "note": "the keys typed from here on are kept, as typed and before any mapping; a capital adds to the register; \" is register 0, as in Vim. While a register is being run q does nothing"
   },
   {
    "section": "normal",
    "tag": "q",
    "key": "q",
-   "status": "stub",
-   "evidence": "lib/vim_scenic/core/vim.ex:447-448; test/runtime/commands_test.exs:546; ran: '|abcdef' qaxqx -> '|cdef' [message: Macros are not in this version]",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/typeahead.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/macros.ex; test/oracle/macros_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/macros_test.exs, test/runtime/macros_test.exs",
+   "note": "ends the recording: the keys are the register's text, the q that ended it left out. A key that types nothing is U+0080 and Vim's two characters, where Vim has the byte 0x80"
   },
   {
    "section": "normal",
@@ -1278,7 +1278,7 @@
    "key": "r{char}",
    "status": "have",
    "evidence": "lib/vim_scenic/core/vim.ex:410-416, lib/vim_scenic/core/buffer.ex:338-345; test/support/test_helpers/grammar.ex:125 'r' (passes in the pure core); test/support/test_helpers/grammar.ex:126 '3r' (passes in the pure core); test/support/test_helpers/grammar.ex:127 'r with too large a count' (passes in the pure core)",
-   "note": "r<CR> (replace with a line break) is not accepted: ran: 'a|b' r<CR> -> 'a|b'"
+   "note": "r<CR> (replace with a line break) and r<Tab> are not accepted (step 1.8): ran: 'a|b' r<CR> -> 'a|b'"
   },
   {
    "section": "normal",
@@ -2012,9 +2012,9 @@
    "section": "g",
    "tag": "g'",
    "key": "g'{mark}",
-   "status": "missing",
-   "evidence": "ran: '|abc' g'a -> 'a|bc' (insert mode)",
-   "note": ""
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "as ' but the mark '' is left alone"
   },
   {
    "section": "g",
@@ -2085,8 +2085,8 @@
    "tag": "gv",
    "key": "gv",
    "status": "have",
-   "evidence": "lib/vim_scenic/core/vim.ex:429, lib/vim_scenic/core/buffer.ex:595-607; test/support/test_helpers/grammar.ex:293 'gv selects the last selection again' (passes in the pure core); test/support/test_helpers/grammar.ex:294 'gv after a linewise selection' (passes in the pure core)",
-   "note": "normal mode only (in visual mode gv is ignored); the last selection is kept per pane and does not follow later edits"
+   "evidence": "lib/vim_scenic/core/buffer.ex; test/oracle/marks_test.exs, test/support/test_helpers/grammar.ex 'gv selects the last selection again'",
+   "note": "the last Visual area is the buffer's, as in Vim, and moves with the text; in Visual mode gv is ignored (Vim swaps the two areas)"
   },
   {
    "section": "g",
@@ -2169,6 +2169,30 @@
    "note": "a count (the line to show) is ignored; scrolloff is not applied until the cursor next moves"
   },
   {
+   "section": "z",
+   "tag": "zp",
+   "key": "zp",
+   "status": "have",
+   "evidence": "test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "z",
+   "tag": "zP",
+   "key": "zP",
+   "status": "have",
+   "evidence": "test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "z",
+   "tag": "zy",
+   "key": "zy",
+   "status": "have",
+   "evidence": "test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
    "section": "operator_pending",
    "tag": "o_v",
    "key": "v",
@@ -2196,8 +2220,8 @@
    "section": "visual",
    "tag": "v_CTRL-\\_CTRL-N",
    "key": "CTRL-\\ CTRL-N",
-   "status": "missing",
-   "evidence": "ran: '|abc\\nd' v<C-\\><C-n> -> 'abc\\n|d' (visual mode)",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
    "note": ""
   },
   {
@@ -2212,24 +2236,24 @@
    "section": "visual",
    "tag": "v_CTRL-G",
    "key": "CTRL-G",
-   "status": "missing",
-   "evidence": "ran: '|abc' v<C-g> -> '|abc' (visual mode)",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
    "note": ""
   },
   {
    "section": "visual",
    "tag": "v_<BS>",
    "key": "<BS>",
-   "status": "missing",
-   "evidence": "ran: 'ab|c' v<BS> -> 'a|bc' (visual mode)",
-   "note": "there is no Select mode; in visual mode <BS> moves left, as h"
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
   },
   {
    "section": "visual",
    "tag": "v_CTRL-V",
    "key": "CTRL-V",
-   "status": "missing",
-   "evidence": "ran: '|abc def' v<C-v>d -> '|bc def'",
+   "status": "have",
+   "evidence": "test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
    "note": ""
   },
   {
@@ -2268,9 +2292,9 @@
    "section": "visual",
    "tag": "v_b_A",
    "key": "A",
-   "status": "missing",
-   "evidence": "ran: '|abc' vAx -> '|bc'",
-   "note": ""
+   "status": "have",
+   "evidence": "test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "on a selection that is no block it types at its end, as in Vim"
   },
   {
    "section": "visual",
@@ -2292,9 +2316,9 @@
    "section": "visual",
    "tag": "v_b_I",
    "key": "I",
-   "status": "missing",
-   "evidence": "ran: 'a|bc' vIx -> 'a|c'",
-   "note": ""
+   "status": "have",
+   "evidence": "test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
+   "note": "on a selection that is no block it types before its first line, as in Vim"
   },
   {
    "section": "visual",
@@ -2308,8 +2332,8 @@
    "section": "visual",
    "tag": "v_O",
    "key": "O",
-   "status": "missing",
-   "evidence": "ran: '|abc' vlO -> 'a|bc' (visual mode)",
+   "status": "have",
+   "evidence": "test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
    "note": ""
   },
   {
@@ -2516,8 +2540,8 @@
    "section": "visual",
    "tag": "v_gv",
    "key": "gv",
-   "status": "missing",
-   "evidence": "ran: '|one two three' vey$vhgvd -> 'one two th|r'",
+   "status": "have",
+   "evidence": "test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic)",
    "note": ""
   },
   {
@@ -2668,8 +2692,8 @@
    "section": "visual",
    "tag": "v_r",
    "key": "r",
-   "status": "missing",
-   "evidence": "ran: '|abc' vlrx -> '|c'",
+   "status": "have",
+   "evidence": "test/oracle/visual_block_test.exs (run in Neovim v0.13.0 and in VimScenic); generated cases, test/oracle/generated_test.exs",
    "note": ""
   },
   {
@@ -4263,6 +4287,406 @@
    "status": "have",
    "evidence": "lib/vim_scenic/core/registers.ex, lib/vim_scenic/core/vim.ex, lib/vim_scenic/runtime/workspace.ex; test/oracle/registers_test.exs, test/runtime/registers_test.exs",
    "note": "as CTRL-R; CTRL-R CTRL-P too"
+  },
+  {
+   "section": "brackets",
+   "tag": "['",
+   "key": "['",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "among the marks a to z, with a count; with none to go to, the cursor's own line or place"
+  },
+  {
+   "section": "brackets",
+   "tag": "[`",
+   "key": "[`",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "among the marks a to z, with a count; with none to go to, the cursor's own line or place"
+  },
+  {
+   "section": "brackets",
+   "tag": "]'",
+   "key": "]'",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "among the marks a to z, with a count; with none to go to, the cursor's own line or place"
+  },
+  {
+   "section": "brackets",
+   "tag": "]`",
+   "key": "]`",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "among the marks a to z, with a count; with none to go to, the cursor's own line or place"
+  },
+  {
+   "section": "g",
+   "tag": "g`",
+   "key": "g`{mark}",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/marks.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/marks_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/marks_test.exs, test/runtime/marks_test.exs",
+   "note": "as ` but the mark '' is left alone"
+  },
+  {
+   "section": "ex",
+   "tag": ":marks",
+   "key": ":marks",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex, lib/vim_scenic/runtime/session.ex; test/runtime/marks_test.exs",
+   "note": "as Vim prints it: the name, line and column, and the line's text or the file's name, in Vim's order; an argument names the marks to list (E283 when none of them is set)"
+  },
+  {
+   "section": "ex",
+   "tag": ":mark",
+   "key": ":ma[rk]",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex, lib/vim_scenic/runtime/session.ex; test/runtime/marks_test.exs",
+   "note": "on the last line of the range, in its first column: a letter, a digit, ' ` [ ] < >"
+  },
+  {
+   "section": "ex",
+   "tag": ":k",
+   "key": ":k",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex, lib/vim_scenic/runtime/session.ex; test/runtime/marks_test.exs",
+   "note": "as :mark; :kx needs no space"
+  },
+  {
+   "section": "ex",
+   "tag": ":delmarks",
+   "key": ":delm[arks]",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex, lib/vim_scenic/runtime/session.ex; test/runtime/marks_test.exs",
+   "note": "names, ranges (a-d) and ! for a to z; what was named before a name that is no mark is deleted all the same, as in Vim"
+  },
+  {
+   "section": "events",
+   "tag": "MarkSet",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/runtime/session.ex, lib/vim_scenic/runtime/events.ex; test/runtime/marks_test.exs",
+   "note": "fires for m, :mark, :k, set_mark/2 and (with line and col 0) for :delmarks and delete_marks/1, for the marks a-z and A-Z; v:event has name, line and col. autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2"
+  },
+  {
+   "section": "api",
+   "tag": "nvim_buf_get_mark()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/marks_test.exs",
+   "note": "as mark(name): {line, column} of the focused buffer, both counted from 1, or nil"
+  },
+  {
+   "section": "api",
+   "tag": "nvim_buf_set_mark()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/marks_test.exs",
+   "note": "as set_mark(name, {line, column}), in the focused buffer"
+  },
+  {
+   "section": "api",
+   "tag": "nvim_buf_del_mark()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/marks_test.exs",
+   "note": "as delete_marks([name]), in the focused buffer"
+  },
+  {
+   "section": "api",
+   "tag": "nvim_del_mark()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/marks_test.exs",
+   "note": "as delete_marks([name]): a mark A-Z is deleted wherever it is"
+  },
+  {
+   "section": "api",
+   "tag": "nvim_get_mark()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/marks_test.exs",
+   "note": "marks/0 lists a mark A-Z with its file's name; mark/1 answers only for a mark in the focused buffer"
+  },
+  {
+   "section": "functions",
+   "tag": "getmarklist()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/marks_test.exs",
+   "note": "as marks/0: every mark that is set, with its line, column and text (or file); of the focused buffer and the editor only"
+  },
+  {
+   "section": "normal",
+   "tag": "CTRL-O",
+   "key": "CTRL-O",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/jumps.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/jumps_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/jumps_test.exs, test/runtime/jumps_test.exs",
+   "note": "back through the places jumps were made from, with a count; the first step back puts where the cursor is on the list, so that there is a way forward. A place in another buffer shows that buffer. In Visual mode it does nothing, as in Vim"
+  },
+  {
+   "section": "normal",
+   "tag": "CTRL-I",
+   "key": "CTRL-I",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/jumps.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/jumps_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/jumps_test.exs, test/runtime/jumps_test.exs",
+   "note": "forward in the jump list, with a count; the same key as <Tab> unless one of them is mapped"
+  },
+  {
+   "section": "normal",
+   "tag": "<Tab>",
+   "key": "<Tab>",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/jumps.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/jumps_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/jumps_test.exs, test/runtime/jumps_test.exs",
+   "note": "forward in the jump list, as CTRL-I"
+  },
+  {
+   "section": "g",
+   "tag": "g;",
+   "key": "g;",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/jumps.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/jumps_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/jumps_test.exs, test/runtime/jumps_test.exs",
+   "note": "back through the places changes were made, with a count; E662 at the start, E664 when there are none. Does not change the mark ''"
+  },
+  {
+   "section": "g",
+   "tag": "g,",
+   "key": "g,",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/jumps.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/jumps_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/jumps_test.exs, test/runtime/jumps_test.exs",
+   "note": "forward through the places changes were made, with a count; E663 at the end"
+  },
+  {
+   "section": "g",
+   "tag": "gi",
+   "key": "gi",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/jumps.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/jumps_test.exs (run in Neovim v0.13.0 and in VimScenic), test/core/jumps_test.exs, test/runtime/jumps_test.exs",
+   "note": "insert where Insert mode was last left (the mark '^), or at the cursor when it never was; a count types the text that many times"
+  },
+  {
+   "section": "ex",
+   "tag": ":jumps",
+   "key": ":ju[mps]",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex, lib/vim_scenic/runtime/session.ex; test/runtime/jumps_test.exs",
+   "note": "as Vim prints it: how far each place is from the window's, its line and column, and the line's text or the file's name; > marks the place the window is at"
+  },
+  {
+   "section": "ex",
+   "tag": ":clearjumps",
+   "key": ":cle[arjumps]",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex, lib/vim_scenic/runtime/session.ex; test/runtime/jumps_test.exs",
+   "note": "empties the window's jump list"
+  },
+  {
+   "section": "ex",
+   "tag": ":changes",
+   "key": ":changes",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex, lib/vim_scenic/runtime/session.ex; test/runtime/jumps_test.exs",
+   "note": "as Vim prints it: the places of the buffer's change list, and where the window is in it"
+  },
+  {
+   "section": "options",
+   "tag": "'jumpoptions'",
+   "key": "jop",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/core/jumps.ex; test/oracle/jumps_test.exs, test/core/jumps_test.exs",
+   "note": "stack is kept: a jump made after going back drops what lay ahead, and only a place right before its like is dropped. Not yet: view (the scroll position is not put back) and clean, which are taken and do nothing: a place in a buffer that is gone is stepped over"
+  },
+  {
+   "section": "functions",
+   "tag": "getjumplist()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/jumps_test.exs",
+   "note": "as jumplist/0: the places and where the focused window is in them; of the focused window only"
+  },
+  {
+   "section": "functions",
+   "tag": "getchangelist()",
+   "key": "",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/jumps_test.exs",
+   "note": "as changelist/0: the places and where the focused window is in them; of the focused buffer only"
+  },
+  {
+   "section": "ex",
+   "tag": ":@",
+   "key": ":@",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex, lib/vim_scenic/runtime/macros.ex; test/runtime/macros_test.exs",
+   "note": "each line of the register is a command line, after the cursor has gone to the line given; :@: is the last command line again"
+  },
+  {
+   "section": "ex",
+   "tag": ":@@",
+   "key": ":@@",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/commands.ex, lib/vim_scenic/runtime/macros.ex; test/runtime/macros_test.exs",
+   "note": "the register :@ (or @) ran last"
+  },
+  {
+   "section": "events",
+   "tag": "RecordingEnter",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/macros.ex; test/runtime/macros_test.exs",
+   "note": "when q begins a recording"
+  },
+  {
+   "section": "events",
+   "tag": "RecordingLeave",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/runtime/macros.ex; test/runtime/macros_test.exs",
+   "note": "when q ends one; data has regname and regcontents. A handler cannot yet change what is kept"
+  },
+  {
+   "section": "functions",
+   "tag": "reg_recording()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/macros_test.exs",
+   "note": "as reg_recording/0"
+  },
+  {
+   "section": "functions",
+   "tag": "reg_executing()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/macros_test.exs",
+   "note": "as reg_executing/0"
+  },
+  {
+   "section": "functions",
+   "tag": "reg_recorded()",
+   "key": "",
+   "status": "have",
+   "evidence": "lib/vim_scenic/api.ex; test/runtime/macros_test.exs",
+   "note": "as reg_recorded/0"
+  },
+  {
+   "section": "g",
+   "tag": "gH",
+   "key": "gH",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "g",
+   "tag": "gV",
+   "key": "gV",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": "only the key <Select> reads it: what puts that key at the end of a Visual-mode mapping used in Select mode comes with :vmap and :smap (step 2.5)"
+  },
+  {
+   "section": "g",
+   "tag": "g_CTRL-H",
+   "key": "g CTRL-H",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "g",
+   "tag": "gh",
+   "key": "gh",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "normal",
+   "tag": "<S-Down>",
+   "key": "<S-Down>",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": "a count is ignored, as for CTRL-F"
+  },
+  {
+   "section": "normal",
+   "tag": "<S-Left>",
+   "key": "<S-Left>",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "normal",
+   "tag": "<S-Right>",
+   "key": "<S-Right>",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "normal",
+   "tag": "<S-Up>",
+   "key": "<S-Up>",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": "a count is ignored, as for CTRL-B"
+  },
+  {
+   "section": "normal",
+   "tag": "CTRL-\\_CTRL-G",
+   "key": "CTRL-\\ CTRL-G",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "visual",
+   "tag": "v_CTRL-H",
+   "key": "CTRL-H",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "visual",
+   "tag": "v_CTRL-O",
+   "key": "CTRL-O",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "visual",
+   "tag": "v_CTRL-\\_CTRL-G",
+   "key": "CTRL-\\ CTRL-G",
+   "status": "have",
+   "evidence": "test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": ""
+  },
+  {
+   "section": "options",
+   "tag": "'selection'",
+   "key": "sel",
+   "status": "have",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/selection_test.exs and test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": "inclusive, exclusive and old, for operators, motions, text objects, blocks, puts and what is drawn"
+  },
+  {
+   "section": "options",
+   "tag": "'selectmode'",
+   "key": "slm",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/selection_test.exs and test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": "cmd and key begin Select mode; mouse is taken and has nothing to act on yet: the mouse makes no selection until step 4.9"
+  },
+  {
+   "section": "options",
+   "tag": "'keymodel'",
+   "key": "km",
+   "status": "partial",
+   "evidence": "lib/vim_scenic/core/options.ex, lib/vim_scenic/core/buffer.ex, lib/vim_scenic/core/vim.ex; test/oracle/selection_test.exs and test/oracle/select_test.exs (run in Neovim v0.13.0 and in VimScenic)",
+   "note": "startsel and stopsel in Normal, Visual and Select mode. Not yet: in Insert mode a shifted cursor key begins no selection (it needs CTRL-O there, step 1.10)"
   }
  ],
  "own": [
@@ -4543,6 +4967,30 @@
    "accepts": "on or off",
    "default": "off (as Neovim)",
    "difference": "ignored, as 'imdisable' is"
+  },
+  {
+   "name": "selection",
+   "short": "sel",
+   "nvim_tag": "'selection'",
+   "accepts": "inclusive, exclusive or old",
+   "default": "inclusive (as Neovim)",
+   "difference": "none"
+  },
+  {
+   "name": "selectmode",
+   "short": "slm",
+   "nvim_tag": "'selectmode'",
+   "accepts": "a comma-separated list of mouse, key, cmd",
+   "default": "empty (as Neovim)",
+   "difference": "mouse is taken and has nothing to act on yet: the mouse makes no selection until step 4.9"
+  },
+  {
+   "name": "keymodel",
+   "short": "km",
+   "nvim_tag": "'keymodel'",
+   "accepts": "a comma-separated list of startsel, stopsel",
+   "default": "empty (as Neovim)",
+   "difference": "in Normal and Visual mode; in Insert mode a shifted cursor key begins no selection yet (it needs CTRL-O there, step 1.10)"
   }
  ]
 }

@@ -14,10 +14,28 @@ defmodule VimScenic.Oracle.GeneratedTest do
   alias VimScenic.Oracle.Generated
   alias VimScenic.Parity
 
-  for kind <- [:motions, :operators, :inserts, :visual, :mixed] do
+  # (a block is a matter of screen columns: its cases are run over tabs too)
+  for {kind, opts} <- [
+        motions: [],
+        operators: [],
+        inserts: [],
+        visual: [],
+        block: [],
+        block: [tabs: true],
+        mixed: [],
+        macros: [],
+        select: [],
+        # ('selection': the character at the later end of a selection is
+        # not part of it; or the cursor does not go past the end of a line)
+        visual: [set: [expandtab: true, selection: "exclusive"]],
+        visual: [set: [expandtab: true, selection: "old"]],
+        block: [set: [expandtab: true, selection: "exclusive"]],
+        block: [set: [expandtab: true, selection: "old"]],
+        select: [set: [expandtab: true, selection: "exclusive"]]
+      ] do
     @tag timeout: :infinity
-    test "generated #{kind} end in the same state in both editors" do
-      case Generated.check(unquote(kind)) do
+    test "generated #{kind}#{if opts[:tabs], do: " over tabs"}#{if opts[:set], do: " with 'selection' " <> opts[:set][:selection]} end in the same state in both editors" do
+      case Generated.check(unquote(kind), unquote(opts)) do
         :ok ->
           :ok
 
@@ -26,8 +44,12 @@ defmodule VimScenic.Oracle.GeneratedTest do
             for {fixture, keys, fields} <- failures do
               saved =
                 case fields do
-                  [{tag, _, _}] when tag in [:raised, :hung] -> "(not saved: #{tag})"
-                  _ -> "saved to " <> Path.relative_to_cwd(Generated.save(fixture, keys))
+                  [{tag, _, _}] when tag in [:raised, :hung] ->
+                    "(not saved: #{tag})"
+
+                  _ ->
+                    saved = Generated.save(fixture, keys, Keyword.take(unquote(opts), [:set]))
+                    "saved to " <> Path.relative_to_cwd(saved)
                 end
 
               Parity.report(fixture, keys, fields) <> "  " <> saved <> "\n"

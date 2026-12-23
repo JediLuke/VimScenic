@@ -14,7 +14,7 @@ Names are taken from the reference documentation of Neovim v0.13.0 (`vimfn.txt`,
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-446 entries: 3 done, 8 partial, 258 to do, 150 adapted, 27 excluded.
+446 entries: 6 done, 11 partial, 252 to do, 150 adapted, 27 excluded.
 
 Vimscript is not a language here, so each of its built-in functions is either something Elixir's library already does, or a way to reach the editor that the Elixir API must offer (the step named).
 
@@ -142,7 +142,7 @@ Vimscript is not a language here, so each of its built-in functions is either so
 | to do | `getbufoneline()` | get a one line from the specified buffer [Working with text in another buffer] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | partial | `getbufvar()` | get a variable value from a specific buffer [Variables] | [0.3](phase-0-foundations.md#03-handles-and-scoped-state) | as get_var({:b, buffer}, name, default); an option is read with option/2, of the focused window and its buffer only |
 | adapted | `getcellwidths()` | get character cell width overrides [String manipulation] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (String, Regex) |
-| to do | `getchangelist()` | get a list of change list entries [Buffers, windows and the argument list] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| partial | `getchangelist()` | get a list of change list entries [Buffers, windows and the argument list] | [6.3](phase-6-plugin-platform.md#63-editor-api) | as changelist/0: the places and where the focused window is in them; of the focused buffer only |
 | to do | `getchar()` | get a character from the user [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `getcharmod()` | get modifiers for the last typed character [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `getcharpos()` | get character position of cursor, mark, etc. [Cursor and mark position] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
@@ -167,10 +167,10 @@ Vimscript is not a language here, so each of its built-in functions is either so
 | adapted | `getfsize()` | get the size of a file [System functions and manipulation of files] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (File, Path, System) |
 | adapted | `getftime()` | get last modification time of a file [Date and Time] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (DateTime, Calendar) |
 | adapted | `getftype()` | get the kind of a file [System functions and manipulation of files] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (File, Path, System) |
-| to do | `getjumplist()` | get a list of jump list entries [Buffers, windows and the argument list] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| partial | `getjumplist()` | get a list of jump list entries [Buffers, windows and the argument list] | [6.3](phase-6-plugin-platform.md#63-editor-api) | as jumplist/0: the places and where the focused window is in them; of the focused window only |
 | to do | `getline()` | get a line or list of lines from the buffer [Working with text in the current buffer] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `getloclist()` | list of location list items [Quickfix and location lists] | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
-| to do | `getmarklist()` | list of global/local marks [Cursor and mark position] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
+| partial | `getmarklist()` | list of global/local marks [Cursor and mark position] | [6.3](phase-6-plugin-platform.md#63-editor-api) | as marks/0: every mark that is set, with its line, column and text (or file); of the focused buffer and the editor only |
 | to do | `getmatches()` | get all matches defined by \|matchadd()\| and [Syntax and highlighting] | [6.4](phase-6-plugin-platform.md#64-decorations) |  |
 | to do | `getmousepos()` | get last known mouse position [Interactive] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
 | to do | `getpid()` | get process ID of Vim [Various] | [6.3](phase-6-plugin-platform.md#63-editor-api) |  |
@@ -304,9 +304,9 @@ Vimscript is not a language here, so each of its built-in functions is either so
 | adapted | `readdir()` | get a List of file names in a directory [System functions and manipulation of files] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (File, Path, System) |
 | adapted | `readfile()` | read a file into a List of lines [System functions and manipulation of files] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (File, Path, System) |
 | adapted | `reduce()` | reduce a List to a value [List manipulation] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (Enum, List) |
-| to do | `reg_executing()` | return the name of the register being executed [Registers] | [1.1](phase-1-grammar.md#11-registers) |  |
-| to do | `reg_recorded()` | Returns the single letter name of the last recorded register. | [1.4](phase-1-grammar.md#14-macros) |  |
-| to do | `reg_recording()` | return the name of the register being recorded [Registers] | [1.1](phase-1-grammar.md#11-registers) |  |
+| done | `reg_executing()` | return the name of the register being executed [Registers] | [1.1](phase-1-grammar.md#11-registers) | as reg_executing/0 |
+| done | `reg_recorded()` | Returns the single letter name of the last recorded register. | [1.4](phase-1-grammar.md#14-macros) | as reg_recorded/0 |
+| done | `reg_recording()` | return the name of the register being recorded [Registers] | [1.1](phase-1-grammar.md#11-registers) | as reg_recording/0 |
 | adapted | `reltime()` | get the current or elapsed time accurately [Date and Time] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (DateTime, Calendar) |
 | adapted | `reltimefloat()` | convert reltime() result to a Float [Date and Time] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (DateTime, Calendar) |
 | adapted | `reltimestr()` | convert reltime() result to a string [Date and Time] | [6.7](phase-6-plugin-platform.md#67-standard-library) | Elixir's own library (DateTime, Calendar) |

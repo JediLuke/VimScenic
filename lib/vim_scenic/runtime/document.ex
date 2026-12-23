@@ -118,6 +118,33 @@ defmodule VimScenic.Runtime.Document do
   def lines(doc, first, count), do: GenServer.call(doc, {:lines, first, count})
   def contents(doc), do: GenServer.call(doc, :contents, 30_000)
   def view(doc, view), do: GenServer.call(doc, {:view, view})
+
+  @doc """
+  The marks set in the document as a view has them, each
+  `%{pos: {line, column}, text: line}`: the column is the one `:marks`
+  shows, brought into the line, and `text` the line the mark is on.
+  """
+  def marks(doc, view), do: GenServer.call(doc, {:marks, view})
+
+  @doc "Take marks away, by name."
+  def delete_marks(doc, names), do: GenServer.call(doc, {:delete_marks, names})
+
+  @doc """
+  A view's jump list as it is kept, for its window to take to another
+  buffer: `{places, index}` (`VimScenic.Core.Buffer.take_jumps/3`).
+  """
+  def take_jumps(doc, view, leaving?), do: GenServer.call(doc, {:take_jumps, view, leaving?})
+
+  @doc "Take the places that are in the buffer `file` out of the jump lists of this one's views."
+  def forget_jumps(doc, file), do: GenServer.call(doc, {:forget_jumps, file})
+
+  @doc """
+  A view's jump list and the buffer's change list as `:jumps` and
+  `:changes` show them: `%{jumps: {places, index}, changes: {places,
+  index}}`, each place `%{at: {line, column}, file: file, text: line}`
+  with the text of its line (nil for a place in another buffer).
+  """
+  def lists(doc, view), do: GenServer.call(doc, {:lists, view})
   def rename(doc, name), do: GenServer.call(doc, {:rename, name})
   def set_text(doc, text), do: GenServer.call(doc, {:set_text, text}, 30_000)
   def set_decor(doc, view, decor), do: GenServer.call(doc, {:set_decor, view, decor})
@@ -259,7 +286,7 @@ defmodule VimScenic.Runtime.Document do
   def handle_call({:attach, view, source, token, size, opts}, _from, state) do
     case VimScenic.Runtime.Sources.register(source) do
       :ok ->
-        buf = Buffer.attach(state.buf, view, Keyword.take(opts, [:from, :cursor, :options]))
+        buf = Buffer.attach(state.buf, view, Keyword.take(opts, [:from, :cursor, :options, :jumps]))
         out = %{source: source, token: token, size: size, seq: 0, last: nil}
         state = %{state | buf: buf, outputs: Map.put(state.outputs, view, out)}
         {:reply, :ok, publish(state)}
@@ -362,6 +389,46 @@ defmodule VimScenic.Runtime.Document do
 
   def handle_call({:view, view}, _from, state) do
     {:reply, state.buf.views[view] && summary(state, view), state}
+  end
+
+  def handle_call({:marks, view}, _from, state) do
+    text = state.buf.text
+    last = Text.last_line(text)
+
+    marks =
+      for {name, {l, c}} <- Buffer.marks(state.buf, view), into: %{} do
+        line = Text.line!(text, min(l, last))
+        {name, %{pos: {l, VimScenic.Core.Marks.shown(c, String.length(line))}, text: line}}
+      end
+
+    {:reply, marks, state}
+  end
+
+  def handle_call({:take_jumps, view, leaving?}, _from, state) do
+    {:reply, Buffer.take_jumps(state.buf, view, leaving?), state}
+  end
+
+  def handle_call({:forget_jumps, file}, _from, state),
+    do: {:reply, :ok, %{state | buf: Buffer.forget_jumps(state.buf, file)}}
+
+  def handle_call({:lists, view}, _from, state) do
+    text = state.buf.text
+    last = Text.last_line(text)
+    line = fn {l, _} -> Text.line!(text, min(l, last)) end
+    {jumps, at} = Buffer.jumplist(state.buf, view)
+    {changes, change} = Buffer.changelist(state.buf, view)
+
+    jumps =
+      Enum.map(jumps, fn place ->
+        Map.put(place, :text, if(place.file == nil, do: line.(place.at)))
+      end)
+
+    changes = Enum.map(changes, &%{at: &1, file: nil, text: line.(&1)})
+    {:reply, %{jumps: {jumps, at}, changes: {changes, change}}, state}
+  end
+
+  def handle_call({:delete_marks, names}, _from, state) do
+    {:reply, :ok, %{state | buf: Buffer.delete_marks(state.buf, names)}}
   end
 
   def handle_call({:lines, first, count}, _from, state) do
@@ -928,7 +995,7 @@ defmodule VimScenic.Runtime.Document do
       top_row: Buffer.display_row(v, v.top) - v.lead,
       visual: v.visual && v.visual.type,
       selection: v.visual && selection(v),
-      marks: marks(v),
+      marks: Buffer.marks(state.buf, view),
       insert: v.insert,
       dirty: Buffer.dirty?(state.buf),
       revision: state.buf.revision,
@@ -940,10 +1007,6 @@ defmodule VimScenic.Runtime.Document do
     {from, to} = if anchor <= cursor, do: {anchor, cursor}, else: {cursor, anchor}
     %{type: type, from: from, to: to}
   end
-
-  # The lines of the last selection, for commands given the range '<,'>.
-  defp marks(%{marks: %{"<" => {from, _}, ">" => {to, _}}}), do: {from, to}
-  defp marks(_view), do: nil
 
   defp describe(state) do
     %{

@@ -25,6 +25,7 @@ defmodule VimScenic.Runtime.Workspace do
     Document,
     Events,
     Interrupt,
+    Macros,
     Mappings,
     MenuBar,
     Picker,
@@ -429,8 +430,11 @@ defmodule VimScenic.Runtime.Workspace do
       s |> interrupted() |> pump()
     else
       case Mappings.next(s) do
-        {:key, key, _info, typeahead} ->
-          %{s | typeahead: typeahead} |> key(key) |> pump()
+        {:key, key, info, typeahead} ->
+          synced = s.synced or (info.typed and s.vim.mode not in [:insert, :cmdline])
+          s = %{s | typeahead: typeahead, synced: synced, key_typed: info.typed}
+          {key, s} = with_text_ahead(s, key)
+          s |> key(key) |> pump()
 
         # the keys so far begin a mapping: the rest is waited for
         {:wait, typeahead} ->
@@ -445,6 +449,23 @@ defmodule VimScenic.Runtime.Workspace do
       end
     end
   end
+
+  # In Insert mode a plain character is typed together with the plain
+  # characters that are already waiting after it, as Vim types them: what a
+  # mapping or a register types is one change, not one for each character.
+  # (Not when a handler wants each character before it goes in.)
+  defp with_text_ahead(%{vim: %{mode: :insert, keys: []}, picker: nil} = s, key) do
+    if Typeahead.plain?(key) and not Menu.open?(s.menu) and not Events.any?(s, ["InsertCharPre"]) do
+      {more, typeahead} =
+        Typeahead.text_ahead(s.typeahead, Mappings.tables(s), [:insert, :lang], 99)
+
+      {key <> more, %{s | typeahead: typeahead}}
+    else
+      {key, s}
+    end
+  end
+
+  defp with_text_ahead(s, key), do: {key, s}
 
   # With 'timeout' the wait ends after 'timeoutlen'; without, with the next key.
   defp wait(s) do
@@ -480,6 +501,15 @@ defmodule VimScenic.Runtime.Workspace do
     if Interrupt.pending?() do
       %{s | typeahead: Typeahead.flush(s.typeahead, :all), flushed: Interrupt.answer()}
     else
+      # (when what `.` was typing again is dropped while a selection is
+      # being made, the selection ends: the operator that would have ended
+      # it is among what was dropped)
+      s =
+        if Typeahead.stuffed?(s.typeahead) and
+             s.vim.mode in [:visual, :visual_line, :visual_block],
+           do: Session.leave_mode(s),
+           else: s
+
       %{s | typeahead: Typeahead.flush(s.typeahead, :mapped)}
     end
   end
@@ -501,7 +531,18 @@ defmodule VimScenic.Runtime.Workspace do
         keymaps = keymaps || [elem(Session.doc_of(s), 1).keymap, s.keymap]
         s = Events.typed(s)
         was = s.vim
-        {vim, cmds} = Vim.feed(s.vim, key, %{keymaps: keymaps, search: s.search})
+
+        ctx = %{
+          keymaps: keymaps,
+          search: s.search,
+          executing: Typeahead.executing(s.typeahead),
+          # (what begins Select mode, for keys that were typed)
+          selectmode: listed(s, "selectmode"),
+          keymodel: listed(s, "keymodel"),
+          typed: s.key_typed
+        }
+
+        {vim, cmds} = Vim.feed(s.vim, key, ctx)
 
         # with nobody listening, nothing is worked out about the key
         if s.events.handlers == [] do
@@ -512,13 +553,20 @@ defmodule VimScenic.Runtime.Workspace do
     end
   end
 
+  defp listed(s, option),
+    do: String.split(VimScenic.Core.Options.get(option, [s.options]), ",", trim: true)
+
   # Run what the interpreter made of a key, and tell it whether that failed.
   defp taken(s, cmds) do
     case run(s, cmds) do
       {:ok, s} -> %{s | vim: Vim.succeeded(s.vim)}
-      {_, s} -> failed(%{s | vim: Vim.failed(s.vim)})
+      {_, after_run} -> failed(%{after_run | vim: Vim.failed(after_run.vim, said?(s, after_run))})
     end
   end
+
+  # whether a command that failed said why (an error message, not a beep)
+  defp said?(before, now),
+    do: match?(%{kind: :error}, now.message) and now.message != before.message
 
   # The same, with the events of a key announced where Vim announces them:
   # the command line and Insert mode being left before what the key does,
@@ -649,14 +697,30 @@ defmodule VimScenic.Runtime.Workspace do
     end)
   end
 
-  defp exec(s, {:buf, cmd, register}), do: Session.buf(s, cmd, register: register)
+  # What a key does to a buffer is an undo step of its own when a key was
+  # typed since the command before it. What a mapping or a register does
+  # with no key typed in between joins the step there is.
+  defp buf(s, cmd, opts \\ []),
+    do: Session.buf(%{s | synced: false}, cmd, Keyword.put(opts, :joined, not s.synced))
+
+  defp exec(s, {:buf, cmd, register}), do: buf(s, cmd, register: register)
+
+  defp exec(s, {:record, :start, register}), do: {:ok, Macros.start(s, register)}
+  defp exec(s, {:record, :stop, register}), do: {:ok, Macros.stop(s, register)}
+  defp exec(s, {:record, :ignore}), do: {:ok, %{s | typeahead: Typeahead.ignore(s.typeahead)}}
+  defp exec(s, {:redo_keys, keys}), do: {:ok, %{s | typeahead: Typeahead.stuff(s.typeahead, keys)}}
+
+  defp exec(s, {:record, :ignored}),
+    do: {:ok, %{s | typeahead: Typeahead.ignore(s.typeahead, true)}}
+
+  defp exec(s, {:execute, register, count}), do: Macros.execute(s, register, count)
 
   defp exec(s, {:paste, where, register, count}) do
     case register_value(s, register) do
       # the buffer is still told: a put of nothing is an undo step, and over
       # a selection it takes the selection away
       {nil, s} ->
-        {_, s} = Session.buf(s, {:paste, where, nil, count})
+        {_, s} = buf(s, {:paste, where, nil, count})
 
         message =
           if register == ".",
@@ -669,7 +733,7 @@ defmodule VimScenic.Runtime.Workspace do
         {:error, Session.error(s, message)}
 
       {value, s} ->
-        Session.buf(s, {:paste, where, value, count})
+        buf(s, {:paste, where, value, count})
     end
   end
 
@@ -724,7 +788,7 @@ defmodule VimScenic.Runtime.Workspace do
             else: s
 
         Enum.reduce_while(cmds, {:ok, s}, fn cmd, {_, s} ->
-          case Session.buf(s, cmd) do
+          case buf(s, cmd) do
             {:ok, s} -> {:cont, {:ok, s}}
             {:error, s} -> {:halt, {:error, s}}
           end
@@ -751,7 +815,13 @@ defmodule VimScenic.Runtime.Workspace do
     {:ok, s}
   end
 
-  defp exec(s, {:prompt, :ex, text}), do: ex(s, text)
+  # (what an Ex command changes joins the undo step there is, as what a
+  # key does, when no key was typed since: `:s` in a register being run)
+  defp exec(s, {:prompt, :ex, text}) do
+    {result, s} = ex(%{s | joining: not s.synced}, text)
+    {result, %{s | joining: false, synced: false}}
+  end
+
   defp exec(s, {:prompt, tag, text}), do: Commands.prompt(s, tag, text)
   defp exec(s, {:command, name, args, count}), do: command(s, name, %{args: args, count: count})
   defp exec(s, {:unsupported, what}), do: {:error, Session.error(s, what <> " not in this version")}
@@ -761,7 +831,8 @@ defmodule VimScenic.Runtime.Workspace do
 
   # What a register holds now: `{value | nil | {:error, message}, session}`.
   # The expression register is evaluated here, each time it is read.
-  defp register_value(s, "=") do
+  @doc false
+  def register_value(s, "=") do
     case s.expression do
       nil ->
         {nil, s}
@@ -774,7 +845,7 @@ defmodule VimScenic.Runtime.Workspace do
     end
   end
 
-  defp register_value(s, register), do: {Session.get_register(s, register), s}
+  def register_value(s, register), do: {Session.get_register(s, register), s}
 
   # What an expression came to, as text for a register: a list is lines, a
   # text that ends in a line break is whole lines, and anything else is
@@ -916,7 +987,11 @@ defmodule VimScenic.Runtime.Workspace do
       pane ->
         s = Session.focus_pane(%{s | message: nil}, pane)
         # a click ends a selection; an insert goes on at the place clicked
-        s = if s.vim.mode in [:visual, :visual_line], do: Session.leave_mode(s), else: s
+        s =
+          if s.vim.mode in [:visual, :visual_line, :visual_block],
+            do: Session.leave_mode(s),
+            else: s
+
         {rx, ry, _w, h} = rects[pane]
         {_, doc} = Session.doc_of(s, pane)
         # the last row of a pane is its status line
@@ -1067,12 +1142,14 @@ defmodule VimScenic.Runtime.Workspace do
       end
 
     # while the command bar is open, typing does not go to a pane
-    mode = if s.picker, do: :cmdline, else: s.vim.mode
+    mode = if s.picker, do: :cmdline, else: Vim.shown(s.vim)
 
     %{
       size: s.size,
       focus: Session.focus(s),
       mode: mode,
+      # the register keys are being recorded into, for the status line
+      recording: s.vim.recording || nil,
       panes: panes,
       quit: s.quit,
       # the bar takes room above the panes, so whether it is there is layout

@@ -21,6 +21,16 @@ defmodule VimScenic.Core.Vim do
       with no indent added, `{..., :fix_indent}` with its indent made the
       line's
     * `{:expression, text}` — the expression the register `"=` is to hold
+    * `{:record, :start, register}` and `{:record, :stop, register}` — keep
+      the keys that are typed from now on; put those kept in the register
+    * `{:redo_keys, keys}` — read these keys next, before any others and
+      with no mapping applied: `.` after an operation on a selection
+    * `{:record, :ignore}` — a character was read as text that no key
+      brought: a recording keeps an `<Ignore>` for it; `{:record,
+      :ignored}` when more was read after it that no key brought
+    * `{:execute, register, count}` — read the register's text as keys,
+      `count` times: `"@"` for the register read last, `":"` for the last
+      command line
     * `{:cmdline_object, :word | :WORD | :file | :line}` — put what is under
       the cursor in the buffer on the command line
     * `{:search, source, direction}` — remember this as the last search
@@ -76,9 +86,25 @@ defmodule VimScenic.Core.Vim do
             # v:count, v:register and v:prevcount)
             count: 0,
             prev_count: 0,
-            register: nil
+            register: nil,
+            # the keys a selection was made with, kept while it is made:
+            # what `.` types again after an operation on it (`visual_keys/4`)
+            vkeys: nil,
+            # Select mode: a Visual mode in which what is typed takes the
+            # place of the selection. `select_restart`: CTRL-O was typed in
+            # it, and it is Visual mode for one command; `select_reg`: the
+            # register CTRL-R named for what typing deletes; `select_wanted`:
+            # the selection the buffer is about to say it has is one of
+            # Select mode ('selectmode').
+            select: false,
+            select_restart: false,
+            select_reg: nil,
+            select_wanted: false,
+            # whether the key <Select> selects the last area again (`gV`
+            # says not to, at the end of a mapping made for Select mode)
+            reselect: true
 
-  @type mode :: :normal | :insert | :visual | :visual_line | :cmdline
+  @type mode :: :normal | :insert | :visual | :visual_line | :visual_block | :cmdline
   @type t :: %__MODULE__{}
   @type ctx :: %{
           optional(:keymaps) => [Keymap.t() | nil],
@@ -114,6 +140,10 @@ defmodule VimScenic.Core.Vim do
     "E" => :WORD_end,
     "0" => :line_start,
     "<Home>" => :line_start,
+    "<S-Home>" => :line_start,
+    "<S-End>" => :line_end,
+    "<S-Right>" => :word_fwd,
+    "<S-Left>" => :word_back,
     "^" => :first_nonblank,
     "$" => :line_end,
     "<End>" => :line_end,
@@ -135,6 +165,8 @@ defmodule VimScenic.Core.Vim do
     ["d"] => :delete,
     ["c"] => :change,
     ["y"] => :yank,
+    # (as `y`, but a block without the white space at the end of its lines)
+    ["z", "y"] => :yank,
     [">"] => :indent,
     ["<"] => :outdent,
     ["g", "u"] => :lower,
@@ -148,8 +180,35 @@ defmodule VimScenic.Core.Vim do
     "<C-f>" => {:scroll, :page, 1},
     "<PageDown>" => {:scroll, :page, 1},
     "<C-b>" => {:scroll, :page, -1},
-    "<PageUp>" => {:scroll, :page, -1}
+    "<PageUp>" => {:scroll, :page, -1},
+    "<S-Down>" => {:scroll, :page, 1},
+    "<S-Up>" => {:scroll, :page, -1}
   }
+
+  @visual [:visual, :visual_line, :visual_block]
+
+  # the keys of a selection: all of them; whether keys cannot make it
+  # again (`:gv`: it is one `gv` selected; `:lost`: it was moved by what
+  # is no key to type again, or was in Select mode); whether a change is
+  # being typed; where the last command's keys begin and end; whether that
+  # command moved the cursor, and whether it was a scroll or `gv`
+  @no_keys %{keys: [], void: false, typing: false, done: 0, from: 0, moved: false, kind: nil}
+
+  # 'keymodel'. With `startsel` these keys begin a selection, and then move
+  # as the key without Shift does; with `stopsel` those keys end it.
+  @shifted %{
+    "<S-Left>" => "<Left>",
+    "<S-Right>" => "<Right>",
+    "<S-Up>" => "<Up>",
+    "<S-Down>" => "<Down>",
+    "<S-Home>" => "<Home>",
+    "<S-End>" => "<End>",
+    "<S-PageUp>" => "<PageUp>",
+    "<S-PageDown>" => "<PageDown>"
+  }
+
+  @stopsel ~w(<Up> <Down> <Left> <Right> <Home> <End> <PageUp> <PageDown>
+              <C-b> <C-f> <C-n> <C-p> <C-Left> <C-Right> <C-Home> <C-End>)
 
   @spec new() :: t
   def new, do: %__MODULE__{}
@@ -181,13 +240,36 @@ defmodule VimScenic.Core.Vim do
     {%{st | prev_count: st.count, count: count || 0, register: register}, cmds}
   end
 
-  def feed(%__MODULE__{mode: :insert} = st, key, ctx), do: insert(st, key, ctx)
-  def feed(%__MODULE__{mode: :cmdline} = st, key, ctx), do: cmdline(st, key, ctx)
+  # `<Ignore>` is a key that is nothing, wherever it is read: what was
+  # half typed stays half typed. (A recording has one after each character
+  # that `f`, `t` or `r` took.)
+  def feed(%__MODULE__{} = st, "<Ignore>", _ctx), do: {st, []}
+
+  def feed(%__MODULE__{} = st, key, ctx) do
+    {new, cmds} = feed_key(st, key, ctx)
+    {st |> visual_keys(key, new, cmds) |> selecting(st), cmds}
+  end
+
+  defp feed_key(%__MODULE__{mode: :insert} = st, key, ctx), do: insert(st, key, ctx)
+  defp feed_key(%__MODULE__{mode: :cmdline} = st, key, ctx), do: cmdline(st, key, ctx)
+
+  # Select mode reads no counts and no registers: a key is text, or one of
+  # its own commands, or a command of Visual mode that is no character.
+  defp feed_key(%__MODULE__{mode: mode, select: true, keys: []} = st, key, ctx)
+       when mode in @visual,
+       do: select_key(st, key, ctx)
+
+  # CTRL-R {register}: where what typing deletes is to go
+  defp feed_key(%__MODULE__{mode: mode, select: true, keys: ["<C-r>"]} = st, key, _ctx)
+       when mode in @visual do
+    register = if key != "\"" and key =~ ~r/^[A-Za-z0-9\-_*+]$/, do: key
+    {%{st | keys: [], select_reg: register}, []}
+  end
 
   # `"=`: the expression register. Its expression is asked for on a command
   # line of its own, and the command goes on from there with the register
   # named.
-  def feed(%__MODULE__{keys: [_ | _] = keys} = st, "=", ctx) do
+  defp feed_key(%__MODULE__{keys: [_ | _] = keys} = st, "=", ctx) do
     if take_prefix(keys) == :wait do
       st = prompt(st, "=", :expression)
       {%{st | cmdline: %{st.cmdline | resume: keys ++ ["="]}}, []}
@@ -196,14 +278,139 @@ defmodule VimScenic.Core.Vim do
     end
   end
 
-  def feed(%__MODULE__{} = st, key, ctx), do: feed_command(st, key, ctx)
+  defp feed_key(%__MODULE__{} = st, key, ctx), do: feed_command(st, key, ctx)
+
+  # What `.` repeats after an operation on a selection is the keys: those
+  # the selection was made with and those of the operation, typed again
+  # where the cursor then is (Neovim's rule; Vim's is a selection of the
+  # same size). So the keys are kept while a selection is made, and through
+  # the typing of a change that begins on it. A selection that keys cannot
+  # make again (one that `gv` or the mouse made, or that was moved by a
+  # scroll) is `1v`, as much text again, and then the keys of the
+  # operation. Which keys are kept is Neovim's rule (`settled/2`).
+  defp visual_keys(old, key, new, cmds) do
+    raw = old.keys ++ [key]
+
+    cond do
+      old.mode == :normal and new.mode in @visual ->
+        %{new | vkeys: Map.merge(@no_keys, %{keys: raw, done: length(raw)})}
+
+      old.mode in @visual and is_map(old.vkeys) ->
+        vk = old.vkeys |> Map.put(:keys, old.vkeys.keys ++ [key]) |> command_done(new)
+
+        vk =
+          cond do
+            Enum.any?(cmds, &match?({:buf, {:scroll, _, _}, _}, &1)) -> %{vk | kind: :scroll}
+            Enum.any?(cmds, &match?({:buf, :visual_reselect, _}, &1)) -> %{vk | kind: :reselect}
+            true -> vk
+          end
+
+        cond do
+          new.mode in @visual or new.mode == :cmdline ->
+            %{new | vkeys: vk}
+
+          Enum.any?(cmds, &changes?/1) ->
+            # (in Select mode the operation is the change that typing a
+            # character is, or the delete that Backspace is; the register
+            # CTRL-R named is not one `.` uses again)
+            op =
+              cond do
+                old.select and new.mode == :insert -> ["c", key]
+                old.select -> ["d"]
+                true -> operator_keys(raw)
+              end
+
+            keys =
+              if vk.void, do: ["1", "v"] ++ op, else: Enum.drop(vk.keys, -length(raw)) ++ op
+
+            change = {:keys, keys}
+
+            # (A put over a selection that was lost to its keys is repeated
+            # as the put alone, where the cursor then is: only an operator
+            # is then given as much text again. One that `gv` selected is
+            # given as much text again for a put too.)
+            puts = Enum.filter(cmds, &match?({:paste, _, _, _}, &1))
+            change = if vk.void == :lost and puts != [], do: puts, else: change
+
+            # (an operation on a selection is what `.` repeats from the
+            # moment it is typed, whether or not it then does anything)
+            if new.mode == :insert,
+              do: %{new | vkeys: %{vk | keys: keys, void: false, typing: true}},
+              else: %{new | vkeys: nil, last_change: change, pending_change: change}
+
+          true ->
+            %{new | vkeys: nil}
+        end
+
+      # a search typed while the selection is made: its pattern is keys too
+      old.mode == :cmdline and is_map(old.vkeys) and not old.vkeys.typing ->
+        vk = old.vkeys |> Map.put(:keys, old.vkeys.keys ++ [key]) |> command_done(new)
+        if new.mode == :normal, do: %{new | vkeys: nil}, else: %{new | vkeys: vk}
+
+      # what is typed for a change that began on a selection
+      old.mode == :insert and is_map(old.vkeys) and old.vkeys.typing ->
+        vk = %{old.vkeys | keys: old.vkeys.keys ++ [key]}
+
+        if new.mode == :insert,
+          do: %{new | vkeys: vk},
+          else: %{new | vkeys: nil, pending_change: new.pending_change && {:keys, vk.keys}}
+
+      new.mode == :normal and old.mode != :normal ->
+        %{new | vkeys: nil}
+
+      true ->
+        new
+    end
+  end
+
+  # (where the keys of the command that is being typed begin, so that
+  # those of a command that is not to be typed again can be left out:
+  # `settled/2`)
+  defp command_done(vk, %{keys: [], mode: mode}) when mode != :cmdline,
+    do: %{vk | from: vk.done, done: length(vk.keys), moved: false, kind: nil}
+
+  defp command_done(vk, _new), do: vk
+
+  # Vim turns these keys into the operator they stand for before it keeps
+  # them, and with that `D`, `X`, `C`, `S` and `R` lose what made them
+  # different: typed again, `vD` is `vd`, and CTRL-V `D` deletes the block
+  # and not to the end of its lines.
+  @as_operator %{
+    "D" => "d",
+    "X" => "d",
+    "x" => "d",
+    "C" => "c",
+    "S" => "c",
+    "R" => "c",
+    "s" => "c"
+  }
+
+  defp operator_keys(raw) do
+    case take_prefix(raw) do
+      {_, _, [key], _} when is_map_key(@as_operator, key) ->
+        Enum.drop(raw, -1) ++ [@as_operator[key]]
+
+      _ ->
+        raw
+    end
+  end
+
+  defp changes?({:buf, {:operate, op, _, _}, _}), do: op not in [:yank, :yank_away]
+  defp changes?({:buf, {:visual_replace, _}, _}), do: true
+  defp changes?({:buf, {:join, _}, _}), do: true
+  defp changes?({:buf, {:block_insert, _}, _}), do: true
+  defp changes?({:paste, _, _, _}), do: true
+  defp changes?(_cmd), do: false
 
   defp feed_command(st, key, ctx) do
     keys = st.keys ++ [key]
 
     case command(st, keys, ctx) do
       :wait -> {%{st | keys: keys}, []}
-      :invalid -> {%{st | keys: []}, []}
+      # (keys that are no command are a command that failed: the buffer is
+      # told, so that nothing is left for the next command, and what a
+      # mapping or a register had still to type is dropped)
+      :invalid -> {%{st | keys: []}, [{:buf, :beep, nil}]}
       {%__MODULE__{} = st, cmds} -> {remember_prefix(%{st | keys: []}, keys), cmds}
     end
   end
@@ -225,6 +432,10 @@ defmodule VimScenic.Core.Vim do
   @spec expects(t) :: %{map: atom | nil, zero: boolean, command: boolean}
   def expects(%__MODULE__{mode: mode, keys: keys}) when mode in [:insert, :cmdline],
     do: %{map: if(keys == [], do: mode), zero: false, command: false}
+
+  # (in Select mode a key is text unless it is one of the mode's commands:
+  # its own mappings apply, and 'langmap' does not)
+  def expects(%__MODULE__{select: true, keys: []}), do: %{map: :select, zero: false, command: false}
 
   def expects(%__MODULE__{mode: mode, keys: keys}) do
     begins = if mode == :normal, do: :normal, else: :visual
@@ -264,19 +475,160 @@ defmodule VimScenic.Core.Vim do
 
   @doc "The commands just returned all applied."
   @spec succeeded(t) :: t
-  def succeeded(%__MODULE__{pending_change: nil} = st), do: %{st | fallback: nil}
+  def succeeded(%__MODULE__{pending_change: nil} = st),
+    do: settled(%{st | fallback: nil, select_wanted: false}, :ok)
 
   def succeeded(%__MODULE__{pending_change: change} = st) do
-    %{st | last_change: change, pending_change: nil, fallback: nil}
+    settled(
+      %{st | last_change: change, pending_change: nil, fallback: nil, select_wanted: false},
+      :ok
+    )
   end
 
-  @doc "One of the commands just returned did not apply."
-  @spec failed(t) :: t
-  def failed(%__MODULE__{fallback: nil} = st), do: %{st | pending_change: nil, keys: []}
+  @doc "The command the keys were for moved the cursor of the buffer it ran in."
+  @spec moved(t) :: t
+  def moved(%__MODULE__{vkeys: %{typing: false} = vk} = st), do: %{st | vkeys: %{vk | moved: true}}
+  def moved(%__MODULE__{} = st), do: st
 
-  def failed(%__MODULE__{fallback: mode} = st) do
-    %{st | mode: mode, rec: nil, pending_change: nil, fallback: nil, keys: [], insert_count: 1}
+  @doc """
+  The command the keys were for moved the other end of the selection and
+  not the cursor. When it then fails, the selection is not one its keys
+  make again.
+  """
+  @spec reshaped(t) :: t
+  def reshaped(%__MODULE__{vkeys: %{typing: false} = vk} = st),
+    do: %{st | vkeys: %{vk | kind: vk.kind || :reshaped}}
+
+  def reshaped(%__MODULE__{} = st), do: st
+
+  # ── Select mode ─────────────────────────────────────────────────────────
+
+  defp select_key(st, key, ctx) do
+    cond do
+      # Text takes the place of the selection: the selection is changed,
+      # and the character is the first one typed. (A selection of lines is
+      # changed as the characters of those lines.)
+      Keys.printable?(key) or key in ["<CR>", "<NL>", "<kEnter>"] ->
+        target = if st.mode == :visual_line, do: :selection_chars, else: :selection
+        {st, cmds} = operate(%{st | select: false}, st.select_reg, :change, target, nil)
+        {st, typed} = insert(st, key, ctx)
+        {st, cmds ++ typed}
+
+      # Backspace deletes it, as `x` does
+      key in ["<BS>", "<C-h>", "<Del>"] ->
+        visual(%{st | select: false}, st.select_reg, nil, ["x"], ctx)
+
+      key == "<C-g>" ->
+        {%{st | select: false}, []}
+
+      # Visual mode for one command
+      key == "<C-o>" ->
+        {%{st | select: false, select_restart: true}, []}
+
+      key == "<C-r>" ->
+        {%{st | keys: ["<C-r>"]}, []}
+
+      true ->
+        feed_command(st, key, ctx)
+    end
   end
+
+  # After a key: Select mode ends with the selection, and comes back when
+  # the one command CTRL-O asked for is done.
+  defp selecting(new, old) do
+    cond do
+      new.mode not in @visual and new.mode != :cmdline ->
+        %{new | select: false, select_restart: false, select_reg: nil}
+
+      # (back in Select mode: the register CTRL-R named is forgotten)
+      old.select_restart and new.keys == [] and new.mode in @visual ->
+        void(%{new | select: true, select_restart: false, select_reg: nil})
+
+      true ->
+        void(new)
+    end
+  end
+
+  # (a selection that was in Select mode is not one `.` types again by
+  # its keys: Neovim's rule)
+  defp void(%{select: true, vkeys: %{void: void} = vk} = st) when void != :lost,
+    do: %{st | vkeys: %{vk | void: :lost}}
+
+  defp void(st), do: st
+
+  # 'selectmode': `v`, `V`, CTRL-V and `gv` begin Select mode when it has
+  # `cmd` (and a shifted cursor key when it has `key`), for keys that were
+  # typed: not for those of a mapping or a register.
+  defp select_by?(ctx, what), do: ctx[:typed] != false and what in (ctx[:selectmode] || [])
+
+  @doc """
+  One of the commands just returned did not apply. `said?` says it failed
+  with an error message, not with a beep alone.
+  """
+  @spec failed(t, boolean) :: t
+  def failed(st, said? \\ false)
+
+  def failed(%__MODULE__{fallback: nil} = st, said?),
+    do: settled(%{st | pending_change: nil, keys: [], select_wanted: false}, {:failed, said?})
+
+  def failed(%__MODULE__{fallback: mode} = st, said?) do
+    settled(
+      %{
+        st
+        | mode: mode,
+          rec: nil,
+          pending_change: nil,
+          fallback: nil,
+          keys: [],
+          insert_count: 1
+      },
+      {:failed, said?}
+    )
+  end
+
+  # Which of the commands typed while a selection is made `.` types again
+  # (Neovim's rule). Not one that only beeped and left the cursor where it
+  # was (`j` on the last line); one that failed with a message of its own
+  # is typed again, and fails again, and so is one that failed after it
+  # moved the cursor (`w` at the end of the text). A search is typed again
+  # when it moved the cursor. A scroll is never typed again, and one that
+  # moved the cursor makes the selection one keys cannot make again, as
+  # does a `gv` that selected something.
+  defp settled(%{vkeys: %{typing: false, from: from, keys: keys} = vk, mode: mode} = st, outcome)
+       when mode in [:visual, :visual_line, :visual_block] and from > 0 do
+    search? =
+      match?({_, _, [key | _], _} when key in ["/", "?"], take_prefix(Enum.drop(keys, from)))
+
+    keep? =
+      case outcome do
+        _ when vk.kind == :scroll -> false
+        _ when search? -> vk.moved
+        :ok -> true
+        {:failed, said?} -> said? or vk.moved
+      end
+
+    void =
+      case vk.kind do
+        :scroll -> vk.moved and :lost
+        :reselect -> outcome == :ok and :gv
+        :reshaped -> outcome != :ok and :lost
+        nil -> false
+      end
+
+    # (what is lost stays lost)
+    void = if vk.void == :lost, do: :lost, else: void || vk.void
+    vk = %{vk | void: void, kind: nil}
+    vk = if keep?, do: vk, else: %{vk | keys: Enum.take(keys, from), done: from}
+    %{st | vkeys: vk}
+  end
+
+  # (a change on a selection that failed before anything was typed)
+  defp settled(%{vkeys: %{typing: true}, mode: mode} = st, {:failed, _}) when mode != :insert,
+    do: %{st | vkeys: nil}
+
+  # (`gv` with nothing to select again: no selection came of it)
+  defp settled(%{vkeys: %{}, mode: :normal} = st, _outcome), do: %{st | vkeys: nil}
+  defp settled(st, _outcome), do: st
 
   @doc """
   The key just typed in Insert mode had nothing to do (Backspace at the very
@@ -284,8 +636,17 @@ defmodule VimScenic.Core.Vim do
   again.
   """
   @spec untyped(t) :: t
-  def untyped(%__MODULE__{mode: :insert, rec: [_begin, _ | _] = rec} = st),
-    do: %{st | rec: List.delete_at(rec, -1)}
+  def untyped(%__MODULE__{mode: :insert, rec: [_begin, _ | _] = rec} = st) do
+    st = %{st | rec: List.delete_at(rec, -1)}
+
+    case st.vkeys do
+      %{typing: true, keys: [_ | _] = keys} = vk ->
+        %{st | vkeys: %{vk | keys: List.delete_at(keys, -1)}}
+
+      _ ->
+        st
+    end
+  end
 
   def untyped(%__MODULE__{} = st), do: st
 
@@ -300,14 +661,48 @@ defmodule VimScenic.Core.Vim do
   def redo_with(%__MODULE__{} = st, _cmd), do: st
 
   @doc "Enter visual mode over a selection the buffer already has, as `gv` does."
-  @spec visual(t, :char | :line) :: t
-  def visual(%__MODULE__{} = st, :char), do: %{st | mode: :visual}
-  def visual(%__MODULE__{} = st, :line), do: %{st | mode: :visual_line}
+  @spec visual(t, :char | :line | :block) :: t
+  def visual(%__MODULE__{} = st, :char), do: selected(%{st | mode: :visual})
+  def visual(%__MODULE__{} = st, :line), do: selected(%{st | mode: :visual_line})
+  def visual(%__MODULE__{} = st, :block), do: selected(%{st | mode: :visual_block})
+
+  # (a selection no keys of this interpreter began, `gv` or the mouse, is
+  # not one that keys can make again)
+  defp selected(st) do
+    st = %{st | select: st.select or st.select_wanted, select_wanted: false, reselect: true}
+    if st.vkeys == nil, do: %{st | vkeys: %{@no_keys | void: :lost}}, else: void(st)
+  end
+
+  @doc """
+  The selection the buffer is about to say it has is one of Select mode:
+  the mouse made it, and 'selectmode' has `mouse`.
+  """
+  @spec select_next(t) :: t
+  def select_next(%__MODULE__{} = st), do: %{st | select_wanted: true}
+
+  @doc "The mode as the views show it: Select mode has names of its own."
+  @spec shown(t) :: mode | :select | :select_line | :select_block
+  def shown(%__MODULE__{mode: :visual, select: true}), do: :select
+  def shown(%__MODULE__{mode: :visual_line, select: true}), do: :select_line
+  def shown(%__MODULE__{mode: :visual_block, select: true}), do: :select_block
+  def shown(%__MODULE__{mode: mode}), do: mode
 
   @doc "Back to normal mode with nothing pending, as on a focus change."
   @spec reset(t) :: t
   def reset(%__MODULE__{} = st) do
-    %{st | mode: :normal, keys: [], rec: nil, pending_change: nil, fallback: nil, cmdline: nil}
+    %{
+      st
+      | mode: :normal,
+        keys: [],
+        rec: nil,
+        pending_change: nil,
+        fallback: nil,
+        cmdline: nil,
+        select: false,
+        select_restart: false,
+        select_reg: nil,
+        select_wanted: false
+    }
   end
 
   @doc "Open a command line with a label of your own. Accepting it emits `{:prompt, tag, text}`."
@@ -374,18 +769,30 @@ defmodule VimScenic.Core.Vim do
   end
 
   def mode_name(%__MODULE__{mode: :insert}), do: "i"
+  def mode_name(%__MODULE__{mode: :visual, select: true}), do: "s"
+  def mode_name(%__MODULE__{mode: :visual_line, select: true}), do: "S"
+  def mode_name(%__MODULE__{mode: :visual_block, select: true}), do: <<0x13>>
+  # (Visual mode for one command, from Select mode)
+  def mode_name(%__MODULE__{mode: mode, select_restart: true} = st) when mode in @visual,
+    do: mode_name(%{st | select_restart: false}) <> "s"
+
   def mode_name(%__MODULE__{mode: :visual}), do: "v"
   def mode_name(%__MODULE__{mode: :visual_line}), do: "V"
+  def mode_name(%__MODULE__{mode: :visual_block}), do: <<0x16>>
   def mode_name(%__MODULE__{mode: :cmdline}), do: "c"
 
   @doc "The mode as shown in the status line."
   @spec label(t) :: String.t()
-  def label(%__MODULE__{mode: mode, keys: keys}) do
-    case mode do
+  def label(%__MODULE__{keys: keys} = st) do
+    case shown(st) do
       :normal -> if Enum.any?(keys, &is_map_key(@operators, [&1])), do: "O-PENDING", else: "NORMAL"
       :insert -> "INSERT"
       :visual -> "VISUAL"
       :visual_line -> "V-LINE"
+      :visual_block -> "V-BLOCK"
+      :select -> "SELECT"
+      :select_line -> "S-LINE"
+      :select_block -> "S-BLOCK"
       :cmdline -> "COMMAND"
     end
   end
@@ -403,10 +810,42 @@ defmodule VimScenic.Core.Vim do
 
       {register, count, rest, _counting} ->
         mode = if st.mode == :normal, do: :normal, else: :visual
+        keymodel = ctx[:keymodel] || []
 
         cond do
           rest == [] ->
             :wait
+
+          # 'keymodel' has `startsel`: a shifted cursor key begins a
+          # selection, and moves as the key does without Shift
+          mode == :normal and "startsel" in keymodel and
+              match?([key] when is_map_key(@shifted, key), rest) ->
+            key = @shifted[hd(rest)]
+            begun = %{st | mode: :visual, select: select_by?(ctx, "key")}
+
+            case begun
+                 |> visual(register, count, [key], ctx)
+                 |> or_unbuilt(begun, :visual, [key], ctx) do
+              {%__MODULE__{} = st, cmds} -> {st, [{:buf, {:visual_begin, :char}, nil} | cmds]}
+              other -> other
+            end
+
+          # ... and goes on with one that there is
+          mode == :visual and "startsel" in keymodel and
+              match?([key] when is_map_key(@shifted, key), rest) ->
+            key = @shifted[hd(rest)]
+            st |> visual(register, count, [key], ctx) |> or_unbuilt(st, :visual, [key], ctx)
+
+          # with `stopsel`, a cursor key without Shift ends the selection
+          mode == :visual and "stopsel" in keymodel and match?([key] when key in @stopsel, rest) ->
+            left = normal_mode(st)
+
+            case left
+                 |> normal(register, count, rest, ctx)
+                 |> or_unbuilt(left, :normal, rest, ctx) do
+              {%__MODULE__{} = st, cmds} -> {st, [{:buf, :visual_end, nil} | cmds]}
+              other -> other
+            end
 
           true ->
             case Keymap.lookup(ctx[:keymaps] || [], mode, rest) do
@@ -526,8 +965,8 @@ defmodule VimScenic.Core.Vim do
   defp split_operator([k | rest]) when is_map_key(@operators, [k]),
     do: {:operator, @operators[[k]], [k], rest}
 
-  defp split_operator(["g", k | rest]) when is_map_key(@operators, ["g", k]) do
-    {:operator, @operators[["g", k]], ["g", k], rest}
+  defp split_operator([g, k | rest]) when g in ["g", "z"] and is_map_key(@operators, [g, k]) do
+    {:operator, @operators[[g, k]], [g, k], rest}
   end
 
   # One of Vim's operators that is not built still takes its motion, so
@@ -584,6 +1023,13 @@ defmodule VimScenic.Core.Vim do
   # key that changes how the motion is taken (`dv…`), or a motion of Vim's
   # that is not built (`d(`, `d]]`). A command that is built and is no
   # motion (`dx`) calls the operator off, as in Vim.
+  #
+  # `gi` after an operator is Vim's `i` after one, an object with no name:
+  # the operator is off, but Vim has gone to where Insert mode was last
+  # left by then, and there the cursor stays.
+  defp unbuilt_after_operator(st, _op_keys, ["g", "i"], _ctx),
+    do: {normal_mode(st), [{:buf, :goto_last_insert, nil}]}
+
   defp unbuilt_after_operator(st, op_keys, rest, ctx) do
     with :none <- Table.lookup(:normal, op_keys ++ rest),
          :none <- Table.lookup(:operator, rest) do
@@ -609,7 +1055,10 @@ defmodule VimScenic.Core.Vim do
     do: {normal_mode(st), [unsupported(entry)]}
 
   defp operate(st, register, op, target, count) do
-    cmds = [{:buf, {:operate, op, target, count}, register}]
+    # (a yank into the black hole is no yank: the buffer is told, since the
+    # marks `[` and `]` are then left as they are)
+    named = if op == :yank and register == "_", do: :yank_away, else: op
+    cmds = [{:buf, {:operate, named, target, count}, register}]
 
     case op do
       :yank -> {normal_mode(st), cmds}
@@ -689,11 +1138,37 @@ defmodule VimScenic.Core.Vim do
       ["P"] ->
         put(st, [{:paste, :before, register, count}])
 
+      # (as `p` and `P`, but a block is put without spaces after its lines)
+      ["z", "p"] ->
+        put(st, [{:paste, :after_inner, register, count}])
+
+      ["z", "P"] ->
+        put(st, [{:paste, :before_inner, register, count}])
+
       ["u"] ->
         {st, [{:buf, {:undo, count}, nil}]}
 
       ["<C-r>"] ->
         {st, [{:buf, {:redo, count}, nil}]}
+
+      # back and forward in the jump list, and in the change list
+      ["<C-o>"] ->
+        {st, [{:buf, {:jump, -(count || 1)}, nil}]}
+
+      [k] when k in ["<C-i>", "<Tab>"] ->
+        {st, [{:buf, {:jump, count || 1}, nil}]}
+
+      ["g", ";"] ->
+        {st, [{:buf, {:change_jump, -(count || 1)}, nil}]}
+
+      ["g", ","] ->
+        {st, [{:buf, {:change_jump, count || 1}, nil}]}
+
+      # insert where Insert mode was last left
+      ["g", "i"] ->
+        {st, cmds} = begin_insert(st, [{:buf, {:insert_begin, :last_insert}, nil}], count)
+        # (said again with `.` it is `i`: the text goes in at the cursor)
+        {%{st | rec: [{:buf, {:insert_begin, :before}, nil}]}, cmds}
 
       ["."] ->
         repeat(st, count, register)
@@ -712,16 +1187,51 @@ defmodule VimScenic.Core.Vim do
       ["~"] ->
         change(st, [{:buf, {:toggle_case, count}, nil}])
 
+      # (with a count, what is selected and of which kind is the buffer's
+      # to say: after an operation on a selection it is one of that size)
       ["v"] ->
-        {%{st | mode: :visual}, [{:buf, {:visual_begin, :char}, nil}]}
+        {%{st | mode: :visual, select: select_by?(ctx, "cmd")},
+         [{:buf, {:visual_begin, :char, count}, nil}]}
 
       ["V"] ->
-        {%{st | mode: :visual_line}, [{:buf, {:visual_begin, :line}, nil}]}
+        {%{st | mode: :visual_line, select: select_by?(ctx, "cmd")},
+         [{:buf, {:visual_begin, :line, count}, nil}]}
+
+      # Select mode: as `v`, `V` and CTRL-V, and what is typed then takes
+      # the place of the selection
+      ["g", "h"] ->
+        {%{st | mode: :visual, select: true}, [{:buf, {:visual_begin, :char, count}, nil}]}
+
+      ["g", "H"] ->
+        {%{st | mode: :visual_line, select: true}, [{:buf, {:visual_begin, :line, count}, nil}]}
+
+      ["g", "<C-h>"] ->
+        {%{st | mode: :visual_block, select: true}, [{:buf, {:visual_begin, :block, count}, nil}]}
+
+      # to Normal mode, which it is already: what was half typed is dropped
+      ["<C-\\>"] ->
+        :wait
+
+      ["<C-\\>", key] when key in ["<C-n>", "<C-g>"] ->
+        {st, [:escape]}
+
+      # the key <Select> is not to select the last area again (for the end
+      # of a mapping made for Select mode)
+      ["g", "V"] ->
+        {%{st | reselect: false}, []}
+
+      # <Select>: what a mapping that ran in Visual mode for Select mode
+      # ends with. The last area again, in Select mode.
+      ["<Select>"] ->
+        if st.reselect,
+          do: {%{st | select_wanted: true}, [{:buf, :visual_reselect, nil}]},
+          else: {st, []}
 
       # The last selection again. Which kind it was is the buffer's to say:
       # its receipt puts this interpreter into the matching mode (`visual/2`).
       ["g", "v"] ->
-        {st, [{:buf, :visual_reselect, nil}]}
+        {%{st | select_wanted: select_by?(ctx, "cmd"), vkeys: %{@no_keys | void: :gv}},
+         [{:buf, :visual_reselect, nil}]}
 
       [":"] ->
         {prompt(st, ":", :ex, if(count, do: ".,.+#{count - 1}", else: "")), []}
@@ -730,35 +1240,24 @@ defmodule VimScenic.Core.Vim do
         st = prompt(st, slash, {:search, dir(slash)})
         {%{st | cmdline: %{st.cmdline | count: count}}, []}
 
+      # (the buffer is told too: Escape calls off whatever an operator that
+      # failed left behind for the next one)
       ["<Esc>"] ->
-        {st, [:escape]}
+        {st, [:escape, {:buf, :escape, nil}]}
 
       ["<C-c>"] ->
-        {st, [:escape]}
+        {st, [:escape, {:buf, :escape, nil}]}
 
-      # Macros, replace mode and block selection are not in this version.
-      # Their keys still take the argument they take in Vim, so `qa` is not
-      # read as `a`, and the `q` that would end a recording ends one here.
-      ["q"] ->
-        if st.recording, do: {%{st | recording: false}, []}, else: :wait
+      [k | _] when k in ["q", "@"] ->
+        macro(st, count, keys, ctx)
 
-      ["q", arg] when arg in [":", "/", "?"] ->
-        {st, [{:unsupported, unbuilt("q", arg)}]}
-
-      ["q", _register] ->
-        {%{st | recording: true}, [{:unsupported, "Macros are"}]}
-
-      ["@"] ->
-        :wait
-
-      ["@", arg] ->
-        {st, [{:unsupported, unbuilt("@", arg)}]}
-
+      # Replace mode is not in this version.
       ["R"] ->
         {st, [{:unsupported, "Replace mode is"}]}
 
       ["<C-v>"] ->
-        {st, [{:unsupported, "Visual block mode is"}]}
+        {%{st | mode: :visual_block, select: select_by?(ctx, "cmd")},
+         [{:buf, {:visual_begin, :block, count}, nil}]}
 
       ["Z"] ->
         :wait
@@ -798,12 +1297,12 @@ defmodule VimScenic.Core.Vim do
       ["z", k] when k in ["b", "-"] ->
         {st, [{:buf, {:scroll_cursor, :bottom}, nil}]}
 
-      # Marks are not in this version; see the note on macros.
+      # `m{mark}`: which names can be set is the buffer's to say
       ["m"] ->
         :wait
 
-      ["m", _mark] ->
-        {st, [{:unsupported, "Marks are"}]}
+      ["m", mark] ->
+        if Keys.printable?(mark), do: {st, [{:buf, {:set_mark, mark}, nil}]}, else: {st, []}
 
       _ ->
         case motion(st, keys, ctx) do
@@ -833,11 +1332,24 @@ defmodule VimScenic.Core.Vim do
       ["g", "_"] ->
         {:ok, :last_nonblank, st}
 
+      # A jump to a mark: `'x` to the first non-blank of its line, `` `x ``
+      # to the place itself; after `g` without leaving the mark `'` behind.
       [k] when k in ["'", "`"] ->
         :wait
 
-      [k, _mark] when k in ["'", "`"] ->
-        {st, [{:unsupported, "Marks are"}]}
+      ["g", k] when k in ["'", "`"] ->
+        :wait
+
+      [k, mark] when k in ["'", "`"] ->
+        mark_motion(st, k, mark, [])
+
+      ["g", k, mark] when k in ["'", "`"] ->
+        mark_motion(st, k, mark, [:keep])
+
+      # `]'`, `['`, `` ]` ``, `` [` ``: to the next mark a to z, or the one before
+      [k, q] when k in ["[", "]"] and q in ["'", "`"] ->
+        dir = if k == "]", do: :forward, else: :backward
+        {:ok, {:next_mark, dir, if(q == "'", do: :line, else: :exact)}, st}
 
       [f] when f in ["f", "F", "t", "T"] ->
         :wait
@@ -850,19 +1362,20 @@ defmodule VimScenic.Core.Vim do
           :invalid
         end
 
-      # with no `f` or `t` before them, `;` and `,` have nothing to repeat
+      # with no `f` or `t` before them, `;` and `,` have nothing to repeat:
+      # a motion that fails
       [";"] ->
         with {char, how} <- st.last_find do
           {:ok, {:find, char, how, true}, st}
         else
-          _ -> {st, []}
+          _ -> {:ok, :no_find, st}
         end
 
       [","] ->
         with {char, how} <- st.last_find do
           {:ok, {:find, char, reverse_find(how), true}, st}
         else
-          _ -> {st, []}
+          _ -> {:ok, :no_find, st}
         end
 
       [k] when k in ["n", "N"] ->
@@ -886,6 +1399,17 @@ defmodule VimScenic.Core.Vim do
     end
   end
 
+  defp mark_motion(st, key, mark, keep) do
+    how = if key == "'", do: :line, else: :exact
+
+    cond do
+      not Keys.printable?(mark) -> :invalid
+      # where a sentence begins and ends comes with the sentence motions
+      mark in ["(", ")"] -> {st, [{:unsupported, "The marks ( and ) are"}]}
+      true -> {:ok, List.to_tuple([:mark, mark, how] ++ keep), st}
+    end
+  end
+
   defp reverse_find(:f), do: :F
   defp reverse_find(:F), do: :f
   defp reverse_find(:t), do: :T
@@ -894,7 +1418,15 @@ defmodule VimScenic.Core.Vim do
   defp opposite(:forward), do: :backward
   defp opposite(:backward), do: :forward
 
-  defp repeat(%{last_change: nil} = st, _count, _register), do: {st, []}
+  # Nothing to repeat: a command that failed.
+  defp repeat(%{last_change: nil} = st, _count, _register), do: {st, [{:buf, :beep, nil}]}
+
+  # An operation on a selection: its keys are typed again (a count given
+  # to `.` goes before them).
+  defp repeat(%{last_change: {:keys, keys}} = st, count, _register) do
+    prefix = if count, do: String.graphemes(Integer.to_string(count)), else: []
+    {st, [{:redo_keys, prefix ++ keys}]}
+  end
 
   # A count given to `.` takes the place of the count the change was made
   # with, and is the count the next `.` repeats.
@@ -902,8 +1434,33 @@ defmodule VimScenic.Core.Vim do
   # the change named none itself.
   defp repeat(%{last_change: change} = st, count, register) do
     change = change |> recount(count) |> next_register() |> in_register(register)
-    {%{st | pending_change: change}, commands(change)}
+
+    # (a put is what `.` repeats from here on, with this count and this
+    # register, whether or not there is anything to put)
+    st =
+      if is_list(change) and Enum.any?(change, &match?({:paste, _, _, _}, &1)),
+        do: %{st | last_change: change},
+        else: st
+
+    {%{st | pending_change: change}, took_text(change) ++ commands(change)}
   end
+
+  # A change said again that takes a character as text (`dfx`, `rx`) reads
+  # that character again, to Vim: a recording gets its <Ignore> for it.
+  defp took_text([{:buf, {:replace_char, _char, _count}, _reg} | _]), do: [{:record, :ignore}]
+
+  defp took_text([{:buf, {:operate, _op, {:motion, motion}, _count}, _reg} | _])
+       when is_tuple(motion) and elem(motion, 0) == :find and tuple_size(motion) == 3,
+       do: [{:record, :ignore}]
+
+  # (a change that went on to type text began with such a command; the
+  # text is read after the character, so the <Ignore> is not the last
+  # thing the recording saw of `.`)
+  defp took_text({:insert, begin, _typed, _times}) do
+    if took_text(begin) == [], do: [], else: [{:record, :ignored}]
+  end
+
+  defp took_text(_change), do: []
 
   defp in_register(change, nil), do: change
 
@@ -955,7 +1512,7 @@ defmodule VimScenic.Core.Vim do
   # The commands that make a change again. An insert is how it began, what
   # was typed, that again for each further count, and its end.
   defp commands({:insert, begin, typed, times}) do
-    begin ++ typed ++ typed_again(begin, typed, times) ++ [{:buf, :insert_end, nil}]
+    begin ++ at_once(typed) ++ typed_again(begin, typed, times) ++ [{:buf, :insert_end, nil}]
   end
 
   defp commands(cmds) when is_list(cmds), do: cmds
@@ -972,7 +1529,48 @@ defmodule VimScenic.Core.Vim do
           typed
       end
 
-    typed |> List.duplicate(max(times - 1, 0)) |> Enum.concat()
+    typed |> at_once() |> List.duplicate(max(times - 1, 0)) |> Enum.concat()
+  end
+
+  # Text that is typed again is not typed key by key: Vim takes the plain
+  # characters that are waiting together, up to a hundred of them, and
+  # inserts them at once (the mark `.` is then where they begin). A line
+  # break, a tab and a character of more than one byte are keys of their own.
+  defp at_once(typed) do
+    typed
+    # (characters that were themselves typed together, as those waiting
+    # after a register's or a mapping's are, go with the rest)
+    |> Enum.flat_map(fn
+      {:buf, {:insert_text, text}, nil} = cmd when byte_size(text) > 1 ->
+        if Enum.all?(:binary.bin_to_list(text), &(&1 != ?\n and &1 < 0x80)),
+          do: for(<<c <- text>>, do: {:buf, {:insert_text, <<c>>}, nil}),
+          else: [cmd]
+
+      cmd ->
+        [cmd]
+    end)
+    |> Enum.chunk_while(
+      nil,
+      fn
+        {:buf, {:insert_text, <<c>> = char}, nil}, text when c != ?\n and c < 0x80 ->
+          cond do
+            text == nil -> {:cont, char}
+            byte_size(text) < 100 -> {:cont, text <> char}
+            true -> {:cont, {:buf, {:insert_text, text}, nil}, char}
+          end
+
+        cmd, nil ->
+          {:cont, cmd, nil}
+
+        cmd, text ->
+          {:cont, [{:buf, {:insert_text, text}, nil}, cmd], nil}
+      end,
+      fn
+        nil -> {:cont, nil}
+        text -> {:cont, {:buf, {:insert_text, text}, nil}, nil}
+      end
+    )
+    |> List.flatten()
   end
 
   # ── visual mode ─────────────────────────────────────────────────────────
@@ -980,16 +1578,86 @@ defmodule VimScenic.Core.Vim do
   defp visual(st, register, count, keys, ctx) do
     case keys do
       [k] when k in ["<Esc>", "<C-c>"] ->
-        {normal_mode(st), [{:buf, :visual_end, nil}]}
+        {normal_mode(st), [{:buf, :visual_escape, nil}]}
 
+      # (another kind of selection, and one of Visual mode: these keys
+      # are no text in Select mode only where they are no characters)
       ["v"] ->
-        switch_visual(st, :visual, :char)
+        switch_visual(%{st | select: false}, :visual, :char)
 
       ["V"] ->
-        switch_visual(st, :visual_line, :line)
+        switch_visual(%{st | select: false}, :visual_line, :line)
+
+      ["<C-v>"] ->
+        switch_visual(%{st | select: false}, :visual_block, :block)
+
+      # to Select mode and back
+      ["<C-g>"] ->
+        {%{st | select: not st.select}, []}
+
+      # (CTRL-O is a command of Select mode, `select_key/3`. In Visual
+      # mode Vim calls it off, as it does the other keys of the jump list.)
+      ["<C-o>"] ->
+        {st, [{:buf, :beep, nil}]}
+
+      # to Normal mode (the column the cursor aims for stays)
+      ["<C-\\>"] ->
+        :wait
+
+      ["<C-\\>", key] when key in ["<C-n>", "<C-g>"] ->
+        {normal_mode(st), [{:buf, :visual_end, nil}]}
+
+      ["<Select>"] ->
+        {%{st | select: true}, []}
+
+      # `gh`, `gH` and `g CTRL-H` are `v`, `V` and CTRL-V here too, and what
+      # is left of the selection is one of Select mode
+      ["g", key] when key in ["h", "H", "<C-h>"] ->
+        {mode, type} =
+          %{
+            "h" => {:visual, :char},
+            "H" => {:visual_line, :line},
+            "<C-h>" => {:visual_block, :block}
+          }[
+            key
+          ]
+
+        {st, cmds} = switch_visual(st, mode, type)
+        {%{st | select: st.mode != :normal}, cmds}
 
       ["o"] ->
         {st, [{:buf, :visual_swap, nil}]}
+
+      # the selection before this one, and this one is the one remembered
+      ["g", "v"] ->
+        {st, [{:buf, :visual_reselect, nil}]}
+
+      # the other corner on the same line, of a block; the other end otherwise
+      ["O"] ->
+        {st, [{:buf, :visual_swap_side, nil}]}
+
+      # every character selected becomes the one typed
+      ["r"] ->
+        :wait
+
+      ["r", key] ->
+        case replacement(key) do
+          nil -> {normal_mode(st), [{:buf, :visual_end, nil}]}
+          char -> {normal_mode(st), [{:buf, {:visual_replace, char}, nil}]}
+        end
+
+      # type at the left edge of every line of a block, or after its right
+      # edge; before and after the lines of any other selection
+      ["I"] ->
+        {%{st | mode: :insert, keys: []}, [{:buf, {:block_insert, :insert}, nil}]}
+
+      ["A"] ->
+        {%{st | mode: :insert, keys: []}, [{:buf, {:block_insert, :append}, nil}]}
+
+      # (as after an operator: no object, and the cursor has gone to where
+      # Insert mode was last left)
+      ["g", "i"] ->
+        {st, [{:buf, :goto_last_insert, nil}]}
 
       [scope] when scope in ["i", "a"] ->
         :wait
@@ -1006,19 +1674,28 @@ defmodule VimScenic.Core.Vim do
       [k] when k in ["d", "x", "<Del>"] ->
         operate(st, register, :delete, :selection, nil)
 
-      [k] when k in ["D", "X"] ->
-        operate(st, register, :delete, :selection_lines, nil)
+      # (a capital takes whole lines, except of a block: `D` takes each
+      # line of it to its end, and `X` and `Y` take the block)
+      ["D"] ->
+        operate(st, register, :delete, lines_or(st, :selection_eol), nil)
+
+      ["X"] ->
+        operate(st, register, :delete, lines_or(st, :selection), nil)
 
       ["y"] ->
         operate(st, register, :yank, :selection, nil)
 
       ["Y"] ->
-        operate(st, register, :yank, :selection_lines, nil)
+        operate(st, register, :yank, lines_or(st, :selection), nil)
 
       [k] when k in ["c", "s"] ->
         operate(st, register, :change, :selection, nil)
 
-      [k] when k in ["C", "S", "R"] ->
+      # (of a block, `C` changes each line to its end)
+      ["C"] ->
+        operate(st, register, :change, lines_or(st, :selection_eol), nil)
+
+      [k] when k in ["S", "R"] ->
         operate(st, register, :change, :selection_lines, nil)
 
       [">"] ->
@@ -1036,6 +1713,17 @@ defmodule VimScenic.Core.Vim do
       ["U"] ->
         operate(st, register, :upper, :selection, nil)
 
+      # (the case operators work on the selection by their Normal mode
+      # names too)
+      ["g", "~"] ->
+        operate(st, register, :swap_case, :selection, nil)
+
+      ["g", "u"] ->
+        operate(st, register, :lower, :selection, nil)
+
+      ["g", "U"] ->
+        operate(st, register, :upper, :selection, nil)
+
       ["J"] ->
         {normal_mode(st), [{:buf, {:join, nil}, nil}]}
 
@@ -1047,32 +1735,88 @@ defmodule VimScenic.Core.Vim do
       ["P"] ->
         {normal_mode(st), [{:paste, :before, register, count}]}
 
+      ["z"] ->
+        :wait
+
+      ["z", "p"] ->
+        {normal_mode(st), [{:paste, :after_inner, register, count}]}
+
+      ["z", "P"] ->
+        {normal_mode(st), [{:paste, :before_inner, register, count}]}
+
+      # a block without the white space at the end of its lines
+      ["z", "y"] ->
+        operate(st, register, :yank, :selection_trim, nil)
+
       [":"] ->
-        {prompt(normal_mode(st), ":", :ex, "'<,'>"), [{:buf, :visual_end, nil}]}
+        {prompt(normal_mode(st), ":", :ex, "'<,'>"), [{:buf, :visual_colon, nil}]}
 
       [slash] when slash in ["/", "?"] ->
         st = prompt(st, slash, {:search, dir(slash)})
         {%{st | cmdline: %{st.cmdline | count: count}}, []}
 
-      # Not in this version, but they take the argument they take in Vim, so
-      # the key after them is not read as a command on the selection.
-      [k] when k in ["q", "@"] ->
-        :wait
-
-      [k, arg] when k in ["q", "@"] ->
-        {st, [{:unsupported, unbuilt(k, arg)}]}
-
-      ["<C-v>"] ->
-        {st, [{:unsupported, "Visual block mode is"}]}
+      [k | _] when k in ["q", "@"] ->
+        macro(st, count, keys, ctx)
 
       _ ->
         shared(st, count, keys, ctx)
     end
   end
 
-  defp unbuilt("q", arg) when arg in [":", "/", "?"], do: "The command-line window is"
-  defp unbuilt("@", ":"), do: "Repeating a command line is"
-  defp unbuilt(_key, _arg), do: "Macros are"
+  # The character a key stands for where one is asked for (`r`), or nil.
+  defp replacement("<CR>"), do: "\r"
+  defp replacement("<NL>"), do: "\n"
+  defp replacement("<Tab>"), do: "\t"
+  defp replacement("<Space>"), do: " "
+  defp replacement("<lt>"), do: "<"
+  defp replacement(key), do: if(Keys.printable?(key), do: key)
+
+  # What a capital operator takes of a selection: its lines, or `of_block`
+  # when it is a block.
+  defp lines_or(%{mode: :visual_block}, of_block), do: of_block
+  defp lines_or(_st, _of_block), do: :selection_lines
+
+  # `q{register}` and `q`: keep the keys that are typed in a register, and
+  # stop. `@{register}`: read a register's text as keys, `count` times.
+  # What is kept and what is read is the typeahead's, so whoever has that
+  # does it (`{:record, ...}`, `{:execute, ...}`).
+  defp macro(st, count, keys, ctx) do
+    case keys do
+      # (each of these is a command of its own, with no operator in it: as
+      # Escape, it ends what a failed command before it left behind)
+      ["q"] ->
+        cond do
+          st.recording ->
+            {%{st | recording: false}, [{:buf, :escape, nil}, {:record, :stop, st.recording}]}
+
+          # while a register is being run `q` does nothing, and takes no name
+          ctx[:executing] ->
+            {st, []}
+
+          true ->
+            :wait
+        end
+
+      ["q", arg] when arg in [":", "/", "?"] ->
+        {st, [{:unsupported, "The command-line window is"}]}
+
+      ["q", register] ->
+        if register =~ ~r/^[0-9a-zA-Z"]$/,
+          do: {%{st | recording: register}, [{:buf, :escape, nil}, {:record, :start, register}]},
+          else: {st, [{:buf, :beep, nil}]}
+
+      ["@"] ->
+        :wait
+
+      # the expression is asked for, and what it comes to is read as keys
+      ["@", "="] ->
+        st = prompt(st, "=", {:expression, :execute})
+        {%{st | cmdline: %{st.cmdline | count: count}}, []}
+
+      ["@", register] ->
+        {st, [{:buf, :escape, nil}, {:execute, register, count || 1}]}
+    end
+  end
 
   defp switch_visual(%{mode: mode} = st, mode, _type),
     do: {normal_mode(st), [{:buf, :visual_end, nil}]}
@@ -1432,6 +2176,10 @@ defmodule VimScenic.Core.Vim do
       # the expression of `"=`: the command it was asked for goes on
       :expression ->
         {st, [{:expression, line.text}]}
+
+      # of `@=`: what it comes to is read as keys
+      {:expression, :execute} ->
+        {st, [{:expression, line.text}, {:execute, "=", line.count || 1}]}
 
       # of CTRL-R = in Insert mode: what it comes to is inserted
       {:expression, :insert} ->

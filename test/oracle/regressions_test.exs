@@ -14,7 +14,9 @@ defmodule VimScenic.Oracle.RegressionsTest do
 
   for {path, record} <- Generated.saved() do
     name = Path.basename(path, ".exs")
-    fields = [:lines, :cursor, :mode, :registers] ++ (record.opts[:fields] || [])
+    # (a case saved before marks and the lists were compared has none in it)
+    later = for field <- [:marks, :jumps, :changes], is_map_key(record.expected, field), do: field
+    fields = [:lines, :cursor, :mode, :registers] ++ later ++ (record.opts[:fields] || [])
 
     if record[:pending] do
       @tag skip: record.pending

@@ -111,11 +111,17 @@ operator, and a motion or text object. Everything in this table composes.
 | Operators | `d c y`, `> <`, `gu gU g~`, and their doubled forms (`dd`, `yy`, `>>`, …) |
 | Text objects | `iw aw iW aW`, `i" a"` (and `'`, `` ` ``), `i( a(` (and `[ { <`, `b B`), `ip ap`; each takes a count (`d2aw`, `d2i(`) |
 | Other edits | `x X s S D C Y`, `p P`, `r`, `~`, `J`, `u`, `Ctrl-r`, `.` |
-| In visual mode | operators act on the selection; a text object extends it (`vawaw`, `vi(i(`); `o` goes to its other end, `gv` selects it again, `D Y C S R X` take whole lines, `p` and `P` replace it (`P` leaves the register as it was) |
+| In visual mode | operators act on the selection (`u`, `U`, `~`, or `gu`, `gU`, `g~`, change its case); a text object extends it (`vawaw`, `vi(i(`); `o` goes to its other end, `gv` selects it again, `D Y C S R X` take whole lines, `p` and `P` replace it (`P` leaves the register as it was). A count before `v` selects as much text again as the last selection held. `:set selection=exclusive` leaves the character under the cursor out of it |
 | Insert | `i a I A o O`; in insert mode `Ctrl-w`, `Ctrl-u`, `Ctrl-r {register}` (and `Ctrl-r Ctrl-o`, `Ctrl-r Ctrl-p`, `Ctrl-r =`), arrows |
 | Registers | Vim's, by Vim's rules: unnamed; `"0` the last yank; `"1`–`"9` deletes of a line or more, moving down as more come (`"1pu.u.` walks back through them); `"-` smaller deletes; named (`"a`; `"A` adds to it); the black hole (`"_`); the clipboard (`"+`) and the selection (`"*`); `".` `":` `"%` `"/` to put from; `"=` puts what an Elixir expression comes to (`"=6*7<CR>p`). `:registers` lists them |
+| Marks | `m{a-z}` for the buffer and `m{A-Z}` for the editor (a jump to one opens its file); `'x` to the mark's line and `` `x `` to the place, as motions too (`d'a`, ``y`a``); `g'` and `` g` ``, `]'` `['` `` ]` `` `` [` ``; the marks Vim keeps itself: `''` before the last jump, `'[` `']` the text last changed or yanked, `'<` `'>` the last selection, `'.` the last change, `'^` where Insert mode was left. They move with the text as Vim moves them, and undo puts back what a change took. `:marks`, `:mark`, `:k`, `:delmarks`; in ranges (`:'a,'bs/…/`) |
+| Jumps and changes | `Ctrl-O` back and `Ctrl-I` (or `Tab`) forward through the places jumps were made from, with counts, from file to file; each window has its own list, and a split starts with its parent's. `g;` and `g,` through the places changes were made. `gi` to insert where Insert mode was last left. `:jumps`, `:clearjumps`, `:changes`; `'jumpoptions'` with `stack` for a list that works as a browser's history does |
+| Macros | `q{register}` records the keys that are typed and `q` ends it; `@{register}` plays them back, `@@` again, a count as many times; a capital adds to a register. A playback stops at a command that fails, runs itself if recorded to, and is one undo step. `@:` the last command line again, `@=` the keys an Elixir expression comes to, `:@{register}` a register's lines as commands. The status line says `recording @a` |
+| Visual block | `Ctrl-v` selects a rectangle of screen columns; `$` takes every line to its end; `o` and `O` go to the other corners. `d` `y` `c` `r` `~` `u` `U` `<` `>` `J` work on the block, `I` and `A` type the same text into every line of it, `D` and `C` go to the end of each line. A block that is yanked is put as a block (`p`, `P`; `zp`, `zP` and `zy` without trailing spaces), and over a block one line of text goes into every line. `gv` selects it again; a count before `v` selects as much as the last operation did |
+| Select mode | `gh` (`gH` for lines, `g Ctrl-h` for a block) selects as `v` does, and then what is typed takes the place of the selection: the cursor keys make it, a character replaces it, `Backspace` deletes it. `Ctrl-g` goes to Visual mode and back, `Ctrl-o` gives one Visual command, `Ctrl-r {register}` says where the deleted text goes. With `:set selectmode=cmd` it is `v` that begins it, and with `:set keymodel=startsel,stopsel` a shifted cursor key begins a selection and an unshifted one ends it |
+| Repeating | `.` repeats the last change. After an operation on a selection it types the keys of the selection and the operation again where the cursor is (Neovim's way): `viwd` and then `.` deletes the word there, whatever its size. A count before `.` goes before those keys, and stays |
 | Scrolling | `Ctrl-d Ctrl-u Ctrl-f Ctrl-b Ctrl-e Ctrl-y`, `zt zz zb` |
-| Command line | `:w :wa :q :qa :wq :x :q! :e :e! :enew :sav :f :cd :pwd`, `:s` and `:%s` with ranges, `:N`, `:noh`, `:set`, `:reg` |
+| Command line | `:w :wa :q :qa :wq :x :q! :e :e! :enew :sav :f :cd :pwd`, `:s` and `:%s` with ranges, `:N`, `:noh`, `:set`, `:reg`, `:marks`, `:mark`, `:delmarks`, `:jumps`, `:clearjumps`, `:changes`, `:@` |
 
 One insert, from entering insert mode to `Esc`, is one undo step, and so is
 any other command. `.` repeats the last change, including the text typed.
@@ -169,7 +175,9 @@ their defaults, and `:set sw?` asks for one.
 
 The options that do something so far are `tabstop` (`ts`), `shiftwidth`
 (`sw`), `expandtab` (`et`), `autoindent` (`ai`), `startofline` (`sol`),
-`ignorecase` (`ic`), `smartcase` (`scs`), `scrolloff` (`so`) and
+`ignorecase` (`ic`), `smartcase` (`scs`), `scrolloff` (`so`),
+`selection` (`sel`: whether a selection takes the character under the
+cursor), `selectmode` (`slm`), `keymodel` (`km`) and
 `clipboard=unnamedplus`. Every other option of Vim's is known by name: it
 can be set and is given back, so a configuration that sets it goes on
 working, and it takes effect when its part of the editor is built. A name
@@ -534,11 +542,11 @@ mix precommit                                         # no warnings, no boundary
 mix test.oracle                                       # only the comparisons with the real Neovim
 ```
 
-There are 2,124 unit, adapter, runtime and oracle tests (2,132 with the
-window tests) and 483 spex scenarios in 40 files. Together they reach 96%
+There are 2,587 unit, adapter, runtime and oracle tests (2,595 with the
+window tests) and 531 spex scenarios in 45 files. Together they reach 96%
 of the editor's lines; what is left is mostly `rescue` clauses and
 fallbacks for things that should not happen. The headless tests take about
-half a minute and the spex about three minutes.
+a minute and the spex about three minutes.
 
 Five layers:
 
@@ -555,7 +563,8 @@ Five layers:
 - **Oracle tests** (`test/oracle`) ask the real Neovim. The same keys are
   typed into a fresh Neovim (the release named in
   `docs/parity/NVIM_VERSION`) and into VimScenic, and what each ends up
-  with is compared: the text, the cursor, the mode, the registers; for
+  with is compared: the text, the cursor, the mode, the registers, the marks,
+  the jump list and the change list; for
   events, what each announced and in what order; for patterns, where each
   finds them and what `:s` leaves; for mappings, which one stands for the
   keys and when the wait for a longer one ends; for the names of keys, how
@@ -594,6 +603,12 @@ What the spex cover, by file:
 | `36`–`37` | very long, very wide and empty files, names with spaces, deep and crowded directories; and one whole sitting from tree to quit |
 | `38` | the menu bar: real clicks and pointer movement on the titles and items, `F10` and `Alt`, what each menu does, windows too small for a menu, and the bar's component and the workspace each killed with a menu open |
 | `39` | the menu bar's pixels: the bar, the open menu over the text, the selected row, greyed items, ticks, and nothing left behind when a menu closes or the bar is hidden |
+| `40` | keys and mappings: keys that begin a mapping held back until the rest comes or the wait ends, a count before a mapping, mappings that stand for each other stopped, Tab and `Ctrl-i` told apart, an unmapped Alt chord, and `Ctrl-c` stopping a mapping that would never end |
+| `41` | marks: `m` and the jumps, `''`, marks given to operators, marks that follow the text and come back with undo, a mark that names another file, `:marks` and `:delmarks` |
+| `42` | jumps and changes: `Ctrl-O` and `Ctrl-I` along the jumps and from file to file, places that follow their lines, `:jumps` and `:clearjumps`, `g;` and `g,` with what they say at either end, `:changes`, and `gi` |
+| `43` | macros: keys recorded and played back, `@@` and a count, a playback that stops where a command fails, one `u` for all of it, `Ctrl-c` on a register that runs itself, `recording @a` in the status line, `@:` and `:@` |
+| `44` | visual block: the rectangle and `$`, `o` and `O`, `gv`; `d`, a block put as a block, `r`, `c`; `I`, `A` and `$A` typing into every line |
+| `45` | Select mode: `gh` and the cursor keys, a character typed over the selection, `Backspace`, `gH`; `Ctrl-g` and `Ctrl-o`; `'selection'` set to exclusive, drawn and deleted |
 
 The random spex print their seed. `SPEX_SEED=12345 scripts/spex
 test/spex/33_*` replays a run exactly.
@@ -977,7 +992,7 @@ not structure. Still to come:
 ### Vim's own
 
 Everything Vim and Neovim do out of the box that VimScenic does not yet:
-macros, marks, the jump list, visual block mode, replace mode, folds,
+replace mode, folds,
 wrapped lines, tab pages and the long remainder. The full list, entry by
 entry, is the parity plan in [docs/parity](docs/parity/README.md).
 

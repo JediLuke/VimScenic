@@ -14,7 +14,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-136 entries: 48 partial, 82 to do, 5 adapted, 1 excluded.
+136 entries: 2 done, 49 partial, 79 to do, 5 adapted, 1 excluded.
 
 Every event is delivered by step 6.2; the note says which step makes it fire. Events documented outside `autocmd.txt` (`LspAttach`, `DiagnosticChanged`, `PackChanged` and so on) are listed in step 6.2 of the plan.
 
@@ -91,7 +91,7 @@ Every event is delivered by step 6.2; the note says which step makes it fire. Ev
 | partial | `InsertEnter` | Just before starting Insert mode.  Also for | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; v:insertmode and keeping the cursor through v:char come with Replace mode (1.9) |
 | partial | `InsertLeavePre` | Just before leaving Insert mode.  Also when | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | partial | `InsertLeave` | Just after leaving Insert mode.  Also when | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
-| to do | `MarkSet` | After a \|mark\| is set by \|m\|, \|:mark\|, and | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.2 |
+| partial | `MarkSet` | After a \|mark\| is set by \|m\|, \|:mark\|, and | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires for m, :mark, :k, set_mark/2 and (with line and col 0) for :delmarks and delete_marks/1, for the marks a-z and A-Z; v:event has name, line and col. autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `MenuPopup` | Just before showing the popup menu (under the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 2.5 |
 | partial | `ModeChanged` | After changing the mode.  The pattern is | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; the modes there are: n, no, i, v, V, c |
 | partial | `OptionSet` | After setting an option (except during | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2; not for 'modified', which is not an option yet |
@@ -99,8 +99,8 @@ Every event is delivered by step 6.2; the note says which step makes it fire. Ev
 | to do | `QuickFixCmdPre` | Before a quickfix command is run (\|:make\|, | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.6 |
 | to do | `QuickFixCmdPost` | Like QuickFixCmdPre, but after a quickfix | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.6 |
 | to do | `QuitPre` | When using `:quit`, `:wq` or `:qall`, before | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 5.1 |
-| to do | `RecordingEnter` | When a macro starts recording. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.4 |
-| to do | `RecordingLeave` | When a macro stops recording. | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.4 |
+| done | `RecordingEnter` | When a macro starts recording. | [6.2](phase-6-plugin-platform.md#62-autocommands) | when q begins a recording |
+| done | `RecordingLeave` | When a macro stops recording. | [6.2](phase-6-plugin-platform.md#62-autocommands) | when q ends one; data has regname and regcontents. A handler cannot yet change what is kept |
 | to do | `RemoteReply` | When a reply from a Vim that functions as | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 6.9 |
 | partial | `SafeState` | When nothing is pending, going to wait for the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires, and autocmd/3 gives it to a handler written in Elixir; :autocmd, patterns and groups are step 6.2 |
 | to do | `SearchWrapped` | After making a search with \|n\| or \|N\| if the | [6.2](phase-6-plugin-platform.md#62-autocommands) | fires from step 1.14 |

@@ -102,8 +102,10 @@ defmodule VimScenic.Core.Registers do
   defp append?(_name), do: false
 
   # Write a register by name, and make it the unnamed one. A capital adds
-  # to the register: on the same line when both are characters, as lines of
-  # their own when either is lines.
+  # to the register: on the same line when it holds characters, as lines of
+  # their own when either is lines, and as more lines of the block when it
+  # holds a block (which stays as wide as it was). What is added to
+  # characters is characters, whatever it was yanked as.
   defp write(regs, <<letter>> = name, value) when letter in ?A..?Z do
     slot = String.downcase(name)
 
@@ -114,7 +116,10 @@ defmodule VimScenic.Core.Registers do
 
         old ->
           linewise = old.linewise or value.linewise
-          %{text: old.text <> if(linewise, do: "\n", else: "") <> value.text, linewise: linewise}
+          block? = not linewise and is_map_key(old, :block)
+          apart = if linewise or block?, do: "\n", else: ""
+          joined = %{text: old.text <> apart <> value.text, linewise: linewise}
+          if block?, do: Map.put(joined, :block, old.block), else: joined
       end
 
     %{regs | slots: Map.put(regs.slots, slot, joined), previous: slot}
@@ -161,6 +166,42 @@ defmodule VimScenic.Core.Registers do
   @spec put(t, name, value) :: t
   def put(%__MODULE__{} = regs, "_", _value), do: regs
   def put(%__MODULE__{} = regs, name, value), do: write(regs, name || "\"", value)
+
+  @doc """
+  Keys that were recorded with `q`, as text (`VimScenic.Core.Keys.to_text/1`):
+  they are the register from then on, as characters. A capital name adds
+  them to the end of what the register holds, on its last line. The
+  unnamed register goes on naming what it named; `"` given as the name is
+  register 0, as it is in Vim.
+  """
+  @spec record(t, name, String.t()) :: t
+  def record(%__MODULE__{} = regs, "\"", text), do: record(regs, "0", text)
+
+  def record(%__MODULE__{} = regs, <<letter>> = name, text) when letter in ?A..?Z do
+    slot = String.downcase(name)
+
+    value =
+      case regs.slots[slot] do
+        nil -> %{text: text, linewise: false}
+        old -> %{old | text: old.text <> text}
+      end
+
+    %{regs | slots: Map.put(regs.slots, slot, value)}
+  end
+
+  def record(%__MODULE__{} = regs, name, text),
+    do: %{regs | slots: Map.put(regs.slots, name, %{text: text, linewise: false})}
+
+  @doc """
+  The keys a register is when it is run with `@`, or nil when it holds
+  nothing: its text as keys, a line break between its lines (which is the
+  key `<NL>`), and after the last when they are whole lines.
+  """
+  @spec keys(value | nil) :: [VimScenic.Core.Keys.key()] | nil
+  def keys(nil), do: nil
+
+  def keys(%{text: text, linewise: linewise}),
+    do: VimScenic.Core.Keys.from_text(text <> if(linewise, do: "\n", else: ""))
 
   @doc """
   The buffer commands that put a register into text being typed

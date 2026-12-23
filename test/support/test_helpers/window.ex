@@ -588,7 +588,7 @@ defmodule VimScenic.TestHelpers.Window do
   @doc "The mode a pane's status line shows (`\"NORMAL\"`, `\"INSERT\"`, ...), or nil when it shows none."
   def mode(pane) do
     case Regex.run(
-           ~r/^\s*(NORMAL|INSERT|VISUAL LINE|VISUAL|V-LINE|COMMAND|PENDING|REPLACE)\b/,
+           ~r/^\s*(NORMAL|INSERT|VISUAL LINE|VISUAL|V-LINE|V-BLOCK|SELECT|S-LINE|S-BLOCK|COMMAND|PENDING|REPLACE)\b/,
            status(pane)
          ) do
       [_, mode] -> mode

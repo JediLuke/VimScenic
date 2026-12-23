@@ -93,7 +93,7 @@ defmodule VimScenic.Core.EdgesTest do
       buf = buffer("one")
       {after_, receipt} = Buffer.apply(buf, :v, :no_such_command)
       assert receipt.error == "unknown command: :no_such_command"
-      assert after_ == buf
+      assert unchanged?(after_, buf)
     end
 
     test "an operator it does not know is an error" do
@@ -101,9 +101,12 @@ defmodule VimScenic.Core.EdgesTest do
       assert receipt.error == "unknown operator explode"
     end
 
+    # (all but where the command began, which the buffer notes for undo)
+    defp unchanged?(a, b), do: %{a | origin: nil} == %{b | origin: nil}
+
     test "swapping the ends of a selection that does not exist does nothing" do
       buf = buffer("one")
-      assert run(buf, :visual_swap) == buf
+      assert unchanged?(run(buf, :visual_swap), buf)
     end
 
     test "reselecting with no selection before fails quietly" do
@@ -137,13 +140,19 @@ defmodule VimScenic.Core.EdgesTest do
       assert lines(buf) == ["0", "o"]
     end
 
-    test "an edit that changes nothing is an undo step that holds no change" do
+    test "an edit that changes nothing leaves the buffer as it was saved" do
       buf = buffer("")
+      # the one empty line of an empty text is no line to delete: as in Vim,
+      # nothing is kept for undo
       buf = run(buf, {:operate, :delete, :line, nil})
-      # the text is as it was, and the buffer does not differ from what was saved
       refute Buffer.dirty?(buf)
       assert buf.revision == buffer("").revision
-      # but, as in Vim, the command is a step `u` takes back
+      assert buf.undo == []
+
+      # `x` there deletes nothing either, but is a step `u` takes back
+      buf = run(buf, {:operate, :delete, {:motion, :right}, nil})
+      refute Buffer.dirty?(buf)
+      assert buf.revision == buffer("").revision
       assert [%{edits: []}] = buf.undo
     end
 

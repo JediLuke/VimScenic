@@ -248,114 +248,564 @@ to the oracle's.
 
 ## 1.2 Marks
 
-Today the keys answer "not in this version".
+Before this step the keys answered "not in this version".
 
-- [ ] **Lowercase marks `a`–`z`** per buffer; **uppercase `A`–`Z`** global,
-      with a file; **`0`–`9`** set from the ShaDa file (5.4).
-- [ ] **Automatic marks:** `'[` `']` (last changed or yanked text), `'<`
+- [x] **Lowercase marks `a`–`z`** per buffer; **uppercase `A`–`Z`** global,
+      with a file; **`0`–`9`** set from the ShaDa file (5.4). A buffer
+      keeps its own marks (`Core.Buffer`, with the names and the rules in
+      `Core.Marks`); the session knows which buffer each of `A`–`Z` is in,
+      so that it is in one at a time. *Not yet:* nothing sets `0`–`9` until
+      there is a ShaDa file, though `:mark 1` does, as in Neovim; a mark
+      `A`–`Z` in a buffer that was wiped is where it was set, not where
+      its line has since gone.
+- [x] **Automatic marks:** `'[` `']` (last changed or yanked text), `'<`
       `'>` (last Visual area), `''`/` `` ` (before the last jump), `'"`
       (position when the buffer was last left), `'^` (where Insert mode was
       last stopped), `'.` (last change), `'(` `')` `'{` `'}` (sentence and
-      paragraph around the cursor).
-- [ ] **`m{a-zA-Z}`, `m'`, `` m` ``, `m[`, `m]`, `m<`, `m>`, `:mark`, `:k`.**
-- [ ] **Jumps:** `'x` to the first non-blank of the line, `` `x `` to the
+      paragraph around the cursor). Each command leaves `'[`, `']` and
+      `'.` where Vim's leaves them, which is not always where one would
+      guess: after `J` they are the join and the end of the line, after a
+      delete both are where it began, `'.` after a join is the line that
+      went, a yank into the black hole sets none, a put that finds nothing
+      sets both at the cursor. A column may be past the end of its line;
+      it is brought in when the mark is used or read. The Visual area
+      belongs to the buffer, as in Vim, and after a put over a selection
+      it is what was put. *Not yet:* `'(` and `')` come with the sentence
+      motions (step 1.7) and answer as not built; `'"` is not remembered
+      between runs (step 5.4).
+- [x] **`m{a-zA-Z}`, `m'`, `` m` ``, `m[`, `m]`, `m<`, `m>`, `:mark`, `:k`.**
+- [x] **Jumps:** `'x` to the first non-blank of the line, `` `x `` to the
       exact position; `g'` and `` g` `` without changing the jump list;
       `]'` `['` `` ]` `` `` [` `` to the next and previous lowercase mark.
-      An uppercase mark in another file opens that file.
-- [ ] **As motions:** `d'a` is linewise, ``d`a`` characterwise and exclusive.
-- [ ] **In ranges:** `:'a,'bd`, `:'<,'>` (already used by Visual `:`).
-- [ ] **Marks move with the text.** Lines inserted or deleted above shift
+      An uppercase mark in another file opens that file. `''` is Vim's
+      `setpcmark` and `checkpcmark`: `G gg / ? n N * # % { } H M L`, a
+      jump to a mark, `:s`, undo, redo and a block object (`i(`, `a{`) set
+      it where they start, and a jump that ends where it began, or whose
+      starting line was deleted by the command, leaves it as it was.
+      `E20` for a mark that is not set, `E78` for a name that is no mark,
+      `E19` for a mark below the last line. A jump that fails still
+      leaves the cursor aiming for the column it is in.
+- [x] **As motions:** `d'a` is linewise, ``d`a`` characterwise and exclusive,
+      and what it deletes goes to register 1 however small.
+- [x] **In ranges:** `:'a,'bd`, `:'<,'>` (already used by Visual `:`). Any
+      mark, for the commands that take a range; `:'a` goes to its line.
+      (`:d` itself is step 2.2.)
+- [x] **Marks move with the text.** Lines inserted or deleted above shift
       a mark; deleting the marked line deletes the mark (lowercase) —
       except with `:lockmarks` and `:keepmarks`. Undo puts marks back, with
-      the 0.13 rule that a mark moved since is not put back.
-- [ ] **`:marks`** (optionally for given marks), **`:delmarks`** (`a-d`,
-      `!` for all lowercase), with tab completion.
-- [ ] **`MarkSet` event.**
-- [ ] The buffer view's existing `marks` field is the home for per-window
-      marks (`''`, `'<`, `'>`); buffer marks move into `Core.Buffer`.
+      the 0.13 rule that a mark moved since is not put back. Vim does not
+      follow characters: lines put in or taken out move the marks below
+      them, a line joined on takes its marks to the line it joins, and
+      typing in a line moves nothing (`mark_adjust` and `mark_col_adjust`,
+      ported). `a`–`z`, `''`, `'.`, `'^` go with a deleted line; `A`–`Z`
+      and the Visual area stay on its place. Undo and redo move marks by
+      the blocks of lines they change, as Vim's do, then put back each
+      mark `a`–`z` the change took away and the Visual area as it was
+      when the change was made. *Not yet:* `:lockmarks`, `:keepmarks` and
+      `:keepjumps` come with the command modifiers (step 2.1).
+- [x] **`:marks`** (optionally for given marks), **`:delmarks`** (`a-d`,
+      `!` for all lowercase), with tab completion. `:marks` prints as Vim
+      does, in Vim's order, the line's text or for a mark in another file
+      the file's name; the errors are Vim's (`E283`, `E471`, `E474`,
+      `E475`, `E488`, `E191`). *Not yet:* Tab completes the commands'
+      names, not their arguments.
+- [x] **`MarkSet` event.** For `m`, `:mark`, `:k` and `set_mark/2`, and
+      with line and column 0 for `:delmarks` and `delete_marks/1`; of the
+      marks `a`–`z` and `A`–`Z`.
+- [x] The buffer view's existing `marks` field is the home for per-window
+      marks (`''`, `'<`, `'>`); buffer marks move into `Core.Buffer`. The
+      view keeps `''` alone: the Visual area turned out to be the
+      buffer's in Vim, and is kept there.
 
-**Done when:** oracle cases mixing edits, marks and undo agree.
+For scripts: `mark/1`, `marks/0`, `set_mark/2`, `delete_marks/1`.
+
+**Done when:** oracle cases mixing edits, marks and undo agree. They do:
+some 600 fixed cases in `test/oracle/marks_test.exs`, and the generated
+cases now set marks, jump to them and give them to operators, and compare
+`a b [ ] < > ' . ^` after every case (10,000 of each kind).
+
+What the oracle had to be taught on the way: its text is now read from a
+file, as an editor's is. Put in through the API it was itself a change,
+which left `'.` set, `''` unset and a first entry in the change list.
+
+Differences, written down rather than copied:
+
+- Given `'A` for a mark in another file, an operator is called off, as in
+  Vim. Neovim goes to the file and works from the line number the cursor
+  had in the file it left.
+- After an operator given `g'` or `` g` ``, Neovim's `.` waits for a mark's
+  name to be typed: it does not keep the one that was used. Here `.`
+  repeats with the same mark.
+- Vim's slip after ``d`x`` for a mark that is not set (the next delete
+  goes to register 1) is copied, because the generated cases find it.
+- (Closed by step 1.4: the mark `'.` after text is typed by a mapping is
+  where the text begins, as in Vim, which takes the characters that are
+  waiting together.)
+- With `'inccommand'` (step 1.14) Neovim's preview of `:s` leaves `''` on
+  the first match; the oracle runs with it off.
 
 ## 1.3 Jump list and change list
 
-- [ ] **Jump list per window,** up to 100 entries, entries for a line
+Before this step `Ctrl-O`, `Ctrl-I`, `g;`, `g,` and `gi` answered "not in
+this version".
+
+- [x] **Jump list per window,** up to 100 entries, entries for a line
       merged; a "jump" is what Vim calls one: `'`, `` ` ``, `G`, `/`, `?`,
       `n`, `N`, `%`, `(`, `)`, `[[`, `]]`, `{`, `}`, `:s`, `:tag`, `L`, `M`,
-      `H`, and opening another file.
-- [ ] **`Ctrl-O`, `Ctrl-I`/`<Tab>`** with counts; crossing into another
-      buffer opens it; **`:jumps`**, **`:clearjumps`**.
-- [ ] **`'jumpoptions'`:** `stack` (browser-like), `view` (restore the
-      scroll position), `clean` (drop entries for wiped buffers).
-- [ ] **`:keepjumps`** runs a command without adding entries.
-- [ ] **Change list per buffer,** up to 100 positions; **`g;`**, **`g,`**
-      with counts; **`:changes`**.
-- [ ] **`gi`** inserts where Insert mode was last stopped (`'^`).
-- [ ] A split copies the jump list of the window it came from.
+      `H`, and opening another file. The list is Vim's `setpcmark`,
+      `cleanup_jumplist` and `get_jumplist`, ported (`Core.Jumps`): what
+      sets `''` adds the place it is set to, `m'` included; of two places
+      on one line the later is kept; and a newest place on the line the
+      cursor is on is dropped, so that a jump which went nowhere leaves
+      nothing to go back to. The places move with the text as marks do,
+      and one on a deleted line stays where the line was. *Not yet:* `(`,
+      `)`, `[[` and `]]` come with step 1.7 and `:tag` with step 5.8.
+- [x] **`Ctrl-O`, `Ctrl-I`/`<Tab>`** with counts; crossing into another
+      buffer opens it; **`:jumps`**, **`:clearjumps`**. The first `Ctrl-O`
+      puts the place it is pressed at on the list, so that `Ctrl-I` can
+      come back to it. After an operator and in Visual mode the keys do
+      nothing, as in Vim. A place on a line that is no longer there is not
+      gone to (`E19`), but the window is at it in the list. `:jumps` prints
+      as Vim does: how far each place is from the window's, its line and
+      column, the line's text or the other file's name, and `>` at the
+      window's place.
+- [x] **`'jumpoptions'`:** `stack` (browser-like), `view` (restore the
+      scroll position), `clean` (drop entries for wiped buffers). With
+      `stack`, a jump made after going back drops the places that lay
+      ahead, and only a place right before its like is dropped. With
+      `clean`, which is there unless taken out, the places of a buffer
+      that is deleted go out of every window's list. *Not yet:* `view`
+      is taken and does nothing; without `clean` a place in a deleted
+      buffer is stepped over, where Vim would read the file again.
+- [x] **`:keepjumps`** runs a command without adding entries. *Not yet:*
+      it comes with the command modifiers (step 2.1).
+- [x] **Change list per buffer,** up to 100 positions; **`g;`**, **`g,`**
+      with counts; **`:changes`**. A change on the line of the newest
+      place, within 79 columns of it, takes that place over; and only the
+      first change Vim reports for an undo step may add one, which makes
+      the order of its reports matter: a delete across lines is reported
+      where it begins before the lines below are joined on, lines changed
+      as lines (`3cc`) are reported below the first line and then on it,
+      a typed line break where the cursor was. `g;` is no jump. `E662`,
+      `E663` and `E664` at the ends and for an empty list. Each window is
+      somewhere of its own in the list; the one that makes a change is
+      after the newest place.
+- [x] **`gi`** inserts where Insert mode was last stopped (`'^`), or at
+      the cursor when it never was; a count types the text that many
+      times; said again with `.` it is `i`.
+- [x] A split copies the jump list of the window it came from.
+
+For scripts: `jumplist/0` and `changelist/0` (Vim's `getjumplist()` and
+`getchangelist()`, for the focused window).
+
+**Done when:** the oracle agrees on both lists. It does: some 300 fixed
+cases in `test/oracle/jumps_test.exs`, and the generated cases now go
+along both lists and use `gi`, and compare every place of both lists, and
+where the window is in each, after every case (10,000 of each kind).
+
+What else the generated cases found on the way:
+
+- A command that fails in the interpreter (keys that are no command, `.`
+  with nothing to repeat, `;` with nothing to find again) is a command
+  all the same: it clears what a failed ``d`x`` left behind (step 1.2).
+- A put over a selection with nothing in the register is an undo step
+  even when nothing was selected to delete.
+- `Ctrl-O` that goes nowhere still tidies the list, and `:jumps` tidies
+  it for good.
+- Insert mode entered and left with nothing typed begins no change; and
+  undoing what was typed in one stay there is one change to the list, on
+  its first line, however many edits it was.
+- `3J` on the only line joins nothing, but Vim writes the line back: a
+  buffer whose lines were all deleted has a line again, and `cc` after it
+  yanks that line.
+- Where every line was deleted, a put over a selection ends by deleting
+  an empty last line, whatever was put; a put from `"_` there puts an
+  empty text, and undoing it says the first line was changed. An undo
+  step knows whether the buffer had no lines on its other side, so that
+  undoing what was typed there leaves a buffer with no lines again.
+- A put over a selection that reached the end of its line goes after the
+  character before it, which is where `'[` then is when the text put
+  begins with a line break. A put that finds nothing in the register,
+  over a selection of nothing but the place after the last character,
+  leaves `'[` and `']` on that place.
+
+Differences, written down rather than copied:
+
+- While a window shows one buffer, the places of its jump list that are
+  in another are not moved when that other buffer's lines are (Vim moves
+  them in every window). They are right again as far as the lines above
+  them were left alone.
+- `jumplist/0` reads the list tidied and leaves it as it is; Vim's
+  `getjumplist()` tidies it for good.
+- The 79 columns of the change list are Vim's `'textwidth'` when that is
+  set (step 1.11).
+- Neither list is kept from one run to the next (the ShaDa file, step
+  5.4).
+- `gi` after an operator or in Visual mode is, in Vim, an object with no
+  name: nothing happens, except that the cursor has already gone to where
+  Insert mode was last left. That is copied, because the generated cases
+  find it.
+- `.` after `V"_p` over the one line of a buffer whose lines had all been
+  deleted leaves two empty lines in Neovim and one here.
+- Where every line was deleted, Vim undoes a put (`p`, `o`) by a block of
+  lines that takes in the one empty line the buffer shows. The places of
+  the change list that are older than the put can then be a line or two
+  from Neovim's once it is undone and another change made (`dGpuvp`).
+  The text, the cursor and the marks are the same.
+- `d` over a selection of nothing but the place after the last character
+  of the last line leaves Neovim's cursor on that place, in Normal mode;
+  here it is on the last character.
 
 ## 1.4 Macros
 
-- [ ] **`q{0-9a-zA-Z"}`** starts recording typed keys into a register (an
+Before this step `q` and `@` answered "not in this version".
+
+- [x] **`q{0-9a-zA-Z"}`** starts recording typed keys into a register (an
       uppercase name appends); **`q`** stops. Keys are recorded as typed,
-      before mappings apply.
-- [ ] **`@{reg}`** runs a register as keys, `@@` repeats, a count repeats
+      before mappings apply. The typeahead keeps them as they are read
+      (`Core.Typeahead`): the keys of a mapping's left side, not what they
+      stand for, and nothing that a mapping, a register or a script put
+      in. The `q` that ends the recording is left out, with whatever was
+      read along with it. The keys are the register's text, as characters:
+      a capital adds to the end of what the register holds, `"` is
+      register 0, and the unnamed register goes on naming what it named.
+      As in Vim, the character `f`, `t` and `r` take is followed by an
+      `<Ignore>`, and a name that is no register is a command that failed.
+- [x] **`@{reg}`** runs a register as keys, `@@` repeats, a count repeats
       it; `@:` repeats the last command line; `@=` runs the result of an
-      Elixir expression. A failing command stops the macro.
-- [ ] **`:@`, `:*`, `:@@`** run a register as Ex commands, per line of a
-      range.
-- [ ] **Recursion** (a macro that calls itself) runs until a command fails;
+      Elixir expression. A failing command stops the macro. The register's
+      keys go in front of what is waiting, to be read as the right side of
+      a mapping is, once for each of the count; a command that fails drops
+      what is left of them all, and the keys typed after are still read.
+      Any register that can be read can be run (`".`, `"-`, `"*`); `E748`
+      with no register run before, `E354` for `%` and `#`, `E30` with no
+      command line, `E29` with nothing inserted, and nothing said for a
+      register that holds nothing. After an operator `@` calls it off; in
+      Visual mode it runs on the selection. While a register is being run
+      `q` does nothing.
+- [x] **`:@`, `:*`, `:@@`** run a register as Ex commands, per line of a
+      range. `:[addr]@{reg}` goes to the line and makes each line of the
+      register a command line; `:@@` runs the one run last and `:@:` the
+      last command line. *Not yet:* `:*` is the range of the Visual area,
+      as it is in Vim unless `'cpoptions'` has `*`.
+- [x] **Recursion** (a macro that calls itself) runs until a command fails;
       `Ctrl-C` stops it.
-- [ ] **Recording shows** in the mode message ("recording @a") and in the
+- [x] **Recording shows** in the mode message ("recording @a") and in the
       status line item; `RecordingEnter` and `RecordingLeave` fire;
       `reg_recording()` and `reg_executing()` are readable from scripts.
-- [ ] **`.` inside a macro** and a macro inside `:normal` behave as in Vim.
-- [ ] In 0.13 plain `Q` belongs to multiple cursors (1.16); `@@` and the
+      The status line says `recording @a` after the mode; there is no
+      separate mode message. `reg_recording/0`, `reg_executing/0` and
+      `reg_recorded/0`; `RecordingLeave` is given the register's name and
+      the keys.
+- [x] **`.` inside a macro** and a macro inside `:normal` behave as in Vim.
+      *Not yet:* `:normal` is step 2.2.
+- [x] In 0.13 plain `Q` belongs to multiple cursors (1.16); `@@` and the
       mapping a user makes stand in for the old "replay last recording".
 
 **Where:** recording is a field of `Core.Vim` (there is a `recording` flag
 already); playback goes through the typeahead buffer of step 0.6.
 
+Three things Vim does for any keys that are not typed came with this
+step, for mappings (step 0.6) as much as for registers:
+
+- **One undo step.** Vim ends an undo step when it takes a typed key, not
+  when a command ends: all that a mapping or a register changes is undone
+  by one `u`, and `3@a` is one step. A command that comes of keys that
+  were not typed, with no typed key since the command before, joins that
+  command's step (`{:joined, command}` to `Core.Buffer`).
+- **Where undo puts the cursor.** In this Neovim an undo puts the cursor
+  where it was when the action began, which for a register is before the
+  motions it starts with (`qa0ix<Esc>q`, `@a` from the middle of a line,
+  `u`: the cursor is back in the middle). An undo that is part of what a
+  register does takes back what the register changed before it and no
+  more, whatever its count, as vi's did.
+- **Text goes in at once.** Typing in Insert mode, Vim takes the plain
+  characters that are already waiting together, up to a hundred of them:
+  the text a register types is one change where it begins, so `'.` and
+  the change list say so.
+
+**Done when:** recorded macros replay identically in the oracle. They do:
+some 230 fixed cases in `test/oracle/macros_test.exs`, and a sixth kind of
+generated case records a register, does something between, and runs it
+(with a count, with `@@`, then undone), compared as the others are.
+
+What else the generated cases found on the way:
+
+- An undo or a redo of more steps than there are does those there are and
+  is then a command that failed: in a register, what came after it is
+  dropped.
+- A mark that is set is forgotten by the change before it: undoing that
+  change does not put the mark back (Vim's `u_update_named_mark`, read in
+  Neovim's source; step 1.2 had guessed at it).
+- Vim clears what a failed ``d`x`` left behind (step 1.2) at the end of
+  any command that is no operator and no `x`, `D`, `Y` and the like: `q`,
+  `@` and a jump that fails are such commands.
+- Redo puts the cursor where it was before the change when that place is
+  in or beside any block the change made, whichever comes first.
+- Lines put into a text that is one empty line are kept for undo together
+  with that line (Vim's `buf_is_empty()` in `do_put`): undone, what was
+  marked on it is forgotten, as if the line had been replaced.
+- `.` types text again at once, also when it was typed in pieces the
+  first time (a register's text with an `<Ignore>` in it).
+- Vim keeps a line for undo once in a step. When a register changes a
+  line, another, and the first again, an undo gives the first back once,
+  before the other: `'.` is then on the other. A line that lies in a
+  longer block kept before is not kept again at all. (Vim's
+  `u_savecommon`, which looks for the line among the ten blocks kept last,
+  as long as no lines came or went, and moves it to the front.) An undo
+  and a redo here give the blocks back in that order.
+- `.` records an `<Ignore>` when the change it repeats began with a
+  command that read a character (`cfx`), as when that command is typed;
+  and as the text of the change is read after that character, a `q` right
+  after such a `.` does not take the `<Ignore>` away with it.
+- A command that changes nothing (`~` on a space) still keeps its line
+  for undo, and an undo says that line was changed, wherever the register
+  that ran it began.
+- A Backspace that joins the line above the one typing began on (`i<BS>`
+  at the start of a line): Vim keeps that line for undo and then the two
+  it joins, so an undo gives back the two and then the one, and `'.` is
+  on the lower line; a redo goes the other way round. What is typed after
+  the join, line breaks and all, belongs to the block of the two lines:
+  an undo moves the marks once, by how many lines there are by then
+  (`o<BS><CR>` moves none).
+
+Differences, written down rather than copied:
+
+- A key that types nothing is, in a register, the character U+0080 and
+  Vim's two characters after it (`<BS>` is U+0080, `k`, `b`); Vim has the
+  byte 0x80 there, which is no text. A register stays text here, and can
+  be put, edited and yanked back; put in a buffer it shows as Vim's does.
+- A `Ctrl-J` that was recorded is a line break in the register; in Vim it
+  is a NUL inside one line.
+- After an undo of what a register did, `'[` and `']` can be a line from
+  Vim's when the register typed line breaks (`o<CR>`), and after a redo
+  the cursor too: Vim keeps the lines of one stay in Insert mode for undo
+  in more pieces than are counted here (the undo tree, step 1.13).
+- A line break that is typed and taken back with Backspace in the same
+  stay in Insert mode (`i<CR><BS>`), undone: `']` is a line further down
+  than Vim's and `'^` is forgotten. Marks move here with each edit that is
+  taken back; to Vim the stay is one block, as long after as before, and
+  moves none (step 1.13).
+- `@_` and `@/` run register 0, as they do in Vim.
+- `@:` runs the last command line that was typed; one a script ran
+  (`ex/1`) is not it.
+
 ## 1.5 Visual block, Select mode, the rest of Visual
 
-Today: `v` and `V`, operators on the selection, `o`, `gv`, `p`.
+Before this step: `v` and `V`, operators on the selection, `o`, `gv`, `p`.
 
-- [ ] **Blockwise Visual `Ctrl-V`:** a rectangle by virtual columns; `$`
+- [x] **Blockwise Visual `Ctrl-V`:** a rectangle by virtual columns; `$`
       extends every line to its end; `o` and `O` move to the other corners.
-- [ ] **Block operators:** `d`, `y`, `c` (same text on every line),
+      What a block is on one line (which characters, and what becomes of a
+      tab an edge cuts) is `Core.Block`, Vim's `block_prep` ported step by
+      step; the corners and columns are Vim's `get_op_vcol`.
+- [x] **Block operators:** `d`, `y`, `c` (same text on every line),
       `I` and `A` (insert or append on every line, shown on the first while
       typing), `r{char}`, `<` `>` (shift from the block's left edge), `J`,
-      `u`, `U`, `~`, `:` with the range, `Ctrl-A`/`Ctrl-X` and
-      `g Ctrl-A`/`g Ctrl-X` (a rising sequence).
-- [ ] **Blockwise registers:** `p` puts a block as a block, padding short
-      lines; `zp`, `zP`, `zy` do it without trailing spaces.
-- [ ] **Short lines and tabs:** a block through a tab splits it as Vim
-      does; `'virtualedit'=block` lets the block reach past line ends.
-- [ ] **Switching kinds:** `v`, `V`, `Ctrl-V` from one Visual mode to
-      another keep the area; the same key leaves Visual mode.
-- [ ] **`gv`** reselects with the same kind; `gV` suppresses reselection in
-      Select-mode mappings; `'<` `'>` hold the last area per buffer.
-- [ ] **`1v`** selects the same amount of text as the last Visual area.
-- [ ] **`'selection'`** (`inclusive`, `exclusive`, `old`) decides whether
+      `u`, `U`, `~` (and `gu`, `gU`, `g~`, on any selection), `:` with the
+      range. `D` and `C` take every line to
+      its end; `X` and `Y` take the block; `S` and `R` the lines. `r` works
+      on any selection. *Not yet:* `Ctrl-A`/`Ctrl-X` and
+      `g Ctrl-A`/`g Ctrl-X` (they come with step 1.8, which has the Normal
+      mode commands).
+- [x] **Blockwise registers:** `p` puts a block as a block, padding short
+      lines; `zp`, `zP`, `zy` do it without trailing spaces. Over a
+      selection: lines go below a block (`p`) or above it (`P`), a block
+      goes where the block was, and one line of characters goes into every
+      line of the block (Neovim's rule). A capital register adds lines to
+      a block and keeps it a block.
+- [x] **Short lines and tabs:** a block through a tab splits it as Vim
+      does. *Not yet:* `'virtualedit'=block` lets the block reach past
+      line ends (the option is step 4.3's).
+- [x] **Switching kinds:** `v`, `V`, `Ctrl-V` from one Visual mode to
+      another keep the area; the same key leaves Visual mode. So does
+      `Ctrl-\ Ctrl-N` (and `Ctrl-\ Ctrl-G`), keeping the column the cursor
+      aims for; `Escape` makes that the column the cursor is in.
+- [x] **`gv`** reselects with the same kind (and to the end of every line,
+      for a block made with `$`); typed while a selection is made it goes
+      to the one before, and back; `'<` `'>` hold the last area per buffer.
+      `gV` says that the key `<Select>` is not to select it again.
+- [x] **`1v`** selects the same amount of text as the last Visual area: a
+      count before `v`, `V` or `Ctrl-V` (Vim's `Visual.resel`, kept with
+      the buffer here; in Vim it is one for the whole editor).
+- [x] **`'selection'`** (`inclusive`, `exclusive`, `old`) decides whether
       the character under the cursor is in the area and whether the cursor
-      may go past the end of the line.
-- [ ] **Select mode:** `gh`, `gH`, `g Ctrl-H`; `Ctrl-G` toggles between
+      may go past the end of the line. It reaches operators, the motions
+      that end on a last character (`e`, `f`, `t`, `%`, `g_`), text
+      objects, the block's right edge, `O`, the count before `v`, puts,
+      and what is drawn as selected.
+- [x] **Select mode:** `gh`, `gH`, `g Ctrl-H`; `Ctrl-G` toggles between
       Visual and Select; a printable key replaces the selection and starts
-      Insert; `Ctrl-O` runs one Visual command; `'selectmode'` and
-      `'keymodel'` (shifted arrow keys start and extend a selection).
-- [ ] **Repeating a Visual operation is semantic** (Neovim's rule, unlike
-      Vim's): `.` replays the captured keys, selection and operator, at
-      the cursor, so `viwd` then `.` deletes the word there whatever its
-      size. A count given to `.` is put before the replayed keys. When the
-      selection was made by something that cannot be replayed (the mouse,
-      a search, an Ex command, scrolling, `gv`), `.` acts on a region of
-      the same size, which is also what the `visual-fixed-size` setting
-      asks for always. Today Visual operations are not repeated at all.
-- [ ] **Remaining Visual keys:** `v_K`, `v_Ctrl-]`, `v_!`, `v_=`, `v_gq`,
-      `v_gJ`, `v_gw`, `v_g?`, `Ctrl-\ Ctrl-N`, `Ctrl-\ Ctrl-G`, `<BS>` in
-      Select mode.
+      Insert; Backspace deletes it; `Ctrl-O` runs one Visual command;
+      `Ctrl-R {register}` names the register for what is deleted;
+      `'selectmode'` (`cmd`, `key`) and `'keymodel'` (shifted cursor keys
+      start and extend a selection, unshifted ones end it). The modes are
+      `s`, `S`, `CTRL-S`, and `vs` for the one command after `Ctrl-O`.
+      *Not yet:* `'selectmode'` `mouse` has no mouse selection to act on
+      (step 4.9); in Insert mode a shifted cursor key begins no selection
+      (it needs `Ctrl-O` there, step 1.10); a Visual-mode mapping used in
+      Select mode is to run in Visual mode and come back (`<Select>` is
+      taken; `:vmap` and `:smap` are step 2.5's).
+- [x] **Repeating a Visual operation is semantic** (Neovim's rule, unlike
+      Vim's): `.` types the keys of the selection and of the operation
+      again where the cursor then is, so `viwd` then `.` deletes the word
+      there whatever its size. A count given to `.` goes before those keys
+      (`2.` after `vld` is `2vld`, and stays). Which keys are kept is
+      Neovim's rule: not one that only beeped; a search that moved the
+      cursor; never a scroll. `D`, `X`, `C`, `S` and `R` are repeated as
+      the operator they stand for (`vD` then `.` is `vd`). A selection
+      that `gv` made is given as much text again (`1v` and the operation);
+      one that was moved by a scroll or was in Select mode likewise for an
+      operator, and a put over it is repeated as the put alone. When a key
+      typed again fails, the rest is dropped and the selection ends.
+- [x] **Remaining Visual keys of this step:** `Ctrl-\ Ctrl-N`,
+      `Ctrl-\ Ctrl-G`, `Ctrl-G`, `<BS>` and `Ctrl-H` in Select mode,
+      `Ctrl-O`. (`v_K`, `v_Ctrl-]`, `v_!`, `v_=`, `v_gq`, `v_gJ`, `v_gw`
+      and `v_g?` come with the steps that have their Normal mode
+      commands: the tables in [keys.md](keys.md) name them.)
 
-**Where:** `core/vim.ex` (new modes `:visual_block`, `:select`, …),
-`core/buffer.ex` (block edits), `core/frame.ex` (drawing a block).
+**Where:** `core/block.ex` (a block on one line), `core/vim.ex` (the mode
+`:visual_block`, Select mode, the keys kept for `.`), `core/buffer.ex`
+(block edits, `block_typing` for what is typed into every line, the
+region of a selection under `'selection'`), `core/frame.ex` (drawing).
 
+**Checked by:** `test/oracle/visual_block_test.exs` (some 700 fixed
+cases, on a text with a short line, an empty line and tabs),
+`test/oracle/select_test.exs`, `test/oracle/selection_test.exs` (the same
+cases under each value of `'selection'`), the generated kinds `:block`
+(with and without tabs) and `:select`, the kinds `:visual` and `:block`
+run again with `'selection'` `exclusive` and `old`,
+`test/core/block_test.exs`, and the spex `44` and `45`.
+
+What the oracle found on the way, beyond the block itself:
+
+- Vim works out the screen cell of a cursor on a tab again only when the
+  cursor has moved. In Normal mode that cell is the tab's last, at the
+  near end of a selection its first: a cursor that stays where it is
+  while a selection begins (`<C-v>0`, `<C-v>o`) goes on aiming for the
+  last cell. The view keeps the cell as last worked out (`vcol`). `O`
+  sends the cursor to its place by screen column, and so works it out
+  again.
+- After a block yank the cursor is on the block's upper left corner, and
+  when it was there already it goes on aiming for the column it was in,
+  also where that is past the end of the line.
+- `gv` selects the area as it was, also where the text has got shorter
+  since: its ends may be after the end of their lines.
+- `A` on a selection that is no block types at the selection's end as it
+  stands, and one character further only when that end is in another
+  screen column than the selection's first column (Vim compares two
+  columns it works out for a block). After `$` it has not worked them
+  out, and types before the last character of the line. `I` types where
+  the selection begins, at the first column if it was started there.
+- `:` over a selection leaves the cursor where the selection begins.
+- `r<CR>` on a block breaks every line where the block was, and moves
+  the marks below each new line from the line after the next (a mark on
+  the line right under a broken one stays).
+- A redo of a step that changed nothing (`x` on an empty line, undone)
+  brings the cursor back to the line the step was made on.
+- A put begins by keeping the place below the cursor's line for undo; a
+  block that is typed into on one line keeps the place below it; lines
+  that a block operator kept and did not change (a block delete on empty
+  lines) are still given back by an undo, in their turn. A put over a
+  selection with nothing in the register deletes the selection, and an
+  undo gives it back with the place below it.
+- `Escape` in Visual mode makes the column the cursor is in the one it
+  aims for (after `v$<Esc>`, `j` no longer goes to the end of the line);
+  leaving with `v`, or `Ctrl-\ Ctrl-N`, keeps the column aimed for.
+- A put that fails is still what `.` repeats, with the count it was
+  given (`p2.` with nothing in the register, a yank, `.` puts twice).
+- A paragraph object over a selection that runs out of text takes what
+  there was and has failed all the same; a word or a quoted string leaves
+  a block a block (only brackets make it a selection by characters).
+- With `'selection'` exclusive Vim remembers that a motion left the
+  cursor after its character, and the next `e`, `f` or `t`, and the word
+  objects that look for a word's end, step back first. A quoted string
+  is looked for in one line, and where it is not found a selection made
+  backwards over two characters is left as one made forwards.
+- With `'selection'` old a one-line register is put into the lines of a
+  block only where the column is on a character.
+- `Ctrl-O` in Visual mode is called off (it is Select mode's key).
+- The column the cursor aims for after a yank is worked out when the
+  command is over: from the cell Vim last worked out for the cursor, when
+  the cursor is where it was, and from where it is otherwise. A yank of
+  more lines than `'report'` says so and draws the window first, while the
+  cursor is still at the upper end of the selection, which may be after
+  the end of its line: the cursor then goes on aiming for that place
+  (`vkkky` and `j`), and after a yank of fewer lines for the last
+  character. For a block Vim sends the cursor to both corners by their
+  screen columns, and the cell is the column asked for, unless the corner
+  is a tab.
+- With `'selection'` exclusive, the note that a motion left the cursor
+  after its character (Vim's `select_exclu_adj`) outlives the selection
+  when an operator ends it without stepping the cursor back (`vebd`: the
+  selection is one place; `veD`, `veC`, `veI`: the capital operators
+  take the selection as lines, and step nothing back). The next
+  selection begins with it, a plain `v` too, and its first `e`, `f` or
+  `t` steps back first. Leaving Visual mode with `Escape` clears it.
+- A put of no text over a selection (a register that holds an empty
+  string) changes nothing after the delete, but the cursor's line and the
+  place below it were kept for undo, and an undo gives them back first.
+- A redo that puts the cursor on a line it was not on before the change
+  sends it to the screen column it is in, not to the same character.
+- After an undo or a redo the cursor aims for the cell Vim last worked
+  out for it, and Vim works that out again only for a cursor that has
+  moved: `xu` on a tab leaves the cursor on the tab and aiming for its
+  first cell, where before it aimed for its last. In a selection under
+  `'selection'` exclusive the cell of a cursor on a tab is always the
+  tab's first.
+- A cursor sent to a screen column that is inside a tab (`gg` on the
+  first line, the corners of a block) has not come to that column, and
+  Vim then works its cell out again; sent to the tab's first column it
+  keeps the cell it had.
+- A case operator that changes nothing (`~` over a tab and a bracket)
+  leaves the cursor aiming as a yank does; one that changes a character
+  aims for where the cursor is.
+- Lines put over the last lines of the text, with the cursor ending
+  where it began (`VLp` on the last line, twice): the cursor then aims
+  for the first column, because that is where Vim sent it after the
+  delete, and the lines were put below it.
+- `f` and `t` that fail after the cursor stepped back for
+  `'selection'` exclusive step forward again only from a character that
+  is after the selection's start: not from the end of the line above,
+  where a step back from the first column went.
+- In one undo step, a line is kept by itself again when it was kept
+  before only as one of several lines (a macro that begins with `guG` and
+  then types into one of the lines): an undo gives back the line and then
+  the lines.
+
+Differences, written down rather than copied:
+
+- After `<C-v><` has left a line shorter than the block's column, Vim's
+  cursor is past the end of the line until a command moves it, and the
+  next command begins there (`i` types after the end). Here the cursor is
+  on the last character. (As with `vwowd`, step 1.3.) The same after a
+  `J` that fails over a block whose cursor was after the end of the last
+  line, and after `<C-v>>` on a line that ends in the block: a put with
+  nothing in the register then leaves `'[` and `']` one column further
+  right in Vim.
+- A line break typed while a block is changed or typed into (`<C-v>jcx<CR>`):
+  undone and redone, `'.` is on the first line in Vim, whose kept lines
+  grow with what is typed; here it is on the line after. (Vim's own
+  documentation says a block change cannot take a line break.) Likewise
+  a line break typed over a selection that took a line break
+  (`vc<CR>one<Esc>u` on an empty line): `']` is one line further down
+  here. Both are step 1.13's, with Vim's list of kept lines.
+- The size a count before `v` selects again is kept with the buffer; in
+  Vim it is one for all buffers. So is the note of `'selection'`
+  exclusive that outlives a selection.
+- `'report'` is read for the column a yank leaves the cursor aiming for,
+  and not yet for the messages (`3 lines yanked` and the like are said
+  for more than two lines whatever it is set to).
+- `gv` works out the column the cursor aims for from where the cursor is;
+  Vim puts back the column it last aimed for when the area was left,
+  which can be older than the cursor's place. For a block made with `$`
+  both select to the end of every line again.
+- `A` after `$` on a selection that is no block: Vim compares two columns
+  that it has not worked out, and so what it does depends on the Visual
+  operation before it; here it is what Vim does first (before the last
+  character).
+- In Select mode a key is looked up in the mappings made for Select mode
+  only; `:vmap`, which is for both modes, comes with step 2.5.
 ## 1.6 Replace modes
 
 - [ ] **`R`:** typed characters overwrite; `<BS>` restores what was there;

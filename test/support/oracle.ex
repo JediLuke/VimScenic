@@ -33,6 +33,10 @@ defmodule VimScenic.Oracle do
       defaults otherwise: see `defaults/0`
     * `:nvim_set` — options given to Neovim only, for behaviour VimScenic
       has no option for yet
+    * `:lists` — when true, the jump list and the change list are read
+      back too, as `jumps` and `changes`: each `{places, index}`
+    * `:marks` — names of the marks to read back (none unless asked);
+      those that are set come back in `marks`, each `{line, column}`
     * `:registers` — names of the registers to read back (the unnamed one
       and `a` to `z`)
 
@@ -78,19 +82,51 @@ defmodule VimScenic.Oracle do
   -- VimScenic does not wrap long lines yet (step 4.1), so Neovim is not to either:
   -- `gj` is then `j`, as it is in VimScenic
   vim.o.wrap = false
+  -- nor does it show what `:s` would do while it is typed ('inccommand', step
+  -- 1.15); in Neovim that preview leaves the mark '' on the first match
+  vim.o.inccommand = ""
   for name, value in pairs(o.set) do vim.o[name] = value end
-  -- the text is put in with undo switched off, so it is not a change `u` can take back
-  local levels = vim.o.undolevels
-  vim.bo.undolevels = -1
-  vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
-  vim.bo.undolevels = levels
-  vim.bo.modified = false
+  -- The text is read from a file, as an editor's text is. Put in through the
+  -- API it would be a change: the '. mark and the change list would have it,
+  -- and the mark '' would be gone with the line that was replaced.
+  local name = vim.fn.tempname()
+  vim.fn.writefile(lines, name)
+  vim.o.fileformats = "unix"
+  vim.cmd("silent edit " .. vim.fn.fnameescape(name))
+  -- (going to the file from the empty buffer was a jump: an editor started
+  -- on a file has made none)
+  vim.cmd("clearjumps")
   vim.fn.setcursorcharpos(cur[1], cur[2])
   return vim.fn.winheight(0)
   """
 
   @snapshot """
-  local names = ...
+  local names, marked, lists = ...
+  -- the jump list and the change list: each place as {line, column} counted
+  -- from 0, the column in characters and no further than the line reaches,
+  -- and where in the list the window is
+  local function places(list)
+    local out = {}
+    for _, item in ipairs(list) do
+      local line = vim.fn.getline(item.lnum)
+      local col = vim.fn.charidx(line, item.col)
+      if col < 0 then col = vim.fn.strchars(line) end
+      out[#out + 1] = { item.lnum - 1, col }
+    end
+    return out
+  end
+  local jumps, changes
+  if lists then
+    local j = vim.fn.getjumplist()
+    jumps = { places(j[1]), j[2] }
+    local c = vim.fn.getchangelist()
+    changes = { places(c[1]), c[2] }
+  end
+  local marks = {}
+  for _, name in ipairs(marked or {}) do
+    local pos = vim.fn.getcharpos("'" .. name)
+    if pos[2] > 0 then marks[name] = { pos[2] - 1, pos[3] - 1 } end
+  end
   local regs = {}
   for _, name in ipairs(names) do
     local info = vim.fn.getreginfo(name)
@@ -103,6 +139,9 @@ defmodule VimScenic.Oracle do
     mode = vim.api.nvim_get_mode().mode,
     top = vim.fn.line('w0') - 1,
     regs = regs,
+    marks = marks,
+    jumps = jumps,
+    changes = changes,
     errmsg = vim.v.errmsg,
   }
   """
@@ -170,7 +209,10 @@ defmodule VimScenic.Oracle do
       end
 
       nvim
-      |> request("nvim_exec_lua", [@snapshot, [opts[:registers] || @registers]])
+      |> request("nvim_exec_lua", [
+        @snapshot,
+        [opts[:registers] || @registers, opts[:marks] || [], opts[:lists] || false]
+      ])
       |> snapshot()
     end)
   end
@@ -271,21 +313,53 @@ defmodule VimScenic.Oracle do
     {l, c} = List.to_tuple(raw["cursor"])
 
     %{
-      lines: raw["lines"],
+      lines: Enum.map(raw["lines"], &text/1),
       cursor: {l, c},
       mode: raw["mode"],
       top: raw["top"],
       registers: registers(raw["regs"]),
+      marks: marks(raw["marks"]),
+      jumps: places(raw["jumps"]),
+      changes: places(raw["changes"]),
       error: raw["errmsg"]
     }
   end
+
+  # the jump list or the change list, when it was asked for: `{places, index}`
+  defp places([places, index]) when is_list(places),
+    do: {Enum.map(places, fn [l, c] -> {l, c} end), index}
+
+  # (an empty Lua table arrives as a map)
+  defp places([%{}, index]), do: {[], index}
+  defp places(_none), do: nil
+
+  # the marks asked for that are set: `{line, column}`, counted from 0
+  defp marks(%{} = marks), do: Map.new(marks, fn {name, [l, c]} -> {name, {l, c}} end)
+  defp marks(_none), do: %{}
 
   # An empty Lua table arrives as an empty list.
   defp registers([]), do: %{}
 
   defp registers(%{} = regs) do
-    Map.new(regs, fn {name, [lines, type]} -> {name, {lines, register_type(type)}} end)
+    Map.new(regs, fn {name, [lines, type]} ->
+      {name, {Enum.map(lines, &text/1), register_type(type)}}
+    end)
   end
+
+  @doc """
+  Bytes of Neovim's as text. A key that types nothing is three bytes to
+  Vim, the first of them 0x80, which is no text alone; a register that
+  keys were recorded into has such bytes in it. VimScenic keeps the
+  character of that number in the byte's place (`VimScenic.Core.Keys.to_text/1`),
+  and so each byte that is no character where it stands is made that here.
+  """
+  def text(bytes) when is_binary(bytes) do
+    if String.valid?(bytes), do: bytes, else: scrub(bytes, "")
+  end
+
+  defp scrub("", acc), do: acc
+  defp scrub(<<char::utf8, rest::binary>>, acc), do: scrub(rest, acc <> <<char::utf8>>)
+  defp scrub(<<byte, rest::binary>>, acc), do: scrub(rest, acc <> <<byte::utf8>>)
 
   defp register_type("v"), do: :char
   defp register_type("V"), do: :line

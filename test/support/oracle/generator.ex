@@ -5,7 +5,7 @@ defmodule VimScenic.Oracle.Generator do
 
   `fixture/0` is a text of a few lines with a cursor somewhere in it. The
   key generators are grouped by what they exercise (`:motions`,
-  `:operators`, `:inserts`, `:visual`, `:mixed`), so a difference found
+  `:operators`, `:inserts`, `:visual`, `:mixed`, `:macros`), so a difference found
   says where to look. Each step of phase 1 widens these to the keys it adds.
 
   A key sequence is a string in Vim notation, as the tests write keys.
@@ -93,19 +93,70 @@ defmodule VimScenic.Oracle.Generator do
 
   # ── keys ────────────────────────────────────────────────────────────────
 
-  @doc "Key sequences of one kind: `:motions`, `:operators`, `:inserts`, `:visual` or `:mixed`."
+  @doc "Key sequences of one kind: `:motions`, `:operators`, `:inserts`, `:visual`, `:block`, `:mixed` or `:macros`."
   def keys(:motions), do: sequence(motion(), 1, 5)
 
   def keys(:operators),
     do: sequence(frequency([{4, operator()}, {2, simple()}, {1, motion()}]), 1, 4)
 
   def keys(:inserts), do: sequence(frequency([{4, insert()}, {1, motion()}, {1, simple()}]), 1, 3)
-  # What `.` repeats after a change made to a selection is step 1.15, so a
-  # selection is used last in a sequence, with nothing after it to repeat it.
+  # A selection and what is done with it, and then, half the time, `.`,
+  # which types the keys of the selection and the operation again where
+  # the cursor then is.
   def keys(:visual) do
     map(
-      {sequence(frequency([{1, motion()}, {1, simple()}, {1, operator()}]), 0, 2), visual()},
-      fn {before, visual} -> before <> visual end
+      {sequence(frequency([{1, motion()}, {1, simple()}, {1, operator()}]), 0, 2), visual(),
+       member_of(["", "", "", ".", "w.", "j.", "2.", "u."])},
+      fn {before, visual, then} -> before <> visual <> then end
+    )
+  end
+
+  # Select mode: a selection begun in it or taken to it, made with keys
+  # that are no characters, and then what is typed over it, Backspace, or
+  # one command of Visual mode; and then, some of the time, `.` or an undo.
+  def keys(:select) do
+    map(
+      {sequence(frequency([{1, motion()}, {1, simple()}]), 0, 2), select(),
+       member_of(["", "", "", ".", "w.", "j.", "u", "u<C-r>", "gv", "1v"])},
+      fn {before, select, then} ->
+        # (a line break typed in a change, and the change undone: where the
+        # marks `[` and `]` then are is written down with step 1.4, and is
+        # step 1.13's)
+        then = if select =~ "<CR>" and then =~ "u", do: "", else: then
+        before <> select <> then
+      end
+    )
+  end
+
+  # A blockwise selection and what is done with it, and then, some of the
+  # time, the block put again or the step undone. (`.` after it is step 1.15.)
+  #
+  # Nothing follows a shift to the left: it can leave Vim's cursor past the
+  # end of the line, which is written down with step 1.5, and the next
+  # command would begin there.
+  def keys(:block) do
+    map(
+      {sequence(frequency([{1, motion()}, {1, simple()}]), 0, 2), block(),
+       member_of([
+         "",
+         "",
+         "",
+         "p",
+         "P",
+         "u",
+         "u<C-r>",
+         "$p",
+         "jP",
+         "gvd",
+         "gvy",
+         "3p",
+         ".",
+         "w.",
+         "j."
+       ])},
+      fn {before, block, then} ->
+        if String.ends_with?(block, "<lt>"), do: before <> block, else: before <> block <> then
+      end
     )
   end
 
@@ -114,6 +165,30 @@ defmodule VimScenic.Oracle.Generator do
       {sequence(frequency([{3, motion()}, {3, operator()}, {3, simple()}, {2, insert()}]), 1, 6),
        frequency([{2, constant("")}, {1, visual()}])},
       fn {before, visual} -> before <> visual end
+    )
+  end
+
+  # Keys recorded into a register, something done between, and the register
+  # run: once, with a count, again with `@@`, undone and redone. (Nothing
+  # that is recorded runs a register: one that ran itself would not end.
+  # The register is one that nothing else here writes: a register some
+  # delete had filled could be run as anything. And no undo is recorded:
+  # an undo that is part of a register is Vim's own odd corner, written
+  # down with step 1.4.)
+  def keys(:macros) do
+    command =
+      filter(
+        frequency([{3, motion()}, {3, operator()}, {3, simple()}, {2, insert()}]),
+        &(not String.ends_with?(&1, ["u", "<C-r>"]))
+      )
+
+    map(
+      {member_of(~w(c d)), sequence(command, 1, 3),
+       sequence(frequency([{2, motion()}, {1, simple()}]), 0, 2), count(),
+       member_of(["", "", "@@", "u", "uu", ".", "j@@", "2@@", "u@@"])},
+      fn {register, recorded, between, count, then} ->
+        "q" <> register <> recorded <> "q" <> between <> count <> "@" <> register <> then
+      end
     )
   end
 
@@ -134,7 +209,27 @@ defmodule VimScenic.Oracle.Generator do
        map({count(), member_of(~w(f F t T)), member_of(@finds)}, fn {count, find, char} ->
          count <> find <> char
        end)},
-      {2, search(mode)}
+      {2, search(mode)},
+      {2, mark(mode)}
+    ])
+  end
+
+  # A jump to a mark: one of the two the generator sets (see `simple/0`),
+  # or one Vim keeps itself; to its line or to the place; with or without
+  # leaving the mark `'` behind; and to the next mark or the one before.
+  #
+  # Not `g'` or `` g` `` for an operator: Neovim does not keep the mark's
+  # name for `.`, which then waits for one to be typed.
+  defp mark(mode) do
+    jumps = ["'", "`"] ++ if(mode == :operator, do: [], else: ["g'", "g`"])
+
+    frequency([
+      {6,
+       map({member_of(jumps), member_of(~w(a b ' [ ] < > . ^))}, fn {jump, mark} ->
+         jump <> mark
+       end)},
+      {1, map({member_of(["'", "`"]), member_of(~w({ }))}, fn {jump, mark} -> jump <> mark end)},
+      {2, map({count(), member_of(["]'", "['", "]`", "[`"])}, fn {count, key} -> count <> key end)}
     ])
   end
 
@@ -149,7 +244,7 @@ defmodule VimScenic.Oracle.Generator do
            key <> word <> "<CR>"
          end)},
         {2, member_of(~w(n N))}
-      ] ++ if(mode == :normal, do: [{1, member_of(~w(* #))}], else: [])
+      ] ++ if(mode == :visual, do: [], else: [{1, member_of(~w(* #))}])
     )
   end
 
@@ -191,7 +286,7 @@ defmodule VimScenic.Oracle.Generator do
                            op <- member_of(Map.keys(@doubled)),
                            target <-
                              frequency([
-                               {5, motion()},
+                               {5, motion(:operator)},
                                {4, object()},
                                {2, member_of(@doubled[op])}
                              ]),
@@ -209,16 +304,22 @@ defmodule VimScenic.Oracle.Generator do
          register <> count <> key
        end)},
       {3, map({count(), member_of(~w(J ~))}, fn {count, key} -> count <> key end)},
+      {3, map(member_of(~w(a b ' [ ] < >)), &("m" <> &1))},
       {2,
        map({count(), member_of(~w(a x . ) ++ [" "])}, fn {count, char} -> count <> "r" <> char end)},
       {2, map({member_of(~w(C s S)), typed()}, fn {key, text} -> key <> text <> "<Esc>" end)},
-      {4, map({count(), member_of(["u", "<C-r>", "."])}, fn {count, key} -> count <> key end)}
+      {4, map({count(), member_of(["u", "<C-r>", "."])}, fn {count, key} -> count <> key end)},
+      # along the jump list and the change list
+      {3,
+       map({count(), member_of(["<C-o>", "<C-i>", "<Tab>", "g;", "g,"])}, fn {count, key} ->
+         count <> key
+       end)}
     ])
   end
 
   @doc "An insert from `i`, `a`, `I`, `A`, `o` or `O` to Esc."
   def insert do
-    map({count(), member_of(~w(i a I A o O)), typed()}, fn {count, key, text} ->
+    map({count(), member_of(~w(i a I A o O gi)), typed()}, fn {count, key, text} ->
       count <> key <> text <> "<Esc>"
     end)
   end
@@ -247,6 +348,71 @@ defmodule VimScenic.Oracle.Generator do
   end
 
   @doc "A selection made and used: `v` or `V`, some motions or objects, and what is done with it."
+  def block do
+    ExUnitProperties.gen all(
+                           moves <-
+                             list_of(
+                               frequency([
+                                 {6, member_of(~w(j k l h w b e $ 0 ^ G gg 2j 3l))},
+                                 {1, member_of(~w(o O))}
+                               ]),
+                               max_length: 4
+                             ),
+                           register <- register(),
+                           action <-
+                             frequency([
+                               {8,
+                                member_of(
+                                  ~w(d x y > ~ u U J D X Y 2> p P p P) ++
+                                    ["<lt>", "<Esc>", "rx", "r ", "o", "O"]
+                                )},
+                               # (no line break is typed into a block: what
+                               # an undo then says was changed is written
+                               # down with step 1.5)
+                               {4,
+                                map({member_of(~w(c s C I A)), typed()}, fn {key, text} ->
+                                  key <> String.replace(text, "<CR>", "") <> "<Esc>"
+                                end)}
+                             ])
+                         ) do
+      "<C-v>" <> Enum.join(moves) <> register <> action
+    end
+  end
+
+  def select do
+    ExUnitProperties.gen all(
+                           start <-
+                             member_of(~w(gh gH g<C-h> v<C-g> V<C-g> <C-v><C-g> 2gh vlgH Vgh)),
+                           moves <-
+                             list_of(
+                               member_of(
+                                 ~w(<Right> <Left> <Down> <Up> <End> <Home> <S-Right> <S-Left>)
+                               ),
+                               max_length: 3
+                             ),
+                           register <- member_of(["", "", "", "<C-r>a", "<C-r>_", "<C-r>\""]),
+                           action <-
+                             frequency([
+                               {5, map(typed(), &(&1 <> "<Esc>"))},
+                               {2, member_of(~w(<BS> <Del> <C-h> <Esc> <CR><Esc>))},
+                               {2,
+                                map(
+                                  {member_of(~w(<C-o> <C-g>)),
+                                   member_of(~w(d y x o<Esc> l<Esc> iwd <Esc> ~ J))},
+                                  # (after CTRL-O and one command it is Select mode
+                                  # again, and a `d` is typed text)
+                                  fn
+                                    {"<C-o>", "iwd"} -> "<C-o>iwd<Esc>"
+                                    {key, command} -> key <> command
+                                  end
+                                )},
+                               {1, map(typed(), &("<C-o>l" <> &1 <> "<Esc>"))}
+                             ])
+                         ) do
+      start <> Enum.join(moves) <> register <> action
+    end
+  end
+
   def visual do
     ExUnitProperties.gen all(
                            start <- member_of(~w(v V)),

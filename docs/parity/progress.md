@@ -9,22 +9,22 @@ Counts of Neovim v0.13.0 entries by table.
 | Table | Entries | Done | Partial | To do | Adapted | Excluded |
 |---|---|---|---|---|---|---|
 | Insert mode | 98 | 26 | 2 | 69 | 0 | 1 |
-| Normal mode | 199 | 110 | 9 | 79 | 1 | 0 |
+| Normal mode | 199 | 142 | 9 | 47 | 1 | 0 |
 | Text objects | 38 | 32 | 0 | 6 | 0 | 0 |
 | Window commands (CTRL-W) | 75 | 24 | 0 | 51 | 0 | 0 |
-| Square bracket commands | 48 | 0 | 2 | 46 | 0 | 0 |
-| Commands starting with g | 66 | 8 | 0 | 58 | 0 | 0 |
-| Commands starting with z | 52 | 3 | 3 | 46 | 0 | 0 |
+| Square bracket commands | 48 | 4 | 2 | 42 | 0 | 0 |
+| Commands starting with g | 66 | 17 | 0 | 49 | 0 | 0 |
+| Commands starting with z | 52 | 6 | 3 | 43 | 0 | 0 |
 | Operator-pending mode | 3 | 0 | 0 | 3 | 0 | 0 |
-| Visual mode | 85 | 57 | 0 | 28 | 0 | 0 |
+| Visual mode | 85 | 69 | 0 | 16 | 0 | 0 |
 | Command-line editing | 53 | 20 | 9 | 24 | 0 | 0 |
-| Ex commands | 564 | 34 | 17 | 442 | 15 | 56 |
-| Options | 364 | 20 | 4 | 323 | 0 | 17 |
-| Events | 136 | 0 | 48 | 82 | 5 | 1 |
-| API functions | 171 | 2 | 0 | 135 | 9 | 25 |
-| Vimscript functions | 446 | 3 | 8 | 258 | 150 | 27 |
+| Ex commands | 564 | 43 | 17 | 433 | 15 | 56 |
+| Options | 364 | 21 | 7 | 319 | 0 | 17 |
+| Events | 136 | 2 | 49 | 79 | 5 | 1 |
+| API functions | 171 | 3 | 4 | 130 | 9 | 25 |
+| Vimscript functions | 446 | 6 | 11 | 252 | 150 | 27 |
 | Lua API functions | 459 | 3 | 0 | 319 | 137 | 0 |
-| **All** | **2857** | **342** | **102** | **1969** | **317** | **127** |
+| **All** | **2857** | **418** | **113** | **1882** | **317** | **127** |
 
 Entries each step closes. A step also has work no table row names; its checklist is in the phase file.
 
@@ -36,16 +36,16 @@ Entries each step closes. A step also has work no table row names; its checklist
 | [0.4](phase-0-foundations.md#04-event-bus) Event bus | 0 | 0 | 0 | 0 |
 | [0.5](phase-0-foundations.md#05-vim-regular-expressions) Vim regular expressions | 5 | 4 | 1 | 0 |
 | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) Keys, typeahead and timeouts | 15 | 12 | 1 | 2 |
-| [1.1](phase-1-grammar.md#11-registers) Registers | 10 | 3 | 1 | 6 |
-| [1.2](phase-1-grammar.md#12-marks) Marks | 31 | 0 | 0 | 31 |
-| [1.3](phase-1-grammar.md#13-jump-list-and-change-list) Jump list and change list | 9 | 0 | 0 | 9 |
-| [1.4](phase-1-grammar.md#14-macros) Macros | 9 | 0 | 0 | 9 |
-| [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) Visual block, Select mode, the rest of Visual | 30 | 8 | 0 | 22 |
+| [1.1](phase-1-grammar.md#11-registers) Registers | 10 | 5 | 1 | 4 |
+| [1.2](phase-1-grammar.md#12-marks) Marks | 31 | 27 | 0 | 4 |
+| [1.3](phase-1-grammar.md#13-jump-list-and-change-list) Jump list and change list | 9 | 8 | 1 | 0 |
+| [1.4](phase-1-grammar.md#14-macros) Macros | 9 | 8 | 0 | 1 |
+| [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) Visual block, Select mode, the rest of Visual | 30 | 28 | 2 | 0 |
 | [1.6](phase-1-grammar.md#16-replace-modes) Replace modes | 3 | 0 | 0 | 3 |
-| [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) Remaining motions and scrolling | 121 | 62 | 7 | 52 |
-| [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) Remaining operators and Normal commands | 82 | 43 | 1 | 38 |
+| [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) Remaining motions and scrolling | 121 | 66 | 7 | 48 |
+| [1.8](phase-1-grammar.md#18-remaining-operators-and-normal-commands) Remaining operators and Normal commands | 82 | 46 | 1 | 35 |
 | [1.9](phase-1-grammar.md#19-text-objects) Text objects | 76 | 64 | 0 | 12 |
-| [1.10](phase-1-grammar.md#110-insert-mode) Insert mode | 85 | 28 | 2 | 55 |
+| [1.10](phase-1-grammar.md#110-insert-mode) Insert mode | 85 | 29 | 2 | 54 |
 | [1.11](phase-1-grammar.md#111-formatting-text) Formatting text | 14 | 0 | 0 | 14 |
 | [1.12](phase-1-grammar.md#112-indenting) Indenting | 33 | 10 | 0 | 23 |
 | [1.13](phase-1-grammar.md#113-undo-tree) Undo tree | 13 | 2 | 0 | 11 |
@@ -84,8 +84,8 @@ Entries each step closes. A step also has work no table row names; its checklist
 | [5.8](phase-5-files-persistence-lists.md#58-tags) Tags | 48 | 0 | 0 | 48 |
 | [5.9](phase-5-files-persistence-lists.md#59-modelines-editorconfig-exrc-and-trust) Modelines, EditorConfig, exrc and trust | 9 | 0 | 0 | 9 |
 | [6.1](phase-6-plugin-platform.md#61-runtime-directories-and-startup-order) Runtime directories and startup order | 10 | 0 | 0 | 10 |
-| [6.2](phase-6-plugin-platform.md#62-autocommands) Autocommands | 150 | 0 | 48 | 102 |
-| [6.3](phase-6-plugin-platform.md#63-editor-api) Editor API | 302 | 5 | 0 | 297 |
+| [6.2](phase-6-plugin-platform.md#62-autocommands) Autocommands | 150 | 2 | 49 | 99 |
+| [6.3](phase-6-plugin-platform.md#63-editor-api) Editor API | 302 | 6 | 7 | 289 |
 | [6.4](phase-6-plugin-platform.md#64-decorations) Decorations | 37 | 0 | 0 | 37 |
 | [6.5](phase-6-plugin-platform.md#65-floating-windows-and-ui-hooks) Floating windows and UI hooks | 21 | 0 | 0 | 21 |
 | [6.6](phase-6-plugin-platform.md#66-processes-timers-channels) Processes, timers, channels | 31 | 0 | 0 | 31 |

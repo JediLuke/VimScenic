@@ -14,11 +14,12 @@ defmodule VimScenic.Runtime.Session do
   """
 
   alias VimScenic.Adapters.Clipboard
-  alias VimScenic.Core.{Keymap, Layout, Menu, Registers, Vim}
+  alias VimScenic.Core.{Jumps, Keymap, Layout, Marks, Menu, Registers, Vim}
   alias VimScenic.Runtime.Events
   alias VimScenic.Runtime.{Document, Sources}
 
-  defstruct root: nil,
+  defstruct key_typed: true,
+            root: nil,
             size: {120, 40},
             layout: nil,
             panes: %{},
@@ -31,6 +32,11 @@ defmodule VimScenic.Runtime.Session do
             # the expression the register "= holds: Elixir, evaluated each
             # time the register is read
             expression: nil,
+            # The marks that belong to the editor and name a file, `A`–`Z`
+            # and `0`–`9`: which buffer each is in, the file's path, and
+            # where it was set. The buffer keeps the mark itself, and moves
+            # it with its text.
+            file_marks: %{},
             search: nil,
             message: nil,
             # the key bindings the editor ships with, read by the
@@ -42,6 +48,18 @@ defmodule VimScenic.Runtime.Session do
             keymap: nil,
             maps: %VimScenic.Core.Maps{},
             typeahead: %VimScenic.Core.Typeahead{},
+            # Whether a key has been typed (in Normal or Visual mode) since
+            # the last command a key gave a buffer. That command is then an
+            # undo step of its own; one that comes of a mapping or of a
+            # register being run, with no key typed before it, joins the
+            # step there is, as in Vim. `joining` says so for what an Ex
+            # command does while it runs.
+            synced: true,
+            joining: false,
+            # the register `@` read last (for `@@`), and the one `q` last
+            # recorded into
+            executed: nil,
+            recorded: nil,
             waiting: nil,
             flushed: 0,
             commands: %{},
@@ -295,8 +313,29 @@ defmodule VimScenic.Runtime.Session do
                 unloaded: List.delete(s.unloaded, id)
             }
 
-            Events.forget_buffer(s, id)
+            s |> Events.forget_buffer(id) |> forget_jumps(id)
         end
+    end
+  end
+
+  # With `clean` in 'jumpoptions' (as it is unless taken out), the places
+  # that were in a buffer go with it, out of every window's jump list.
+  defp forget_jumps(s, id) do
+    if "clean" in String.split(VimScenic.Core.Options.get("jumpoptions", [s.options]), ",") do
+      for {_, doc} <- s.docs, Process.alive?(doc.pid), do: Document.forget_jumps(doc.pid, id)
+
+      panes =
+        Map.new(s.panes, fn
+          {pane, %{jumps: {jumps, index}} = record} ->
+            {pane, %{record | jumps: Jumps.forget(jumps, index, id)}}
+
+          other ->
+            other
+        end)
+
+      %{s | panes: panes}
+    else
+      s
     end
   end
 
@@ -359,7 +398,11 @@ defmodule VimScenic.Runtime.Session do
           end
 
         if (not had or is_map_key(s.panes, pane)) and is_map_key(s.docs, doc_id) do
-          s = s |> detach(pane) |> hidden(old, leaving)
+          # (going to another buffer is a jump, unless it is a step along
+          # the jump list itself)
+          # (a buffer that is given up for the new one gives it its number,
+          # and the places that were in it are in the new one, as in Vim)
+          s = s |> detach(pane, opts[:jump] != false, reuse && doc_id) |> hidden(old, leaving)
           s = attach(s, pane, doc_id, opts)
 
           {s, id} =
@@ -631,7 +674,7 @@ defmodule VimScenic.Runtime.Session do
     s =
       case vim.mode do
         :insert -> elem(buf(s, :insert_end), 1)
-        mode when mode in [:visual, :visual_line] -> elem(buf(s, :visual_end), 1)
+        mode when mode in [:visual, :visual_line, :visual_block] -> elem(buf(s, :visual_end), 1)
         _ -> s
       end
 
@@ -665,6 +708,18 @@ defmodule VimScenic.Runtime.Session do
     options = pane_options(s, pane)
     opts = Keyword.put(opts, :options, options)
 
+    # ... and so does its jump list: the places that are in this buffer are
+    # this buffer's to keep (and to move when its text does)
+    opts =
+      case s.panes[pane] do
+        %{jumps: {jumps, index}} ->
+          here = Enum.map(jumps, &if(&1.file == doc_id, do: %{&1 | file: nil}, else: &1))
+          if Keyword.has_key?(opts, :from), do: opts, else: Keyword.put(opts, :jumps, {here, index})
+
+        _ ->
+          opts
+      end
+
     case Document.attach(s.docs[doc_id].pid, pane, slot, {pane, gen}, size, opts) do
       :ok ->
         # the window's variables stay with it too
@@ -689,13 +744,22 @@ defmodule VimScenic.Runtime.Session do
 
   # Release a pane's hold on its document. The slot goes to the back of the
   # free list so it is not handed out again straight away.
-  defp detach(%__MODULE__{} = s, pane) do
+  defp detach(%__MODULE__{} = s, pane, leaving? \\ true, heir \\ nil) do
     case s.panes[pane] do
       %{doc: doc_id, source: slot} = record ->
         doc = s.docs[doc_id]
         last = Document.view(doc.pid, pane)
+
+        # the window's jump list goes with it: the places in the buffer it
+        # leaves are named by that buffer from here on (or by `heir`, the
+        # buffer that takes its place and its number)
+        {jumps, index} = Document.take_jumps(doc.pid, pane, leaving?)
+        named = heir || doc_id
+        jumps = Enum.map(jumps, &if(&1.file == nil, do: %{&1 | file: named}, else: &1))
+        record = record |> Map.put(:jumps, {jumps, index}) |> Map.put(:source, nil)
+
         remaining = Document.detach(doc.pid, pane)
-        s = %{s | free: s.free ++ [slot], panes: Map.put(s.panes, pane, %{record | source: nil})}
+        s = %{s | free: s.free ++ [slot], panes: Map.put(s.panes, pane, record)}
         s = put_in(s.docs[doc_id].last, last && last.cursor)
         if remaining == 0, do: forget_if_disposable(s, doc_id), else: s
 
@@ -738,21 +802,220 @@ defmodule VimScenic.Runtime.Session do
   """
   def buf(%__MODULE__{} = s, cmd, opts \\ []) do
     pane = opts[:pane] || focus(s)
+    # a jump to a mark that is in another file goes to the file first
+    named = mark_named(cmd)
+    elsewhere? = mark_elsewhere?(s, pane, named)
+    jump? = match?({:move, _, _}, cmd)
+    s = if elsewhere? and jump?, do: to_file_mark(s, pane, named), else: s
     %{doc: doc_id} = s.panes[pane]
 
-    if read_only_register?(opts[:register]) and Registers.writes?(cmd) do
+    cond do
       # a yank or a delete into a register that can only be read is refused
-      {:error, s}
-    else
-      # (while a handler runs that may not change text, the document refuses to)
-      {receipt, summary} =
-        Document.command(s.docs[doc_id].pid, pane, cmd, Events.refusal(s, :text))
+      read_only_register?(opts[:register]) and Registers.writes?(cmd) ->
+        {:error, s}
 
-      s = receipt(s, receipt, opts[:register])
-      s = yanked(s, doc_id, receipt, opts[:register])
-      s = VimScenic.Runtime.Diff.after_command(s, pane, summary)
-      {if(receipt.error, do: :error, else: :ok), s}
+      # an operator is not taken to another file: it is called off, as in
+      # Vim (Neovim goes to the file and works from the line number the
+      # cursor had in the one it left)
+      elsewhere? and not jump? ->
+        {:error, s}
+
+      true ->
+        run_buf(s, pane, doc_id, cmd, opts)
     end
+  end
+
+  defp run_buf(s, pane, doc_id, cmd, opts) do
+    cmd = if opts[:joined] || s.joining, do: {:joined, cmd}, else: cmd
+
+    # (while a handler runs that may not change text, the document refuses to)
+    {receipt, summary} =
+      Document.command(s.docs[doc_id].pid, pane, cmd, Events.refusal(s, :text))
+
+    s = receipt(s, receipt, opts[:register])
+    s = yanked(s, doc_id, receipt, opts[:register])
+    s = marked(s, doc_id, receipt.mark)
+    s = went(s, pane, receipt.go)
+    s = VimScenic.Runtime.Diff.after_command(s, pane, summary)
+    {if(receipt.error, do: :error, else: :ok), s}
+  end
+
+  # A step along the jump list came to a place in another buffer: the pane
+  # shows that buffer, with the cursor on the place. A buffer that is gone
+  # is stepped over, on to the next place the same way.
+  defp went(s, _pane, nil), do: s
+
+  defp went(s, pane, {file, pos, count}) do
+    if is_map_key(s.docs, file),
+      do: show(s, pane, file, cursor: pos, jump: false),
+      else: elem(buf(s, {:jump, if(count < 0, do: -1, else: 1)}, pane: pane), 1)
+  end
+
+  @doc """
+  The jump list of a pane (the focused one by default) and the change list
+  of its buffer, as `:jumps` and `:changes` show them:
+  `%{jumps: {places, index}, changes: {places, index}}`, each place
+  `%{at: {line, column}, text: text}`, where `text` is the place's line,
+  or for a place in another buffer that buffer's name.
+  """
+  def lists(%__MODULE__{} = s, pane \\ nil) do
+    pane = pane || focus(s)
+    {_, doc} = doc_of(s, pane)
+    %{jumps: {jumps, at}} = lists = Document.lists(doc.pid, pane)
+
+    jumps =
+      Enum.map(jumps, fn
+        %{file: nil} = place ->
+          Map.take(place, [:at, :text])
+
+        %{file: file, at: at} ->
+          name =
+            case s.docs[file] do
+              %{path: path} when is_binary(path) -> display_name(s, path)
+              %{pid: pid} -> Document.info(pid).name
+              nil -> "-invalid-"
+            end
+
+          %{at: at, text: name}
+      end)
+
+    %{
+      lists
+      | jumps: {jumps, at},
+        changes:
+          {Enum.map(elem(lists.changes, 0), &Map.take(&1, [:at, :text])), elem(lists.changes, 1)}
+    }
+  end
+
+  # ── marks ───────────────────────────────────────────────────────────────
+  #
+  # A buffer keeps its own marks (`VimScenic.Core.Buffer`). What is here is
+  # the marks that name a file, which are one set for the editor, and the
+  # `MarkSet` event.
+
+  # the mark a command jumps to, if it jumps to one
+  defp mark_named({:move, motion, _count}), do: mark_named(motion)
+  defp mark_named({:operate, _op, {:motion, motion}, _count}), do: mark_named(motion)
+  defp mark_named({:mark, name, _how}), do: name
+  defp mark_named({:mark, name, _how, _keep}), do: name
+  defp mark_named(_cmd), do: nil
+
+  # whether the mark names a file and is in another one than the pane shows
+  defp mark_elsewhere?(s, pane, name) do
+    here = s.panes[pane].doc
+    Marks.file?(name) and match?(%{doc: doc} when doc != here, s.file_marks[name])
+  end
+
+  defp to_file_mark(s, pane, name) do
+    with %{doc: doc} = mark <- s.file_marks[name] do
+      cond do
+        is_map_key(s.docs, doc) ->
+          show(s, pane, doc)
+
+        # its buffer is gone: the file is opened again, and the mark is
+        # where it was set
+        mark.path ->
+          case open(s, mark.path, pane: pane) do
+            {:ok, s} ->
+              {id, doc} = doc_of(s, pane)
+              Document.command(doc.pid, pane, {:set_mark, name, mark.pos})
+              put_in(s.file_marks[name], %{mark | doc: id})
+
+            _ ->
+              s
+          end
+
+        true ->
+          s
+      end
+    else
+      _ -> s
+    end
+  end
+
+  # A mark was set. One that names a file is in this buffer now and in no
+  # other; `MarkSet` tells of the marks a to z and A to Z.
+  defp marked(s, _doc, nil), do: s
+
+  defp marked(s, doc, {name, {line, col} = pos}) do
+    s =
+      if Marks.file?(name) do
+        case s.file_marks[name] do
+          %{doc: other} when other != doc and is_map_key(s.docs, other) ->
+            Document.delete_marks(s.docs[other].pid, [name])
+
+          _ ->
+            :ok
+        end
+
+        put_in(s.file_marks[name], %{doc: doc, path: s.docs[doc].path, pos: pos})
+      else
+        s
+      end
+
+    mark_set(s, doc, name, line + 1, col)
+  end
+
+  defp mark_set(s, doc, name, line, col) do
+    if name =~ ~r/^[a-zA-Z]$/ do
+      Events.emit(s, "MarkSet", fn ->
+        [buf: doc, match: name, data: %{name: name, line: line, col: col}]
+      end)
+    else
+      s
+    end
+  end
+
+  @doc """
+  The marks that are set, as `:marks` lists them: each
+  `{name, {line, column}, text}`, in Vim's order. For a mark of the buffer
+  in `pane` (the focused one by default), `text` is the line it is on; for
+  a mark in another file, the file's name.
+  """
+  def marks(%__MODULE__{} = s, pane \\ nil) do
+    pane = pane || focus(s)
+    {id, doc} = doc_of(s, pane)
+    here = Document.marks(doc.pid, pane)
+
+    elsewhere =
+      for {name, %{doc: other} = mark} <- s.file_marks, other != id, into: %{} do
+        pos =
+          case s.docs[other] do
+            nil -> mark.pos
+            %{pid: pid} -> get_in(Document.marks(pid, nil), [name, :pos]) || mark.pos
+          end
+
+        {name, %{pos: pos, text: if(mark.path, do: display_name(s, mark.path), else: "")}}
+      end
+
+    all = Map.merge(here, elsewhere)
+    for name <- Marks.listed(), mark = all[name], do: {name, mark.pos, mark.text}
+  end
+
+  @doc """
+  Take marks away, by name: from the buffer in the focused pane, and for a
+  mark that names a file, from wherever it is. `MarkSet` tells of each with
+  the place `{0, 0}`.
+  """
+  def delete_marks(%__MODULE__{} = s, names) do
+    {id, doc} = doc_of(s)
+    Document.delete_marks(doc.pid, names)
+
+    Enum.reduce(names, s, fn name, s ->
+      s =
+        case s.file_marks[name] do
+          nil ->
+            s
+
+          %{doc: other} ->
+            if other != id and is_map_key(s.docs, other),
+              do: Document.delete_marks(s.docs[other].pid, [name])
+
+            %{s | file_marks: Map.delete(s.file_marks, name)}
+        end
+
+      mark_set(s, id, name, 0, 0)
+    end)
   end
 
   # `TextYankPost`: text went to a register (not to the black hole).
@@ -787,6 +1050,8 @@ defmodule VimScenic.Runtime.Session do
     s = if receipt.visual, do: %{s | vim: VimScenic.Core.Vim.visual(s.vim, receipt.visual)}, else: s
     s = if receipt.redo, do: %{s | vim: VimScenic.Core.Vim.redo_with(s.vim, receipt.redo)}, else: s
     s = if receipt.untyped, do: %{s | vim: VimScenic.Core.Vim.untyped(s.vim)}, else: s
+    s = if receipt.moved, do: %{s | vim: VimScenic.Core.Vim.moved(s.vim)}, else: s
+    s = if receipt.reshaped, do: %{s | vim: VimScenic.Core.Vim.reshaped(s.vim)}, else: s
     if receipt.error not in [nil, ""], do: error(s, receipt.error), else: s
   end
 

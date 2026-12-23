@@ -421,61 +421,17 @@ defmodule VimScenic.CommandLineSpex do
 
   spex "Keys Vim has and this editor does not",
     description: "They say so; they are not read as something else" do
-    scenario "marks, macros, replace mode and block selection" do
+    scenario "replace mode and the keyword lookup" do
       given_ "a buffer in normal mode", context do
         {:ok, context}
       end
 
-      then_ "ma sets no mark, and is not read as the a that starts an insert", context do
-        Window.start_marked("|text")
-        Window.keys("ma")
-        Window.await_message("Marks are not in this version")
-        assert Window.mode(1) == "NORMAL"
-        assert Window.rows(1) == ["text"]
-        {:ok, context}
-      end
-
-      and_ "'a and `a jump nowhere, and d'a deletes nothing", context do
-        Window.start_marked("|text\nmore")
-        Window.keys("'a")
-        Window.await_message("Marks are not in this version")
-        Window.keys("`a")
-        Window.await_message("Marks are not in this version")
-        Window.keys("d'a")
-        Window.await_message("Marks are not in this version")
-        assert Window.mode(1) == "NORMAL"
-        assert Window.rows(1) == ["text", "more"]
-        {:ok, context}
-      end
-
-      and_ "qa starts no recording, and the q that would end one does nothing", context do
-        Window.start_marked("|text")
-        Window.keys("qa")
-        Window.await_message("Macros are not in this version")
-        Window.keys("x")
-        Window.await_all_rows(1, ["ext"])
-        Window.keys("q")
-        Window.keys("x")
-        Window.await_all_rows(1, ["xt"])
-        assert Window.mode(1) == "NORMAL"
-        {:ok, context}
-      end
-
-      and_ "@a runs nothing", context do
-        Window.start_marked("|text")
-        Window.keys("@a")
-        Window.await_message("Macros are not in this version")
-        assert Window.rows(1) == ["text"]
-        assert Window.mode(1) == "NORMAL"
-        {:ok, context}
-      end
-
-      and_ "R and Ctrl-v say what they are", context do
+      then_ "R and K say what they are", context do
         Window.start_marked("|text")
         Window.keys("R")
         Window.await_message("Replace mode is not in this version")
-        Window.keys("<C-v>")
-        Window.await_message("Visual block mode is not in this version")
+        Window.keys("K")
+        Window.await_message("K is not in this version")
         assert Window.mode(1) == "NORMAL"
         {:ok, context}
       end

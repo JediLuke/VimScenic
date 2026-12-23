@@ -12,7 +12,7 @@ defmodule VimScenic.Core.Frame do
   pane: tabs are already expanded and horizontal scroll already applied.
   """
 
-  alias VimScenic.Core.{Buffer, Text, VimRegex}
+  alias VimScenic.Core.{Buffer, Cells, Text, VimRegex}
 
   @type row :: %{
           line: non_neg_integer | nil,
@@ -38,7 +38,7 @@ defmodule VimScenic.Core.Frame do
               column: non_neg_integer
             }
             | nil,
-          visual: :char | :line | nil,
+          visual: :char | :line | :block | nil,
           insert: boolean,
           dirty: boolean,
           read_only: boolean
@@ -57,7 +57,7 @@ defmodule VimScenic.Core.Frame do
     decorate = Keyword.get(opts, :decorate, fn _line, _text -> {[], nil} end)
     tab = Buffer.option(buf, "tabstop")
     total = Text.line_count(buf.text)
-    selection = selection(v)
+    selection = selection(v, buf, tab)
     found = found(buf, v)
 
     rows =
@@ -127,7 +127,12 @@ defmodule VimScenic.Core.Frame do
       text: String.slice(shown, v.left, v.cols),
       spans: clip_all(spans, col, v),
       bg: bg,
-      sel: clip_sel(row_selection(selection, l, len), col, v),
+      sel:
+        case row_selection(selection, l, len) do
+          {:block, left, :eol} -> clip_sel({:cells, left, max(col.(len) + 1, left + 1)}, col, v)
+          {:block, left, right} -> clip_sel({:cells, left, right + 1}, col, v)
+          cols -> clip_sel(cols, col, v)
+        end,
       matches:
         for(
           {c, n, _} <- clip_all(Enum.map(matches, fn {c, n} -> {c, n, nil} end), col, v),
@@ -145,6 +150,10 @@ defmodule VimScenic.Core.Frame do
     if l >= fl and l <= tl, do: {0, len + 1}
   end
 
+  defp row_selection(%{type: :block, from: {fl, _}, to: {tl, _}} = block, l, _len) do
+    if l >= fl and l <= tl, do: {:block, block.left, block.right}
+  end
+
   defp row_selection(%{type: :char, from: {fl, fc}, to: {tl, tc}}, l, len) do
     cond do
       l < fl or l > tl -> nil
@@ -155,14 +164,55 @@ defmodule VimScenic.Core.Frame do
     end
   end
 
-  defp selection(%{visual: nil}), do: nil
+  defp selection(%{visual: nil}, _buf, _tab), do: nil
 
-  defp selection(%{visual: %{type: type, anchor: anchor}, cursor: cursor}) do
+  # a block is the screen columns between its corners, on every line of it;
+  # after `$` each line is selected to its end
+  defp selection(%{visual: %{type: :block, anchor: anchor}, cursor: cursor} = v, buf, tab) do
+    {{l1, c1}, {l2, c2}} = if anchor <= cursor, do: {anchor, cursor}, else: {cursor, anchor}
+    {s1, e1} = Cells.span(Text.line!(buf.text, l1), c1, tab)
+    {s2, e2} = Cells.span(Text.line!(buf.text, l2), c2, tab)
+
+    # ('selection' exclusive: the column of the lower corner is not part
+    # of the block, where that corner is the one to the right)
+    edge = if e2 > e1 and exclusive?(buf) and s2 - 1 >= e1, do: s2 - 1, else: max(e1, e2)
+    right = if v.want == :eol, do: :eol, else: edge
+    %{type: :block, from: {l1, 0}, to: {l2, 0}, left: min(s1, s2), right: right}
+  end
+
+  defp selection(%{visual: %{type: type, anchor: anchor}, cursor: cursor}, buf, _tab) do
     {from, to} = if anchor <= cursor, do: {anchor, cursor}, else: {cursor, anchor}
+
+    # (... and of a selection by characters, the character at its later end
+    # is not part of it)
+    to =
+      case to do
+        _ when type != :char or from == to ->
+          to
+
+        {l, c} when c > 0 ->
+          if exclusive?(buf), do: {l, c - 1}, else: to
+
+        {l, 0} when l > 0 ->
+          if exclusive?(buf), do: {l - 1, Text.line_len(buf.text, l - 1)}, else: to
+
+        _ ->
+          to
+      end
+
     %{type: type, from: from, to: to}
   end
 
+  defp exclusive?(buf), do: Buffer.option(buf, "selection") == "exclusive"
+
   defp clip_sel(nil, _col, _v), do: nil
+
+  # (already in screen columns: a block)
+  defp clip_sel({:cells, a, b}, _col, v) do
+    a = max(a - v.left, 0)
+    b = min(b - v.left, v.cols)
+    if b > a, do: {a, b}
+  end
 
   defp clip_sel({from, to}, col, v) do
     a = max(col.(from) - v.left, 0)

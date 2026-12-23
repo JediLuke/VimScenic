@@ -56,6 +56,7 @@ defmodule VimScenic.MixProject do
         "cmd python3 scripts/parity/events_table.py",
         "cmd python3 scripts/parity/regex_table.py",
         "cmd python3 scripts/parity/key_names_table.py",
+        "cmd python3 scripts/parity/key_codes_table.py",
         "cmd python3 scripts/parity/render.py --steps"
       ]
     ]

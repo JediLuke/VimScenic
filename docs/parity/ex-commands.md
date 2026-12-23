@@ -14,7 +14,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-564 entries: 34 done, 17 partial, 442 to do, 15 adapted, 56 excluded.
+564 entries: 43 done, 17 partial, 433 to do, 15 adapted, 56 excluded.
 
 | Status | Command | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -28,8 +28,8 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:<` | shift lines one 'shiftwidth' left | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
 | to do | `:=` | print the last line number | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
 | to do | `:>` | shift lines one 'shiftwidth' right | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
-| to do | `:@` | execute contents of a register | [1.4](phase-1-grammar.md#14-macros) |  |
-| to do | `:@@` | repeat the previous ":@" | [1.4](phase-1-grammar.md#14-macros) |  |
+| done | `:@` | execute contents of a register | [1.4](phase-1-grammar.md#14-macros) | each line of the register is a command line, after the cursor has gone to the line given; :@: is the last command line again |
+| done | `:@@` | repeat the previous ":@" | [1.4](phase-1-grammar.md#14-macros) | the register :@ (or @) ran last |
 | to do | `:2mat[ch]` | define a second match to highlight | [4.5](phase-4-display.md#45-highlight-groups-and-colour-schemes) |  |
 | to do | `:3mat[ch]` | define a third match to highlight | [4.5](phase-4-display.md#45-highlight-groups-and-colour-schemes) |  |
 | to do | `:N[ext]` | go to previous file in the argument list | [3.3](phase-3-windows-buffers-tabs.md#33-argument-list) |  |
@@ -106,14 +106,14 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:cgetb[uffer]` | get errors from buffer | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cgete[xpr]` | get errors from expr | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cg[etfile]` | read file with error messages | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
-| to do | `:changes` | print the change list | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) |  |
+| done | `:changes` | print the change list | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) | as Vim prints it: the places of the buffer's change list, and where the window is in it |
 | to do | `:chd[ir]` | change directory | [2.8](phase-2-command-line.md#28-shell-and-directories) |  |
 | to do | `:che[ckhealth]` | run healthchecks | [8.4](phase-8-application.md#84-health-version-logs-restart) |  |
 | to do | `:checkp[ath]` | list included files | [3.5](phase-3-windows-buffers-tabs.md#35-finding-files-and-include-search) |  |
 | to do | `:checkt[ime]` | check timestamp of loaded buffers | [5.1](phase-5-files-persistence-lists.md#51-reading-and-writing-files) |  |
 | to do | `:chi[story]` | list the error lists | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:cla[st]` | go to the specified error, default last one | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
-| to do | `:cle[arjumps]` | clear the jump list | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) |  |
+| done | `:cle[arjumps]` | clear the jump list | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) | empties the window's jump list |
 | to do | `:cl[ist]` | list all errors | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | done | `:clo[se]` | close current window | [3.1](phase-3-windows-buffers-tabs.md#31-windows) | refuses the last pane; no ! and no count. |
 | to do | `:cm[ap]` | like ":map" but for Command-line mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
@@ -149,7 +149,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | excluded | `:defe[r]` | call function when current function is done |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
 | to do | `:delc[ommand]` | delete user-defined command | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | excluded | `:delf[unction]` | delete a user function |  | Vimscript control flow; scripts are Elixir (.exs), step 2.7 |
-| to do | `:delm[arks]` | delete marks | [1.2](phase-1-grammar.md#12-marks) |  |
+| done | `:delm[arks]` | delete marks | [1.2](phase-1-grammar.md#12-marks) | names, ranges (a-d) and ! for a to z; what was named before a name that is no mark is deleted all the same, as in Vim |
 | excluded | `:detach` | detach the current UI |  | remote UIs are not planned: the window and the editor are one program (see 6.9) |
 | to do | `:dif[fupdate]` | update 'diff' buffers | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) | today: answered E319; :diff no longer opens the editor's differ, which is :Changes |
 | to do | `:diffg[et]` | remove differences in current buffer | [7.6](phase-7-built-in-subsystems.md#76-diff-mode) |  |
@@ -241,8 +241,8 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:iuna[bbrev]` | like ":unabbrev" but for Insert mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:iunme[nu]` | remove menu for Insert mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
 | to do | `:j[oin]` | join lines | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
-| to do | `:ju[mps]` | print the jump list | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) |  |
-| to do | `:k` | set a mark | [1.2](phase-1-grammar.md#12-marks) |  |
+| done | `:ju[mps]` | print the jump list | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) | as Vim prints it: how far each place is from the window's, its line and column, and the line's text or the file's name; > marks the place the window is at |
+| done | `:k` | set a mark | [1.2](phase-1-grammar.md#12-marks) | as :mark; :kx needs no space |
 | to do | `:keepa[lt]` | following command keeps the alternate file | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) |  |
 | to do | `:kee[pmarks]` | following command keeps marks where they are | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) |  |
 | to do | `:keepj[umps]` | following command keeps jumplist and marks | [2.1](phase-2-command-line.md#21-ex-parser-ranges-modifiers-bars) |  |
@@ -311,11 +311,11 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `:lvimgrepa[dd]` | like :vimgrep, but append to current list | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) |  |
 | to do | `:lw[indow]` | open or close location window | [5.6](phase-5-files-persistence-lists.md#56-quickfix-and-location-lists) |  |
 | to do | `:m[ove]` | move lines | [2.2](phase-2-command-line.md#22-ex-editing-commands) |  |
-| to do | `:ma[rk]` | set a mark | [1.2](phase-1-grammar.md#12-marks) |  |
+| done | `:ma[rk]` | set a mark | [1.2](phase-1-grammar.md#12-marks) | on the last line of the range, in its first column: a letter, a digit, ' ` [ ] &lt; > |
 | to do | `:mak[e]` | execute external command 'makeprg' and parse error messages | [5.7](phase-5-files-persistence-lists.md#57-make-grep-vimgrep-errorformat) |  |
 | to do | `:map` | show or enter a mapping | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
 | to do | `:mapc[lear]` | clear all mappings for Normal and Visual mode | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) |  |
-| to do | `:marks` | list all marks | [1.2](phase-1-grammar.md#12-marks) |  |
+| done | `:marks` | list all marks | [1.2](phase-1-grammar.md#12-marks) | as Vim prints it: the name, line and column, and the line's text or the file's name, in Vim's order; an argument names the marks to list (E283 when none of them is set) |
 | to do | `:mat[ch]` | define a match to highlight | [4.5](phase-4-display.md#45-highlight-groups-and-colour-schemes) |  |
 | to do | `:me[nu]` | enter a new menu item | [2.5](phase-2-command-line.md#25-mappings-abbreviations-user-commands-menus) | defines items of the menu bar VimScenic already draws |
 | excluded | `:menut[ranslate]` | add a menu translation item |  | translated messages and menus are not planned |

@@ -141,4 +141,33 @@ defmodule VimScenic.Core.KeysTest do
       end
     end
   end
+
+  describe "keys as the text of a register" do
+    test "keys that type a character are the character, and the rest are Vim's three" do
+      assert Keys.to_text(["i", "x", "<BS>", "<Esc>"]) == "ix\u0080kb\e"
+      assert Keys.to_text(["<", " ", "é", "<CR>", "<Tab>", "<NL>"]) == "< é\r\t\n"
+
+      assert Keys.to_text(["<C-w>", "<C-Left>", "<S-Tab>", "<M-x>"]) ==
+               "\u0017\u0080ýU\u0080kB\u0080ü\bx"
+    end
+
+    test "the text is read back as the keys" do
+      for keys <- [
+            ~w(i x <BS> <Esc>),
+            ~w(<C-w> w),
+            ~w(<M-x> <C-S-Left> <D-a> <F5> <S-F5> <Nul>),
+            ["<", ">"]
+          ] do
+        assert keys |> Keys.to_text() |> Keys.from_text() == keys
+      end
+    end
+
+    test "what is no key in a text is passed over, and a kept byte 0x80 is that character" do
+      assert Keys.from_text("a\u0080zzb") == ["a", "b"]
+      assert Keys.from_text("\u0080ü\u0002\u0080zzb") == ["b"]
+      assert Keys.from_text("\u0080þX") == ["\u0080"]
+      # (what is no name of a key is written as it stands)
+      assert Keys.to_text(["<>"]) == "<>"
+    end
+  end
 end

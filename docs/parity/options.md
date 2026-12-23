@@ -14,7 +14,7 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | adapted | provided in another form by the step named (the note says how) |
 | excluded | intentionally not planned (the note says why) |
 
-364 entries: 20 done, 4 partial, 323 to do, 17 excluded.
+364 entries: 21 done, 7 partial, 319 to do, 17 excluded.
 
 | Status | Option | What it does in Neovim | Step | Note |
 |---|---|---|---|---|
@@ -167,9 +167,9 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'isident'` | characters included in identifiers (string, global) | [4.3](phase-4-display.md#43-characters-and-cells) |  |
 | to do | `'iskeyword'` | characters included in keywords (string, local to buffer) | [4.3](phase-4-display.md#43-characters-and-cells) |  |
 | to do | `'joinspaces'` | two spaces after a period with a join command (boolean, global) | [1.11](phase-1-grammar.md#111-formatting-text) |  |
-| to do | `'jumpoptions'` | specifies how jumping is done (string, global) | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) |  |
+| partial | `'jumpoptions'` | specifies how jumping is done (string, global) | [1.3](phase-1-grammar.md#13-jump-list-and-change-list) | stack is kept: a jump made after going back drops what lay ahead, and only a place right before its like is dropped. Not yet: view (the scroll position is not put back) and clean, which are taken and do nothing: a place in a buffer that is gone is stepped over |
 | to do | `'keymap'` | name of a keyboard mapping (string, local to buffer) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) |  |
-| to do | `'keymodel'` | enable starting/stopping selection with keys (string, global) | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
+| partial | `'keymodel'` | enable starting/stopping selection with keys (string, global) | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | startsel and stopsel in Normal, Visual and Select mode. Not yet: in Insert mode a shifted cursor key begins no selection (it needs CTRL-O there, step 1.10) |
 | to do | `'keywordprg'` | program to use for the "K" command (string, global or local to buffer) | [7.8](phase-7-built-in-subsystems.md#78-help) |  |
 | done | `'langmap'` | alphabetic characters for other language mode (string, global) | [0.6](phase-0-foundations.md#06-keys-typeahead-and-timeouts) | typed characters are read as the command characters they stand for where a command is expected, before mappings; not for text (Insert mode, the command line, after f t r) |
 | excluded | `'langmenu'` | language to be used for the menus (string, global) |  | translated menus are not planned |
@@ -258,8 +258,8 @@ Keys, names and one-line descriptions are taken from the reference documentation
 | to do | `'scrollopt'` | how 'scrollbind' should behave (string, global) | [3.1](phase-3-windows-buffers-tabs.md#31-windows) |  |
 | to do | `'sections'` | nroff macros that separate sections (string, global) | [1.7](phase-1-grammar.md#17-remaining-motions-and-scrolling) |  |
 | to do | `'secure'` | secure mode for reading .vimrc in current dir | [5.9](phase-5-files-persistence-lists.md#59-modelines-editorconfig-exrc-and-trust) |  |
-| to do | `'selection'` | what type of selection to use (string, global) | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
-| to do | `'selectmode'` | when to use Select mode instead of Visual mode (string, global) | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) |  |
+| done | `'selection'` | what type of selection to use (string, global) | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | inclusive, exclusive and old, for operators, motions, text objects, blocks, puts and what is drawn |
+| partial | `'selectmode'` | when to use Select mode instead of Visual mode (string, global) | [1.5](phase-1-grammar.md#15-visual-block-select-mode-the-rest-of-visual) | cmd and key begin Select mode; mouse is taken and has nothing to act on yet: the mouse makes no selection until step 4.9 |
 | to do | `'sessionoptions'` | options for \|:mksession\| (string, global) | [5.5](phase-5-files-persistence-lists.md#55-sessions-and-views) |  |
 | to do | `'shada'` | use \|shada\| file upon startup and exiting (string, global) | [5.4](phase-5-files-persistence-lists.md#54-shada) |  |
 | to do | `'shadafile'` | (string, global) | [5.4](phase-5-files-persistence-lists.md#54-shada) |  |

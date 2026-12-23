@@ -75,6 +75,7 @@ defmodule VimScenic.GUI.PaneView do
             rows: rows,
             focused: pane == layout.focus,
             mode: layout.mode,
+            recording: Map.get(layout, :recording),
             dock: entry.dock
           }
       end
@@ -359,7 +360,9 @@ defmodule VimScenic.GUI.PaneView do
 
     right = position(f) <> " "
     room = max(p.cols - used - String.length(right) - 2, 0)
-    left = " " <> title(f)
+    # (as Vim's mode message has it while keys are being recorded)
+    recording = if focused? and p[:recording], do: "recording @#{p.recording} ", else: ""
+    left = " " <> recording <> title(f)
 
     left =
       if String.length(left) > room, do: String.slice(left, 0, max(room - 1, 0)) <> "…", else: left
@@ -387,6 +390,10 @@ defmodule VimScenic.GUI.PaneView do
   defp mode_label(:insert, _f), do: "INSERT"
   defp mode_label(:visual, _f), do: "VISUAL"
   defp mode_label(:visual_line, _f), do: "V-LINE"
+  defp mode_label(:visual_block, _f), do: "V-BLOCK"
+  defp mode_label(:select, _f), do: "SELECT"
+  defp mode_label(:select_line, _f), do: "S-LINE"
+  defp mode_label(:select_block, _f), do: "S-BLOCK"
   defp mode_label(:cmdline, _f), do: "COMMAND"
   defp mode_label(_mode, _f), do: "NORMAL"
 

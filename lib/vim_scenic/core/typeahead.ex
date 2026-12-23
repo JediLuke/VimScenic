@@ -14,6 +14,10 @@ defmodule VimScenic.Core.Typeahead do
     * `stuff/2` is for keys that are read before any of those and are never
       mapped.
 
+  While a recording is on (`record/1`, the command `q`), the keys that are
+  typed are kept as they are read, before any mapping stands for them:
+  what a mapping or a register puts in is not typed, and is not kept.
+
   Each key remembers whether it may be mapped (the right side of a
   `noremap` may not) and whether it was typed.
 
@@ -37,7 +41,20 @@ defmodule VimScenic.Core.Typeahead do
 
   alias VimScenic.Core.{Keys, Langmap, Maps}
 
-  defstruct stuffed: [], keys: [], depth: 0, timedout: false, saved: []
+  defstruct stuffed: [],
+            keys: [],
+            depth: 0,
+            timedout: false,
+            saved: [],
+            # whether typed keys are being kept, and those kept: newest
+            # first, the keys of each reading together
+            recording: false,
+            recorded: [],
+            # an <Ignore> to be kept with the keys of the next reading
+            ignore: false,
+            # the register whose keys are being read (`run/3`), until a
+            # typed key is read again or none is left
+            executing: nil
 
   # {key, may it be mapped, was it typed, is it from a silent mapping}
   @typep item :: {Keys.key(), boolean, boolean, boolean}
@@ -46,7 +63,11 @@ defmodule VimScenic.Core.Typeahead do
           keys: [item],
           depth: non_neg_integer,
           timedout: boolean,
-          saved: [{[Keys.key()], [item]}]
+          saved: [{[Keys.key()], [item]}],
+          recording: boolean,
+          recorded: [[Keys.key()]],
+          ignore: boolean,
+          executing: String.t() | nil
         }
 
   @typedoc """
@@ -55,9 +76,16 @@ defmodule VimScenic.Core.Typeahead do
     * `modes`: the modes whose mappings may stand for it; `[]` for none;
     * `zero`: a count is being typed, so `0` is a digit and is not mapped;
     * `command`: it is read as a command, not as text, so `'langmap'`
-      applies to it.
+      applies to it;
+    * `text` (optional): it is the character a Normal-mode command takes
+      as text (`f`, `t`, `r`).
   """
-  @type expect :: %{modes: [Maps.mode()], zero: boolean, command: boolean}
+  @type expect :: %{
+          required(:modes) => [Maps.mode()],
+          required(:zero) => boolean,
+          required(:command) => boolean,
+          optional(:text) => boolean
+        }
 
   @type info :: %{typed: boolean, silent: boolean}
 
@@ -119,6 +147,99 @@ defmodule VimScenic.Core.Typeahead do
     %{ta | keys: items ++ ta.keys}
   end
 
+  @doc """
+  A register's keys, to be read next and as a mapping's right side is
+  (`@`): mapped again (unless `remap: false`), and not as if typed. The
+  register is the one being run (`executing/1`) until a typed key is read
+  or no key is left.
+  """
+  @spec run(t, [Keys.key()], String.t(), keyword) :: t
+  def run(%__MODULE__{} = ta, keys, register, opts \\ []),
+    do: %{insert(ta, keys, opts) | executing: register}
+
+  @doc "The register whose keys are being read, or nil."
+  @spec executing(t) :: String.t() | nil
+  def executing(%__MODULE__{executing: register}), do: register
+
+  @doc "Begin keeping the keys that are typed (`q{register}`)."
+  @spec record(t) :: t
+  def record(%__MODULE__{} = ta), do: %{ta | recording: true, recorded: [], ignore: false}
+
+  @doc """
+  A character was read as text (the one `f`, `t` or `r` takes) without a
+  key having brought it, as when `.` says such a command again: a
+  recording keeps its `<Ignore>` all the same.
+
+  The `<Ignore>` counts with whatever is read next, so a `q` that comes
+  next takes it away with itself. `taken?` says the command went on to
+  read more that no key brought (the text of a change that `.` types
+  again): the `<Ignore>` then stays whatever comes next.
+  """
+  @spec ignore(t, boolean) :: t
+  def ignore(ta, taken? \\ false)
+
+  def ignore(%__MODULE__{recording: true} = ta, true),
+    do: %{ta | recorded: [[], ["<Ignore>"] | ta.recorded]}
+
+  def ignore(%__MODULE__{recording: true} = ta, false), do: %{ta | ignore: true}
+  def ignore(%__MODULE__{} = ta, _taken?), do: ta
+
+  @doc "Whether typed keys are being kept."
+  @spec recording?(t) :: boolean
+  def recording?(%__MODULE__{recording: recording}), do: recording
+
+  @doc """
+  End the keeping, and give the keys that were typed since `record/1`: all
+  but those the last reading took, which were the `q` that ended it (or
+  the keys of a mapping that came to that `q`).
+  """
+  @spec recorded(t) :: {[Keys.key()], t}
+  def recorded(%__MODULE__{recorded: recorded} = ta) do
+    keys = recorded |> Enum.drop(1) |> Enum.reverse() |> Enum.concat()
+    {keys, %{ta | recording: false, recorded: [], ignore: false}}
+  end
+
+  @doc """
+  The plain characters waiting at the front, taken together: `{text,
+  typeahead}`, with `""` when the key at the front is not one. Vim, typing
+  in Insert mode, does not take the characters that are already waiting
+  one by one: it inserts up to a hundred of them at once (so the text a
+  mapping or a register types is one change where it begins, not one for
+  each character). Only characters of one byte go together, and none that
+  a mapping in `modes` might yet stand for.
+  """
+  @spec text_ahead(t, [Maps.t() | nil], [Maps.mode()], pos_integer) :: {String.t(), t}
+  def text_ahead(%__MODULE__{stuffed: []} = ta, tables, modes, most) do
+    mapped? = Maps.any?(tables, modes)
+
+    {taken, rest} =
+      Enum.split_while(ta.keys, fn {key, remap, _typed, _silent} ->
+        plain?(key) and not (mapped? and remap)
+      end)
+
+    {taken, back} = Enum.split(taken, most)
+    typed = for {key, _remap, true, _silent} <- taken, do: [key]
+    ta = Enum.reduce(typed, %{ta | keys: back ++ rest}, &were_typed(&2, &1))
+    {Enum.map_join(taken, &elem(&1, 0)), ta}
+  end
+
+  # (keys that are read before any others, and are never mapped: what `.`
+  # types again. The plain characters at their front go together too.)
+  def text_ahead(%__MODULE__{stuffed: stuffed} = ta, _tables, _modes, most) do
+    {taken, rest} = Enum.split_while(stuffed, &plain?/1)
+    {taken, back} = Enum.split(taken, most)
+    {Enum.join(taken), %{ta | stuffed: back ++ rest}}
+  end
+
+  @doc "Whether a key is a character of one byte that types itself (and is not `<`, which begins the name of a key)."
+  @spec plain?(Keys.key()) :: boolean
+  def plain?(<<char>>) when char >= 0x20 and char < 0x7F and char != ?<, do: true
+  def plain?(_key), do: false
+
+  @doc "Whether keys that are read before any others are waiting (those `.` types again)."
+  @spec stuffed?(t) :: boolean
+  def stuffed?(%__MODULE__{stuffed: stuffed}), do: stuffed != []
+
   @doc "Keys that are read before any others and are never mapped."
   @spec stuff(t, [Keys.key()]) :: t
   def stuff(%__MODULE__{} = ta, keys), do: %{ta | stuffed: ta.stuffed ++ keys}
@@ -174,7 +295,7 @@ defmodule VimScenic.Core.Typeahead do
     do: {:key, key, %{typed: false, silent: false}, %{ta | stuffed: rest, depth: 0}}
 
   def next(%__MODULE__{keys: []} = ta, _tables, _expect, _opts),
-    do: {:empty, %{ta | depth: 0, timedout: false}}
+    do: {:empty, %{ta | depth: 0, timedout: false, executing: nil}}
 
   def next(%__MODULE__{keys: [{key, remap, typed, _silent} | _]} = ta, tables, expect, opts) do
     mapping? =
@@ -249,6 +370,8 @@ defmodule VimScenic.Core.Typeahead do
     depth = ta.depth + 1
     silent = entry.silent or Enum.any?(taken, fn {_, _, _, silent} -> silent end)
     typed = Enum.all?(taken, fn {_, _, typed, _} -> typed end)
+    # (a recording keeps the keys that were typed, not what they stand for)
+    ta = were_typed(ta, for({key, _, true, _} <- taken, do: key))
 
     cond do
       depth >= Keyword.get(opts, :maxmapdepth, 1000) ->
@@ -301,11 +424,31 @@ defmodule VimScenic.Core.Typeahead do
   defp take(ta, key, typed, silent, rest, expect, opts) do
     table = opts[:langmap]
 
+    ta = if typed, do: were_typed(ta, [key]), else: were_typed(ta, [])
+
+    # (Vim keeps an <Ignore> after the character that `f`, `t` or `r`
+    # takes, whoever gave the character: when the recording is run, it
+    # stops the key after from being looked at as part of that character.
+    # It counts with the keys of the next reading: a `q` right after takes
+    # it away with itself.)
+    ta = %{ta | ignore: ta.recording and Map.get(expect, :text, false)}
+
     key =
       if table != nil and expect.command and (typed or opts[:langremap]),
         do: Langmap.adjust(table, key),
         else: key
 
     {:key, key, %{typed: typed, silent: silent}, %{ta | keys: rest, depth: 0, timedout: false}}
+  end
+
+  # Keys were read, `keys` of them typed: after typed keys no register is
+  # being run any more, and a recording keeps them, with the <Ignore> that
+  # was waiting for a reading.
+  defp were_typed(%{ignore: false} = ta, []), do: ta
+
+  defp were_typed(ta, keys) do
+    ta = if keys == [], do: ta, else: %{ta | executing: nil}
+    keys = if ta.ignore, do: ["<Ignore>" | keys], else: keys
+    if ta.recording, do: %{ta | recorded: [keys | ta.recorded], ignore: false}, else: ta
   end
 end

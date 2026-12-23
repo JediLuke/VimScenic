@@ -125,6 +125,30 @@ defmodule VimScenic.Core.Motion do
     end
   end
 
+  # A place that is known (where a mark is): its line, on the first
+  # non-blank, or the place itself.
+  def resolve(text, _pos, {:at, {l, _c}, :line}, _count, _ctx) do
+    l = min(l, Text.last_line(text))
+    {:ok, %{pos: {l, first_nonblank(text, l)}, kind: :linewise, want: nil}}
+  end
+
+  def resolve(text, _pos, {:at, pos, :exact}, _count, ctx),
+    do: ok(Text.clamp(text, pos, Map.get(ctx, :past_end, false)), :exclusive)
+
+  # The next of `marks` after the cursor, or the one before it, `count`
+  # times, as far as there are any; with none the cursor's own place.
+  def resolve(text, pos, {:next_mark, dir, how, marks}, count, ctx) do
+    target =
+      Enum.reduce_while(1..n(count), pos, fn _, at ->
+        case VimScenic.Core.Marks.next(marks, at, dir, how == :line) do
+          nil -> {:halt, at}
+          found -> {:cont, found}
+        end
+      end)
+
+    resolve(text, pos, {:at, target, how}, nil, ctx)
+  end
+
   def resolve(text, _pos, :file_start, count, ctx), do: sol_line(text, n(count) - 1, ctx)
 
   def resolve(text, _pos, :file_end, count, ctx) do
@@ -151,6 +175,11 @@ defmodule VimScenic.Core.Motion do
         :error
 
       ctx[:operator] == :yank ->
+        {:ok, %{pos: {min(l + n(count) - 1, last), c}, kind: :linewise, want: nil}}
+
+      # for a delete and a shift the cursor goes to the first non-blank only
+      # under 'startofline'
+      ctx[:operator] in [:delete, :indent, :outdent] and not Map.get(ctx, :sol, false) ->
         {:ok, %{pos: {min(l + n(count) - 1, last), c}, kind: :linewise, want: nil}}
 
       true ->

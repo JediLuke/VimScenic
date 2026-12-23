@@ -44,6 +44,10 @@ defmodule VimScenic.Core.TextObject do
   @spec object?(String.t()) :: boolean
   def object?(key), do: key in ["w", "W", "p"] or key in @quotes or is_map_key(@brackets, key)
 
+  @doc "The pairs of brackets that are objects, by the keys that name them."
+  @spec brackets() :: map
+  def brackets, do: @brackets
+
   @doc """
   Select `count` objects at `cursor`. `visual` is nil after an operator, or
   the selection's `%{anchor: pos, type: :char | :line}` in Visual mode.
@@ -143,10 +147,17 @@ defmodule VimScenic.Core.TextObject do
         {s, visual.anchor, count, false, visual.anchor}
       end
 
+    # (with 'selection' exclusive, a selection whose cursor a motion left
+    # after its last character: Vim's end_word() steps back onto the
+    # character before it looks for the end of a word, once)
+    step_back? =
+      visual != nil and visual.type == :char and Map.get(visual, :exclu_adj, false) and
+        visual.anchor != cursor
+
     # an object that cannot be completed keeps what was selected so far
-    {s, inclusive?} =
+    {s, inclusive?, stepped?} =
       try do
-        more_words(s, anchor, count, include?, big?, true)
+        more_words(s, anchor, count, include?, big?, true, step_back?)
       catch
         {:fail, pos} -> throw({:fail, pos, anchor})
       end
@@ -165,14 +176,17 @@ defmodule VimScenic.Core.TextObject do
        start: start,
        cursor: Scan.pos(s),
        kind: if(inclusive?, do: :inclusive, else: :exclusive),
-       type: :char
+       type: :char,
+       # (the step back was taken: the selection is no longer one a motion
+       # left the cursor after)
+       stepped_back: step_back? and not stepped?
      }}
   end
 
-  defp more_words(s, _anchor, count, _include?, _big?, inclusive?) when count <= 0,
-    do: {s, inclusive?}
+  defp more_words(s, _anchor, count, _include?, _big?, inclusive?, step_back?) when count <= 0,
+    do: {s, inclusive?, step_back?}
 
-  defp more_words(s, anchor, count, include?, big?, _inclusive?) do
+  defp more_words(s, anchor, count, include?, big?, _inclusive?, step_back?) do
     if anchor != nil and Scan.pos(s) < anchor do
       # the cursor is at the start of the selection: extend backwards
       s = moved!(Scan.decl(s))
@@ -185,7 +199,7 @@ defmodule VimScenic.Core.TextObject do
           elem(Scan.incl(s), 1)
         end
 
-      more_words(s, anchor, count - 1, include?, big?, true)
+      more_words(s, anchor, count - 1, include?, big?, true, step_back?)
     else
       s = moved!(Scan.incl(s))
 
@@ -195,13 +209,21 @@ defmodule VimScenic.Core.TextObject do
 
         # an end just past a line break does not take the line break
         if s.c == 0 do
-          more_words(s, anchor, count - 1, include?, big?, false)
+          more_words(s, anchor, count - 1, include?, big?, false, step_back?)
         else
-          more_words(%{s | c: s.c - 1}, anchor, count - 1, include?, big?, true)
+          more_words(%{s | c: s.c - 1}, anchor, count - 1, include?, big?, true, step_back?)
         end
       else
+        s =
+          cond do
+            not step_back? or Scan.pos(s) == anchor -> s
+            s.c > 0 -> %{s | c: s.c - 1}
+            s.l > 0 -> Scan.at(s.text, {s.l - 1, Text.line_len(s.text, s.l - 1)})
+            true -> s
+          end
+
         s = ok!(Scan.end_word(s, 1, big?, true, true))
-        more_words(s, anchor, count - 1, include?, big?, true)
+        more_words(s, anchor, count - 1, include?, big?, true, false)
       end
     end
   end
@@ -234,6 +256,10 @@ defmodule VimScenic.Core.TextObject do
     vcol = visual && elem(visual.anchor, 1)
     vis_empty? = visual == nil or visual.anchor == cursor
     vis_before? = visual != nil and visual.anchor < cursor
+    # (the column Vim reads before it steps the cursor back for a
+    # selection that does not take its last character: the search for the
+    # quotes starts from there)
+    col0 = (visual && visual[:col_start]) || col
 
     # Does the selection exactly span the inside of a pair of quotes? And is
     # there a quote in it?
@@ -249,8 +275,8 @@ defmodule VimScenic.Core.TextObject do
     {col_start, col_end} =
       cond do
         # already selecting, and on a quote: the next quoted string
-        not vis_empty? and at.(col) == q and vis_before? ->
-          col_start = next_quote(line, col + 1, q, nil) || throw(:fail)
+        not vis_empty? and at.(col0) == q and vis_before? ->
+          col_start = next_quote(line, col0 + 1, q, nil) || throw(:fail)
 
           case next_quote(line, col_start + 1, q, @quote_escape) do
             # perhaps it was a starting quote
@@ -258,8 +284,8 @@ defmodule VimScenic.Core.TextObject do
             col_end -> {col_start, col_end}
           end
 
-        not vis_empty? and at.(col) == q ->
-          col_end = prev_quote(line, col, q, nil)
+        not vis_empty? and at.(col0) == q ->
+          col_end = prev_quote(line, col0, q, nil)
           if at.(col_end) != q, do: throw(:fail)
           col_start = prev_quote(line, col_end, q, @quote_escape)
           # perhaps it was an ending quote
@@ -267,19 +293,19 @@ defmodule VimScenic.Core.TextObject do
 
         # on a quote, which may open or close: count from the start of the
         # line. The same with a selection, which may sit between two strings.
-        at.(col) == q or not vis_empty? ->
+        at.(col0) == q or not vis_empty? ->
           first_col =
             cond do
-              vis_empty? -> col
-              vis_before? -> next_quote(line, col, q, nil) || -1
-              true -> prev_quote(line, col, q, nil)
+              vis_empty? -> col0
+              vis_before? -> next_quote(line, col0, q, nil) || -1
+              true -> prev_quote(line, col0, q, nil)
             end
 
           pair_around(line, 0, first_col, q)
 
         true ->
           # a starting quote before the cursor, or failing that after it
-          col_start = prev_quote(line, col, q, @quote_escape)
+          col_start = prev_quote(line, col0, q, @quote_escape)
 
           col_start =
             if at.(col_start) == q,
@@ -679,16 +705,19 @@ defmodule VimScenic.Core.TextObject do
   defp extend_paragraphs(text, l, anchor_line, count, include?) do
     dir = if l < anchor_line, do: -1, else: 1
     edge = if dir == -1, do: 0, else: Text.last_line(text)
-    # Running out of lines part of the way still takes what there was. With
-    # no line to take at all the cursor goes to its line's first column.
+    # Running out of lines part of the way takes what there was, and has
+    # failed all the same. With no line to take at all the cursor goes to
+    # its line's first column.
     case extend_paragraph(text, l, dir, edge, count, include?) do
-      ^l -> {:fail, {l, 0}}
-      to -> {:ok, %{start: nil, cursor: {to, 0}, kind: :linewise, type: :keep}}
+      {^l, _} -> {:fail, {l, 0}}
+      {to, true} -> {:fail, {to, 0}}
+      {to, false} -> {:ok, %{start: nil, cursor: {to, 0}, kind: :linewise, type: :keep}}
     end
   end
 
-  defp extend_paragraph(_text, l, _dir, _edge, 0, _include?), do: l
-  defp extend_paragraph(_text, l, _dir, edge, _n, _include?) when l == edge, do: l
+  # (the line it got to, and whether the text ended before the count did)
+  defp extend_paragraph(_text, l, _dir, _edge, 0, _include?), do: {l, false}
+  defp extend_paragraph(_text, l, _dir, edge, _n, _include?) when l == edge, do: {l, true}
 
   defp extend_paragraph(text, l, dir, edge, n, include?) do
     l = extend_step(text, l, dir, edge, include?, nil, 0)

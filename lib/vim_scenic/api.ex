@@ -58,8 +58,11 @@ defmodule VimScenic.API do
 
   # ── reading ─────────────────────────────────────────────────────────────
 
-  @doc "The mode: `:normal`, `:insert`, `:visual`, `:visual_line` or `:cmdline`."
-  def mode, do: Workspace.read(& &1.vim.mode)
+  @doc """
+  The mode: `:normal`, `:insert`, `:visual`, `:visual_line`, `:visual_block`,
+  `:select`, `:select_line`, `:select_block` or `:cmdline`.
+  """
+  def mode, do: Workspace.read(&VimScenic.Core.Vim.shown(&1.vim))
 
   @doc "The message in the echo area, or nil."
   def message, do: Workspace.read(&(&1.message && &1.message.text))
@@ -138,6 +141,115 @@ defmodule VimScenic.API do
 
   @doc "The cursor of a pane as `{line, column}`."
   def cursor(pane \\ nil), do: pane(pane).cursor
+
+  @doc """
+  Where a mark is, as `{line, column}` counted as `cursor/1` counts them,
+  or nil when it is not set here: `"a"` to `"z"`, the marks Vim keeps
+  itself (`"'"`, `"["`, `"]"`, `"<"`, `">"`, `"."`, `"^"`, `"\\""`), and
+  those of `"A"` to `"Z"` that are in this buffer. The column is brought
+  into the line, as Vim's `getpos()` brings it.
+
+      mark("a")
+  """
+  @spec mark(String.t()) :: {pos_integer, pos_integer} | nil
+  def mark(name) when is_binary(name) do
+    Workspace.read(fn s ->
+      case List.keyfind(Session.marks(s), if(name == "`", do: "'", else: name), 0) do
+        {_, {line, col}, _} ->
+          {id, _} = Session.doc_of(s)
+          # (a mark in another file is not a place in this one)
+          if match?(%{doc: other} when other != id, s.file_marks[name]),
+            do: nil,
+            else: {line + 1, col + 1}
+
+        nil ->
+          nil
+      end
+    end)
+  end
+
+  @doc """
+  The marks that are set, in the order `:marks` lists them: each
+  `%{name:, line:, column:, text:}`, where `text` is the line the mark is
+  on, or the name of the file for a mark in another one.
+  """
+  @spec marks() :: [map]
+  def marks do
+    Workspace.read(fn s ->
+      for {name, {line, col}, text} <- Session.marks(s),
+          do: %{name: name, line: line + 1, column: col + 1, text: text}
+    end)
+  end
+
+  @doc """
+  The register keys are being recorded into with `q`, or `""`: Vim's
+  `reg_recording()`.
+  """
+  @spec reg_recording() :: String.t()
+  def reg_recording, do: Workspace.read(&(VimScenic.Runtime.Macros.recording(&1) || ""))
+
+  @doc "The register whose keys are being read (`@`), or `\"\"`: Vim's `reg_executing()`."
+  @spec reg_executing() :: String.t()
+  def reg_executing, do: Workspace.read(&(VimScenic.Runtime.Macros.executing(&1) || ""))
+
+  @doc "The register that was last recorded into, or `\"\"`: Vim's `reg_recorded()`."
+  @spec reg_recorded() :: String.t()
+  def reg_recorded, do: Workspace.read(&(VimScenic.Runtime.Macros.recorded(&1) || ""))
+
+  @doc """
+  The jump list of the focused window, oldest place first, and where in it
+  the window is: `{places, index}`, each place `%{line:, column:, text:}`
+  counted as `cursor/1` counts them, with the text of its line or, for a
+  place in another buffer, that buffer's name. `index` counts from 0; at
+  the length of the list, the window has not gone back. Vim's
+  `getjumplist()`.
+  """
+  @spec jumplist() :: {[map], non_neg_integer}
+  def jumplist, do: Workspace.read(&places(Session.lists(&1).jumps))
+
+  @doc "The change list of the focused buffer, as `jumplist/0` gives the jump list: Vim's `getchangelist()`."
+  @spec changelist() :: {[map], non_neg_integer}
+  def changelist, do: Workspace.read(&places(Session.lists(&1).changes))
+
+  defp places({places, index}) do
+    {for(
+       %{at: {line, col}, text: text} <- places,
+       do: %{line: line + 1, column: col + 1, text: text}
+     ), index}
+  end
+
+  @doc """
+  Set a mark, at the cursor or at `{line, column}`: a letter, `"'"`,
+  `"["`, `"]"`, `"<"` or `">"`. A capital names this file for the whole
+  editor: a jump to it from another buffer comes back here.
+
+      set_mark("a")
+      set_mark("B", {10, 1})
+  """
+  @spec set_mark(String.t(), {pos_integer, pos_integer} | nil) :: :ok | {:error, String.t()}
+  def set_mark(name, pos \\ nil) when is_binary(name) do
+    cmd =
+      case pos do
+        nil -> {:set_mark, name}
+        {line, col} -> {:set_mark, name, {max(line - 1, 0), max(col - 1, 0)}}
+      end
+
+    Workspace.update(fn s ->
+      case Session.buf(s, cmd) do
+        {:ok, s} -> {s, :ok}
+        {:error, s} -> {s, {:error, "E474: Invalid argument: #{name}"}}
+      end
+    end)
+  end
+
+  @doc """
+  Delete marks, by name: `delete_marks(["a", "B"])`. The mark `'` cannot
+  be deleted.
+  """
+  @spec delete_marks([String.t()]) :: :ok
+  def delete_marks(names) when is_list(names) do
+    Workspace.update(fn s -> {Session.delete_marks(s, names -- ["'", "`"]), :ok} end)
+  end
 
   @doc """
   The text in a register, or nil when it holds none: Vim's `getreg()`. The

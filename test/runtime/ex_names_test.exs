@@ -36,7 +36,7 @@ defmodule VimScenic.Runtime.ExNamesTest do
     test "that is not built says so, whatever it is, and does nothing" do
       ex("e a.txt")
 
-      for line <- ["!ls", "&", "&&", ">", "2,3<", "~", "=", "#", "@a", "normal dd", "g/one/d", "t0"] do
+      for line <- ["!ls", "&", "&&", ">", "2,3<", "~", "=", "#", "normal dd", "g/one/d", "t0"] do
         assert ex(line) == {:error, "E319: The command is not available in this version: #{line}"}
       end
 
@@ -73,10 +73,13 @@ defmodule VimScenic.Runtime.ExNamesTest do
       assert cursor() == {1, 1}
     end
 
-    test "that names a mark or a pattern is refused until those are built" do
+    test "that names a mark is the mark's line; one that names a pattern is refused until those are built" do
       ex("e a.txt")
-      assert ex("'a") == {:error, "Marks are not in this version"}
-      assert ex("'a,'bd") == {:error, "Marks are not in this version"}
+      assert ex("'a") == {:error, "E20: Mark not set"}
+      keys("jmagg")
+      assert :ok = ex("'a")
+      assert cursor() == {2, 1}
+      keys("gg")
       assert ex("/three/") == {:error, "A pattern as a line address is not in this version"}
       assert ex("?one?d") == {:error, "A pattern as a line address is not in this version"}
       assert cursor() == {1, 1}

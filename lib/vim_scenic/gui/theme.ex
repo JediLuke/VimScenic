@@ -62,7 +62,11 @@ defmodule VimScenic.GUI.Theme do
 
   @doc "The chip colour for a mode."
   def mode(:insert), do: color(:mode_insert)
-  def mode(mode) when mode in [:visual, :visual_line], do: color(:mode_visual)
+
+  def mode(mode)
+      when mode in [:visual, :visual_line, :visual_block, :select, :select_line, :select_block],
+      do: color(:mode_visual)
+
   def mode(:cmdline), do: color(:mode_command)
   def mode(_), do: color(:mode_normal)
 end

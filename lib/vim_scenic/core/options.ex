@@ -56,6 +56,8 @@ defmodule VimScenic.Core.Options do
     "smartcase" =>
       "With 'ignorecase', a pattern that has a capital letter in it matches case after all",
     "scrolloff" => "How many lines are kept in view above and below the cursor",
+    "jumpoptions" =>
+      "How the jump list is kept: with stack, a jump made after going back drops the places that lay ahead, as a browser does",
     "clipboard" =>
       "With unnamedplus, yanks and deletes also go to the system clipboard and puts come from it; with unnamed, the selection",
     "updatetime" =>
@@ -84,7 +86,13 @@ defmodule VimScenic.Core.Options do
     "imsearch" => "As 'iminsert', for a search pattern being typed; -1 is the value of 'iminsert'",
     "imdisable" =>
       "Use no input method: taken, and ignored (characters come composed from the window)",
-    "imcmdline" => "Use an input method on the command line: taken, and ignored"
+    "imcmdline" => "Use an input method on the command line: taken, and ignored",
+    "selection" =>
+      "What a selection takes: inclusive (the character under the cursor too), exclusive (not that one), old (as inclusive, and the cursor does not go past the end of a line)",
+    "selectmode" =>
+      "What begins Select mode instead of Visual mode: cmd (v, V and CTRL-V), key (a shifted cursor key), mouse",
+    "keymodel" =>
+      "startsel: a shifted cursor key begins a selection; stopsel: a cursor key without Shift ends it"
   }
 
   @file_path Path.expand("../../../priv/options.exs", __DIR__)
@@ -236,6 +244,27 @@ defmodule VimScenic.Core.Options do
     flags = String.split(value, ",", trim: true)
 
     if Enum.all?(flags, &(&1 in ["unnamed", "unnamedplus"])) and flags == Enum.uniq(flags),
+      do: :ok,
+      else: {:error, "E474: Invalid argument"}
+  end
+
+  def check(%{type: :string, name: "jumpoptions"}, value) when is_binary(value) do
+    flags = String.split(value, ",", trim: true)
+
+    if Enum.all?(flags, &(&1 in ["stack", "view", "clean"])),
+      do: :ok,
+      else: {:error, "E474: Invalid argument"}
+  end
+
+  def check(%{type: :string, name: "selection"}, value) when is_binary(value) do
+    if value in ["inclusive", "exclusive", "old"], do: :ok, else: {:error, "E474: Invalid argument"}
+  end
+
+  def check(%{type: :string, name: name}, value)
+      when is_binary(value) and name in ["selectmode", "keymodel"] do
+    known = %{"selectmode" => ~w(mouse key cmd), "keymodel" => ~w(startsel stopsel)}[name]
+
+    if Enum.all?(String.split(value, ",", trim: true), &(&1 in known)),
       do: :ok,
       else: {:error, "E474: Invalid argument"}
   end

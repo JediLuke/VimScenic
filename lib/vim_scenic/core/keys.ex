@@ -26,6 +26,18 @@ defmodule VimScenic.Core.Keys do
   @external_resource @names_file
   @names @names_file |> Code.eval_file() |> elem(0) |> Map.new()
 
+  # the bytes Neovim keeps each named key as, and the keys that have bytes
+  # of their own when Shift or Ctrl is held
+  @codes_file Path.join(:code.priv_dir(:vim_scenic), "key_codes.exs")
+  @external_resource @codes_file
+  @codes @codes_file |> Code.eval_file() |> elem(0)
+  @key_codes Map.new(@codes.keys)
+  @modified_codes Map.new(@codes.modified, fn {mod, key, bytes} -> {{mod, key}, bytes} end)
+
+  # the bit of each modifier in the byte that follows 0x80 0xFC
+  @mod_bits [{"S", 0x02}, {"C", 0x04}, {"M", 0x08}, {"T", 0x10}, {"4", 0x60}, {"3", 0x40}] ++
+              [{"2", 0x20}, {"D", 0x80}]
+
   # the keys that are written here without their name: a character that
   # types itself
   @plain %{"Space" => " ", "lt" => "<", "Bar" => "|", "Bslash" => "\\"}
@@ -341,6 +353,142 @@ defmodule VimScenic.Core.Keys do
   end
 
   def alt(_key), do: :error
+
+  @doc """
+  Keys as the text a register holds for them: what `q` records, and what
+  `@` reads back as keys (`from_text/1`).
+
+  A key that types a character is that character, and Ctrl with a letter
+  is the control character (`<Esc>` is `"\\e"`, `<CR>` is `"\\r"`). Any
+  other key is three characters, the first of them U+0080: `<BS>` is
+  `"\\u0080kb"`, as Vim has it (Vim has the byte 0x80 there, which is no
+  text; here it is the character of that number, so that a register stays
+  text and can be put and yanked back). A key held with modifiers is
+  U+0080, U+00FC and the modifiers, and then the key.
+
+      iex> VimScenic.Core.Keys.to_text(["i", "x", "<BS>", "<Esc>"])
+      "ix\\u0080kb\\e"
+      iex> VimScenic.Core.Keys.to_text(["<C-w>", "<S-Tab>", "<M-x>"])
+      "\\u0017\\u0080kB\\u0080\\u00FC\\bx"
+  """
+  @spec to_text([key]) :: String.t()
+  def to_text(keys) when is_list(keys), do: Enum.map_join(keys, &encode/1)
+
+  defp encode("<" <> _ = key) when key != "<" do
+    case Regex.run(~r/^<((?:[CMTSD234]-)*)(.+)>$/u, key) do
+      [_, mods, base] ->
+        mods = for <<m <- String.replace(mods, "-", "")>>, do: <<m>>
+        base = if base == "^?", do: @del, else: base
+        coded(mods, base)
+
+      nil ->
+        key
+    end
+  end
+
+  defp encode(key), do: key
+
+  # Vim's order: a key that has bytes of its own with Shift, or else with
+  # Ctrl, is those bytes and the modifier is gone; Ctrl with a letter or one
+  # of `? @ [ \ ] ^ _` is the control character; what is still held then
+  # goes before the key.
+  defp coded(mods, base) do
+    {mods, code} =
+      cond do
+        "S" in mods and is_map_key(@modified_codes, {"S", base}) ->
+          {mods -- ["S"], special(@modified_codes[{"S", base}])}
+
+        "C" in mods and is_map_key(@modified_codes, {"C", base}) ->
+          {mods -- ["C"], special(@modified_codes[{"C", base}])}
+
+        is_map_key(@key_codes, base) ->
+          {mods, special(@key_codes[base])}
+
+        "C" in mods and base =~ ~r/^[a-zA-Z?@\[\\\]^_]$/ ->
+          <<char>> = String.upcase(base)
+          {mods -- ["C"], <<Bitwise.bxor(char, 0x40)>>}
+
+        true ->
+          {mods, base}
+      end
+
+    case Enum.reduce(@mod_bits, 0, fn {m, bit}, acc -> if m in mods, do: acc + bit, else: acc end) do
+      0 -> code
+      mask -> <<0x80::utf8, 0xFC::utf8, mask::utf8>> <> code
+    end
+  end
+
+  # the bytes of a key as text: a byte that is no character alone is the
+  # character of its number
+  defp special(bytes), do: for(b <- bytes, into: "", do: <<b::utf8>>)
+
+  # the keys that are three bytes to Vim, by those bytes as text
+  @by_code (for {name, [128, _, _] = bytes} <- @codes.keys, into: %{} do
+              {for(b <- bytes, into: "", do: <<b::utf8>>), name}
+            end)
+           |> Map.merge(
+             for {mod, name, [128, _, _] = bytes} <- @codes.modified, into: %{} do
+               {for(b <- bytes, into: "", do: <<b::utf8>>), mod <> "-" <> name}
+             end
+           )
+
+  @doc """
+  The keys a register's text is when it is run with `@`: `to_text/1`
+  backwards. A line break in the text is `<NL>`, as it is to Vim.
+
+      iex> VimScenic.Core.Keys.from_text("ix\\u0080kb\\e")
+      ["i", "x", "<BS>", "<Esc>"]
+      iex> VimScenic.Core.Keys.from_text("\\u0080\\u00FC\\bx\\n")
+      ["<M-x>", "<NL>"]
+  """
+  @spec from_text(String.t()) :: [key]
+  def from_text(text) when is_binary(text), do: decode(text, [])
+
+  defp decode("", acc), do: Enum.reverse(acc)
+
+  defp decode(text, acc) do
+    case one(text) do
+      {nil, rest} -> decode(rest, acc)
+      {key, rest} -> decode(rest, [key | acc])
+    end
+  end
+
+  # the first key of a text, and the rest of the text
+  # (0x80 0xFE X is Vim's way to keep a byte 0x80 that is no key)
+  defp one(<<0x80::utf8, 0xFE::utf8, ?X, rest::binary>>), do: {<<0x80::utf8>>, rest}
+
+  defp one(<<0x80::utf8, 0xFC::utf8, mask::utf8, rest::binary>>) do
+    mods = for {m, bit} <- @mod_bits, Bitwise.band(mask, bit) == bit, do: m
+    # (the bits of 4- hold those of 2- and 3-)
+    mods = if "4" in mods, do: mods -- ["2", "3"], else: mods
+
+    case one(rest) do
+      {nil, rest} ->
+        {nil, rest}
+
+      {key, rest} ->
+        name =
+          case key do
+            "<" <> named when named != "" -> String.slice(named, 0..-2//1)
+            char -> written(Map.get(@named_plain, char, char))
+          end
+
+        [key] = parse("<" <> Enum.map_join(mods, &(&1 <> "-")) <> name <> ">", simplify: false)
+        {key, rest}
+    end
+  end
+
+  defp one(<<0x80::utf8, a::utf8, b::utf8, rest::binary>>) do
+    case @by_code[<<0x80::utf8, a::utf8, b::utf8>>] do
+      nil -> {nil, rest}
+      name -> {hd(parse("<" <> name <> ">", simplify: false)), rest}
+    end
+  end
+
+  defp one(<<char, rest::binary>>) when char < 32 or char == 127,
+    do: {hd(parse("<Char-#{char}>", simplify: false)), rest}
+
+  defp one(text), do: String.next_grapheme(text)
 
   @doc "Every name Vim has for a key, in lower case, with the name Neovim prints the key by."
   @spec names() :: %{String.t() => String.t()}
