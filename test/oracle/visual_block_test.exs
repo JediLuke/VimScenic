@@ -506,6 +506,61 @@ defmodule VimScenic.Oracle.VisualBlockTest do
   describe "a put over a selection" do
     @abc "|abcd\nefgh\nijkl\nmnop\n"
 
+    test "of lines over a selection by characters: marks below go down past the split" do
+      # (also marks left on lines that are gone, as the change list's are
+      # when every line was put over; and where the text had no lines the
+      # empty line left below is deleted with no mark moved for it)
+      one = [
+        "V}iwp.",
+        "V}iwpViwp",
+        "V}iwp.u",
+        "V}iwp..",
+        "V}iwpViwpu",
+        "Vpviwp",
+        "Vpvp",
+        "Vpvpu",
+        "Vpv$p",
+        "VpvP",
+        "Vpvpp",
+        "Vpvpvp",
+        "Vpvp.",
+        "VdvP",
+        "Vdvp",
+        "yyVdvp",
+        "yyVdvpu",
+        "yyvp",
+        "yyvlp",
+        "yyv$p",
+        "Vyvp"
+      ]
+
+      more = [
+        "VGpviwp",
+        "VGpvp",
+        "jmaggVGpvp",
+        "jmaGmbggVGpvp",
+        "VGpvpu",
+        "VGp.",
+        "GmaggVGpvp`a",
+        "VGpvpg;",
+        "VGpvpg;g;",
+        "jVjpggvp",
+        "yyjvp",
+        "yyGvp",
+        "yyGv$p",
+        "jmajmbggyyjvlp",
+        "yyjviwp",
+        "yyGmajmbkvp",
+        "VGygg<C-v>jp",
+        "yyjv$p",
+        "jmaggyyjv$p"
+      ]
+
+      marks = [marks: ~w(a b ' . [ ] < > ^)]
+      same(one ++ ["Vpvpu<C-r>", "V}iwpViwpu<C-r>"], "|one", marks)
+      same(one ++ more, "|one two\nthree\nfour five", marks)
+    end
+
     test "of a block: lines go below it or above it, a block goes where it was" do
       same(
         ["yyl<C-v>jlp", "yyl<C-v>jlP", "yjl<C-v>jlp", "l<C-v>jly<C-v>jlp", "l<C-v>jlyG<C-v>p"],

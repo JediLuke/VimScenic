@@ -34,6 +34,8 @@ defmodule VimScenic.Core.Buffer do
               # what `want` becomes when a command says to aim from where
               # the cursor is (see `set_cursor/4`)
               vcol: nil,
+              # where the cursor was when that cell was worked out
+              vcol_at: nil,
               visual: nil,
               insert: false,
               top: 0,
@@ -709,14 +711,14 @@ defmodule VimScenic.Core.Buffer do
             do: Cells.want(Text.line!(buf.text, l), c, opt(buf, "tabstop"), true),
             else: want
 
-        {set_cursor(buf, id, pos, want), receipt(search: search, error: motion_error(motion))}
+        {land(buf, id, pos, want), receipt(search: search, error: motion_error(motion))}
 
       {:ok, %{pos: pos, want: want} = found} ->
         # a jump leaves the mark `'` where it started
         buf = if jump?, do: set_pcmark(buf, id), else: buf
 
         case adjust_for_sel(buf, id, motion, found) do
-          nil -> {set_cursor(buf, id, pos, want), receipt(search: search)}
+          nil -> {land(buf, id, pos, want), receipt(search: search)}
           buf -> {buf, receipt(search: search)}
         end
 
@@ -1552,9 +1554,9 @@ defmodule VimScenic.Core.Buffer do
     # When an automatic indent was taken away, the cursor goes on aiming for
     # the column after it.
     {l, c} = Text.clamp(dropped.text, v.cursor, true)
-    # Likewise when the cursor is in the first column and so does not step
-    # back: it was last drawn in Insert mode, at the first cell of a tab.
-    want = if dropped.revision != buf.revision or c == 0, do: v.want
+    # (In the first column the cursor does not step back, but on a tab Vim
+    # works its cell out again all the same, as Normal mode has it.)
+    want = if dropped.revision != buf.revision, do: v.want
     # the text typed is from where it began to where the cursor is, which is
     # also where Insert mode was left (the mark `^`)
     dropped = dropped |> insert_stopped({l, c}) |> put_mark("^", {l, c})
@@ -2729,7 +2731,7 @@ defmodule VimScenic.Core.Buffer do
         # (the cursor has moved: the cell it is in is that of the place
         # it is in now. The column it aims for is as it was.)
         cell = Cells.want(Text.line!(buf.text, l), c, max(opt(buf, "tabstop"), 1), true)
-        v = %{v | visual: visual, cursor: back, vcol: cell}
+        v = %{v | visual: visual, cursor: back, vcol: cell, vcol_at: back}
         {put_view(buf, id, v), v, :cursor}
 
       true ->
@@ -2919,7 +2921,7 @@ defmodule VimScenic.Core.Buffer do
   defp operate(buf, id, v, :yank, _target, %{kind: :char, from: from, to: to} = r, _count) do
     register = %{text: Text.range(buf.text, from, to), linewise: false}
     want = yank_want(buf, v, r.start, elem(to, 0) - elem(from, 0) + 1, v && v.vcol)
-    {buf |> end_visual(id) |> set_cursor(id, r.start, want), receipt(register: register)}
+    {buf |> end_visual(id) |> rest_in_cell(id, r.start, want), receipt(register: register)}
   end
 
   defp operate(buf, id, v, :yank, _target, %{kind: :block} = r, _count) do
@@ -2928,7 +2930,7 @@ defmodule VimScenic.Core.Buffer do
 
     want = yank_want(buf, v, r.start, count, block_cell(buf, v, r))
 
-    {buf |> end_visual(id) |> set_cursor(id, r.start, want),
+    {buf |> end_visual(id) |> rest_in_cell(id, r.start, want),
      receipt(register: block_register(buf, r, Map.get(r, :trim, false)), message: message)}
   end
 
@@ -2938,7 +2940,7 @@ defmodule VimScenic.Core.Buffer do
     message = if count > 2, do: "#{count} lines yanked"
     want = yank_want(buf, v, r.start, count, v && v.vcol)
 
-    {buf |> end_visual(id) |> set_cursor(id, r.start, want),
+    {buf |> end_visual(id) |> rest_in_cell(id, r.start, want),
      receipt(register: register, message: message)}
   end
 
@@ -3104,7 +3106,7 @@ defmodule VimScenic.Core.Buffer do
     # (where no character changed, the cursor aims as after a yank)
     want = yank_want(buf, v, r.start, 0, block_cell(buf, v, r))
     buf = buf |> end_visual(id) |> block_edit(id, r, [], changes, made)
-    {set_cursor(buf, id, r.start, if(buf.text == was, do: want)), receipt()}
+    {rest_in_cell(buf, id, r.start, if(buf.text == was, do: want)), receipt()}
   end
 
   defp operate(buf, id, v, op, _target, r, _count) when op in [:upper, :lower, :swap_case] do
@@ -3141,7 +3143,7 @@ defmodule VimScenic.Core.Buffer do
           replace_block(buf, id, l1, l2, lines)
       end
 
-    {buf |> end_visual(id) |> set_cursor(id, r.start, if(buf.text == was, do: want)), receipt()}
+    {buf |> end_visual(id) |> rest_in_cell(id, r.start, if(buf.text == was, do: want)), receipt()}
   end
 
   defp operate(_buf, _id, _v, op, _target, _region, _count), do: fail("unknown operator #{op}")
@@ -3168,6 +3170,21 @@ defmodule VimScenic.Core.Buffer do
   end
 
   defp yank_want(_buf, _v, _pre, _lines, _base), do: nil
+
+  # The cursor where a yank leaves it, in the cell Vim has for it (`nil`:
+  # to be worked out). That cell is the column it aims for, and it is the
+  # cell Vim goes on from while the cursor stays there (`land/4`), unless
+  # the cursor had to be brought back onto a character.
+  defp rest_in_cell(buf, id, pos, nil), do: set_cursor(buf, id, pos)
+
+  defp rest_in_cell(buf, id, pos, cell) do
+    buf = set_cursor(buf, id, pos, cell)
+
+    case buf.views[id] do
+      %{cursor: ^pos} = v when is_integer(cell) -> put_view(buf, id, %{v | vcol: cell})
+      _ -> buf
+    end
+  end
 
   # The cell Vim knows the cursor to be in when an operator has taken a
   # block: `nil` when it is to be worked out. Vim sends the cursor to the
@@ -3825,21 +3842,23 @@ defmodule VimScenic.Core.Buffer do
           end
 
         {{:char, from, _}, true} ->
-          # where there were no lines, the empty line a text always has is
-          # not kept after them
-          tail = if buf.no_lines, do: "", else: "\n"
-          put = Map.put(Edit.insert(from, "\n" <> register.text <> tail), :gap, elem(from, 0))
+          # (the line is split in two and the lines are put in between:
+          # what is marked on the lines below goes down past them and past
+          # the split, also marks left on lines that are no longer there)
+          put = Map.put(Edit.insert(from, "\n" <> register.text <> "\n"), :gap, elem(from, 0))
           buf = edit(buf, id, put)
           line = elem(from, 0) + 1
           stop = line + length(String.split(register.text, "\n")) - 1
 
-          # (where there were no lines, the empty line left below what is
-          # put is deleted last, and is where the mark `.` then is)
-          dot = if tail == "", do: {stop + 1, 0}, else: {line, 0}
-
           buf =
-            buf |> op_marks({line, 0}, {stop, last_col(buf.text, stop)}) |> put_mark(".", dot)
+            buf
+            |> op_marks({line, 0}, {stop, last_col(buf.text, stop)})
+            |> put_mark(".", {line, 0})
 
+          # (where there were no lines, the empty line the split left below
+          # what was put is deleted last, with no mark moved for it, and is
+          # where the mark `.` then is)
+          buf = emptied_put(buf, id, no_lines?)
           {set_cursor(buf, id, {line, Motion.first_nonblank(buf.text, line)}), nil}
 
         {{:char, {l, c} = from, _}, false} ->
@@ -4081,7 +4100,8 @@ defmodule VimScenic.Core.Buffer do
 
   # Where there were no lines, an empty line that is still the last after
   # a put over a selection is deleted, and that is the last change Vim
-  # reports. It moves no marks for it.
+  # reports. It moves no marks for it, and keeps nothing for undo for it
+  # (`covered`): to an undo or a redo the line went with what was put.
   defp emptied_put(buf, id, no_lines?) do
     last = Text.last_line(buf.text)
 
@@ -4094,7 +4114,10 @@ defmodule VimScenic.Core.Buffer do
 
       true ->
         gone =
-          whole(Edit.delete({last - 1, Text.line_len(buf.text, last - 1)}, {last, 0}), :after)
+          {last - 1, Text.line_len(buf.text, last - 1)}
+          |> Edit.delete({last, 0})
+          |> whole(:after)
+          |> Map.put(:covered, true)
 
         edit(buf, id, gone, marks: & &1, changes: [{last, 0}])
     end
@@ -5799,13 +5822,31 @@ defmodule VimScenic.Core.Buffer do
            true <- want in [nil, first],
            # (never worked out here: the cursor was put there in Normal mode)
            kept = v.vcol || last,
-           true <- kept in [first, last] do
+           # (a cell Vim had for this very place is kept whatever it is:
+           # the far corner's, after a block was yanked)
+           true <- kept in [first, last] or v.vcol_at == {l, c} do
         kept
       else
         _ -> Cells.want(line, c, tab, start?)
       end
 
-    put_view(buf, id, %{v | cursor: {l, c}, want: want || vcol, vcol: vcol})
+    put_view(buf, id, %{v | cursor: {l, c}, want: want || vcol, vcol: vcol, vcol_at: {l, c}})
+  end
+
+  # Where a motion in Normal mode leaves the cursor. Vim works out the cell
+  # a cursor is in only when the cursor has moved, so a motion that leaves
+  # it where it is (`0` in the first column) goes on from the cell Vim had
+  # for it, right or not: after a block was yanked that is the cell of the
+  # block's far corner, and `0` and then `G` go there.
+  defp land(buf, id, pos, want) do
+    case buf.views[id] do
+      %{cursor: ^pos, vcol_at: ^pos, vcol: cell, visual: nil, insert: false} = v
+      when want == nil and is_integer(cell) ->
+        put_view(buf, id, %{v | want: cell})
+
+      _ ->
+        set_cursor(buf, id, pos, want)
+    end
   end
 
   defp end_visual(buf, id) do

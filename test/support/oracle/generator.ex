@@ -107,7 +107,12 @@ defmodule VimScenic.Oracle.Generator do
     map(
       {sequence(frequency([{1, motion()}, {1, simple()}, {1, operator()}]), 0, 2), visual(),
        member_of(["", "", "", ".", "w.", "j.", "2.", "u."])},
-      fn {before, visual, then} -> before <> visual <> then end
+      fn {before, visual, then} ->
+        # (a line break typed in a change, and the change undone: as in
+        # Select mode below, written down with step 1.4, and step 1.13's)
+        then = if visual =~ "<CR>" and then =~ "u", do: "", else: then
+        before <> visual <> then
+      end
     )
   end
 
@@ -133,7 +138,9 @@ defmodule VimScenic.Oracle.Generator do
   #
   # Nothing follows a shift to the left: it can leave Vim's cursor past the
   # end of the line, which is written down with step 1.5, and the next
-  # command would begin there.
+  # command would begin there. So can a `J` that has no line to join, and
+  # no put follows one at once: a put of nothing would set `[` and `]`
+  # there.
   def keys(:block) do
     map(
       {sequence(frequency([{1, motion()}, {1, simple()}]), 0, 2), block(),
@@ -155,7 +162,11 @@ defmodule VimScenic.Oracle.Generator do
          "j."
        ])},
       fn {before, block, then} ->
-        if String.ends_with?(block, "<lt>"), do: before <> block, else: before <> block <> then
+        cond do
+          String.ends_with?(block, "<lt>") -> before <> block
+          String.ends_with?(block, "J") and then in ["p", "P", "3p"] -> before <> block
+          true -> before <> block <> then
+        end
       end
     )
   end

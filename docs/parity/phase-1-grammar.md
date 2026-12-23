@@ -791,6 +791,23 @@ What the oracle found on the way, beyond the block itself:
 - The step back that a motion of the last selection left to come is
   taken by a word object on a new selection too (`v2aw` after `veS`),
   where Vim's end_word() is the one that looks.
+- Vim works out the cell a cursor is in only when the cursor has moved.
+  A motion in Normal mode that leaves it where it is (`0` in the first
+  column, a `b` that finds nothing) goes on from the cell Vim had for it,
+  and after a yank of a block that is the cell of the block's far
+  corner: `w<C-v>0y0G` on a line that begins with a tab ends on the
+  character after the tab. A yank now leaves that cell with the cursor
+  as well as the column it aims for, and it is kept through `v` too.
+- When Insert mode is left on a tab Vim works the cell out again, as
+  Normal mode has it, also in the first column where the cursor does not
+  step back: `i<Esc>j` on a line that begins with a tab aims for the
+  tab's last cell. (It was taken to be the first.)
+- Lines put over a selection by characters: Vim splits the line, puts
+  the lines in between, and moves what is marked below by the lines and
+  the split, also marks left on lines that are gone (the change list's,
+  after every line was put over). Where the text had no lines it then
+  deletes the empty line the split left, moving no mark and keeping
+  nothing for undo: `V}iwp` and then `.`.
 - `;` and `,` given to an operator are read again when `.` repeats it:
   they look for what was looked for last by then, which a find typed
   since has changed, also one that failed (`d;`, `fz`, `.` deletes

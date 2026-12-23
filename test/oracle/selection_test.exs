@@ -270,6 +270,69 @@ defmodule VimScenic.Oracle.SelectionTest do
         same(keys, @how, text)
       end
 
+      test "a motion that leaves the cursor where it is goes on from the cell Vim had for it" do
+        # (after a block is yanked that is the cell of the block's far corner)
+        same(
+          [
+            "w<C-v>0Guj.",
+            "w<C-v>0Gu.",
+            "w<C-v>0Guj0G",
+            "w<C-v>0Gu0G",
+            "w<C-v>0Gyj0G",
+            "w<C-v>0yj0G",
+            "w<C-v>0uk0gg",
+            "w<C-v>0yl0G",
+            "w<C-v>0y^G",
+            "w<C-v>0y0^G",
+            "w<C-v>0yv0G",
+            "w<C-v>0y<C-v>0G",
+            "w<C-v>0yv0<Esc>G",
+            "w<C-v>0y0i<Esc>G",
+            "w<C-v>0yFzG",
+            "w<C-v>0yhG",
+            "w<C-v>0ygeG",
+            "w<C-v>0ybG",
+            "w<C-v>0y0|G",
+            "w<C-v>0y0x0G",
+            "w<C-v>0y0<C-v>y0G",
+            "wv0y0G",
+            "wv0yG",
+            "wv0<Esc>0G",
+            "wv0<Esc>G"
+          ],
+          @how,
+          "|\tone"
+        )
+
+        same(
+          [
+            "lv0<Esc>0j",
+            "lv0<Esc>j",
+            "l<C-v>0<Esc>0j",
+            "l<C-v>0y0j",
+            "l<C-v>0yj",
+            "l<C-v>0y0jk",
+            "lv0y0j",
+            "lv0<Esc>^j",
+            "lv0<Esc>0ji<Esc>k",
+            "l<C-v>0y0jk0j",
+            "l<C-v>0yjk0j",
+            "0j",
+            "l0j",
+            "l0jk0j",
+            "l<C-v>0d0j",
+            "l<C-v>0~0j",
+            "lvy0j",
+            "j0k",
+            "jv0<Esc>0k",
+            "jlv0<Esc>0k",
+            "jl<C-v>0y0k"
+          ],
+          @how,
+          "|\tone\nabcdefghijkl\n\ttwo"
+        )
+      end
+
       test "a block shifted over a line that ends before it, with the cursor on a tab" do
         same(
           ["<C-v>2j>jP", "<C-v>2j>j", "<C-v>2j<lt>j", "<C-v>2j>k"],
