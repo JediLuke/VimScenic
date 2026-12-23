@@ -124,38 +124,40 @@ defmodule VimScenic.Core.TextObject do
   defp word(text, cursor, visual, count, include?, big?) do
     s = Scan.at(text, cursor)
 
+    # (With 'selection' exclusive, a selection whose cursor a motion left
+    # after its last character: Vim's end_word() steps the later end back
+    # onto the character before it looks for the end of a word, once. The
+    # note of that outlives the selection, so a selection just begun may
+    # have it too.)
+    noted? = visual != nil and visual.type == :char and Map.get(visual, :exclu_adj, false)
+
     # With no selection, or one of a single character: the word or the white
     # space under the cursor.
-    {s, start, count, include_white?, anchor} =
+    {s, start, count, include_white?, anchor, step_back?} =
       if visual == nil or visual.anchor == cursor do
         s = Scan.back_in_line(s, big?)
         start = Scan.pos(s)
 
         if Scan.class(s, big?) == 0 == include? do
           # on white space and taking white space, or on a word and not: to
-          # the end of the word
+          # the end of the word. (end_word() steps back the end where the
+          # selection began, when the cursor has gone back from it to the
+          # start of the word: nothing comes of that but that it is done.)
           s = ok!(Scan.end_word(s, 1, big?, true, true))
-          {s, start, count - 1, false, visual && start}
+          {s, start, count - 1, false, visual && start, noted? and start == cursor}
         else
           # on a word and taking the white space after it, or on white space
           # alone: up to the start of the next word
           {_, s} = Scan.fwd_word(s, 1, big?, true)
           s = if s.c == 0, do: elem(Scan.decl(s), 1), else: %{s | c: s.c - 1}
-          {s, start, count - 1, include?, visual && start}
+          {s, start, count - 1, include?, visual && start, noted?}
         end
       else
-        {s, visual.anchor, count, false, visual.anchor}
+        {s, visual.anchor, count, false, visual.anchor, noted?}
       end
 
-    # (with 'selection' exclusive, a selection whose cursor a motion left
-    # after its last character: Vim's end_word() steps back onto the
-    # character before it looks for the end of a word, once)
-    step_back? =
-      visual != nil and visual.type == :char and Map.get(visual, :exclu_adj, false) and
-        visual.anchor != cursor
-
     # an object that cannot be completed keeps what was selected so far
-    {s, inclusive?, stepped?} =
+    {s, inclusive?, still?} =
       try do
         more_words(s, anchor, count, include?, big?, true, step_back?)
       catch
@@ -179,7 +181,7 @@ defmodule VimScenic.Core.TextObject do
        type: :char,
        # (the step back was taken: the selection is no longer one a motion
        # left the cursor after)
-       stepped_back: step_back? and not stepped?
+       stepped_back: noted? and not still?
      }}
   end
 
@@ -214,16 +216,18 @@ defmodule VimScenic.Core.TextObject do
           more_words(%{s | c: s.c - 1}, anchor, count - 1, include?, big?, true, step_back?)
         end
       else
-        s =
+        # (the step back, unless the cursor is where the selection began:
+        # then it is still to come)
+        {s, step_back?} =
           cond do
-            not step_back? or Scan.pos(s) == anchor -> s
-            s.c > 0 -> %{s | c: s.c - 1}
-            s.l > 0 -> Scan.at(s.text, {s.l - 1, Text.line_len(s.text, s.l - 1)})
-            true -> s
+            not step_back? or Scan.pos(s) == anchor -> {s, step_back?}
+            s.c > 0 -> {%{s | c: s.c - 1}, false}
+            s.l > 0 -> {Scan.at(s.text, {s.l - 1, Text.line_len(s.text, s.l - 1)}), false}
+            true -> {s, false}
           end
 
         s = ok!(Scan.end_word(s, 1, big?, true, true))
-        more_words(s, anchor, count - 1, include?, big?, true, false)
+        more_words(s, anchor, count - 1, include?, big?, true, step_back?)
       end
     end
   end

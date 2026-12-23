@@ -775,6 +775,22 @@ What the oracle found on the way, beyond the block itself:
   after the opening one, takes the line break and the indent, selected
   from the end backwards; only a pair with nothing at all between its
   brackets fails.
+- A put from the black hole register (`"_p`) is a put of no text, not
+  a failure: an undo step, and the cursor then aims for the column it is
+  in (after `$` it no longer goes to the end of every line).
+- Vim's shift of a block (`<C-v>…>`) sets its state to Insert mode for
+  each line and gives up on a line that ends before the block without
+  setting it back. Until the next command the cursor's cell is worked
+  out as in Insert mode: on a tab, the tab's first.
+- A join over a block leaves the cursor in the cell of the block's corner
+  only when the lines joined on were the last of the text: otherwise
+  Vim deletes them with its cursor on them, and works the cell out again.
+- A redo places the cursor by every block of lines the step kept, changed
+  or not: after `yy<C-v>jp`, `u` and `Ctrl-R` the cursor is on the block's
+  first line, which was kept for the delete, not on the line put.
+- The step back that a motion of the last selection left to come is
+  taken by a word object on a new selection too (`v2aw` after `veS`),
+  where Vim's end_word() is the one that looks.
 - `f` and `t` that fail after the cursor stepped back for
   `'selection'` exclusive step forward again only from a character that
   is after the selection's start: not from the end of the line above,
@@ -804,6 +820,10 @@ Differences, written down rather than copied:
 - The size a count before `v` selects again is kept with the buffer; in
   Vim it is one for all buffers. So is the note of `'selection'`
   exclusive that outlives a selection.
+- A put of lines over a selection by characters (`yyvjp`), undone and
+  redone: Vim keeps the split of the line and the put as two blocks, and
+  after the redo `'.` is on the line put; here it is one block, and `'.`
+  is on the line above. (Step 1.13.)
 - With `'keymodel'` `startsel`, `.` after an operation on a selection
   that a shifted cursor key began: Neovim types the cursor keys again
   without beginning a selection, and the operator is left waiting for a

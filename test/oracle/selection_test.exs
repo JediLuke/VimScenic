@@ -261,6 +261,23 @@ defmodule VimScenic.Oracle.SelectionTest do
         same(["vi{d", "jvi{d", "jjvi{d", "vi{i{d"], @how, "|a {\n  b\n  }")
       end
 
+      test "a word object on a new selection takes the step back the last one left" do
+        text = "|\n\n\n(one one one)\none one one one"
+        keys = ["v2awe", "v2aweS<Esc>", "v2aweS<Esc>.", "v2aweS<Esc>v2aw", "v2aweS<Esc>v2awe"]
+        same(keys ++ ["v2aweS<Esc>vaw", "v2aweS<Esc>viw", "v2aweS<Esc>v2iw"], @how, text)
+        text = "|\n\n(one)  one\n\n\none one one"
+        keys = ["v2iwf ", "v2iwf D", "v2iwf Dw.", "v2iwf Dwv2iw", "v2iwf Dwv2iwf ", "v2iwf Dwviwiw"]
+        same(keys, @how, text)
+      end
+
+      test "a block shifted over a line that ends before it, with the cursor on a tab" do
+        same(
+          ["<C-v>2j>jP", "<C-v>2j>j", "<C-v>2j<lt>j", "<C-v>2j>k"],
+          @how,
+          "\t|one\none\nfoo_bar\n\n\n"
+        )
+      end
+
       test "a quoted string over a selection of more than one line" do
         keys = ["}vggi\"", "}vggi\"J", "}vggi\"<Esc>", "jvki\"<Esc>", "jvka\"<Esc>", "}vgga\"d"]
         same(keys, @how, "|\"\" one\n\n")

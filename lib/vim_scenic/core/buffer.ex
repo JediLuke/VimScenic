@@ -1188,9 +1188,13 @@ defmodule VimScenic.Core.Buffer do
     # (Over a block Vim sent the cursor to the block's corners by their
     # screen columns first, and the join reports its change at the end of
     # the first line, after the cursor: a cursor that ends where it was
-    # before the join is still taken to be in the corner's cell.)
+    # before the join is still taken to be in the corner's cell. That is
+    # so when the lines joined on were the last of the text. Otherwise
+    # Vim deletes them with its cursor on them, which is a change at the
+    # cursor, and the cell is worked out again.)
     buf =
       with %{type: :block} <- v.visual,
+           true <- first + times == last,
            {:ok, %{kind: :block} = r} <- region(before, v, :join, :selection, nil),
            true <- elem(r.start, 1) < first_len,
            %{cursor: cursor} = now when cursor == v.cursor <- buf.views[id],
@@ -3016,9 +3020,32 @@ defmodule VimScenic.Core.Buffer do
         {l, if(op == :indent, do: bd.textcol - pre, else: bd.textcol)}
       end
 
+    # (Vim's shift_block sets its State to Insert mode and gives up on a
+    # line that ends before the block without setting it back. The cell
+    # of the cursor is then worked out as Insert mode has it: on a tab,
+    # the tab's first.)
+    short? =
+      Enum.any?(r.l1..r.l2, fn l ->
+        line = Text.line!(buf.text, l)
+        line != "" and Block.prep(line, r.left, r.right, tab, is_del: true).short?
+      end)
+
     {l1, c1} = r.start
     buf = buf |> end_visual(id) |> block_edit(id, r, [is_del: true], changes ++ [{l1, 0}], shifted)
-    {set_cursor(buf, id, {l1, c1}), receipt()}
+    buf = set_cursor(buf, id, {l1, c1})
+    now = buf.views[id]
+    {nl, nc} = now.cursor
+    line = Text.line!(buf.text, nl)
+
+    buf =
+      if short? and String.at(line, nc) == "\t" do
+        {first, _} = Cells.span(line, nc, tab)
+        put_view(buf, id, %{now | want: first, vcol: first})
+      else
+        buf
+      end
+
+    {buf, receipt()}
   end
 
   defp operate(buf, id, v, op, _target, r, count) when op in [:indent, :outdent] do
@@ -3665,6 +3692,26 @@ defmodule VimScenic.Core.Buffer do
 
     {buf, _} =
       cond do
+        # (lines go below the line the selection ended on. The put began
+        # on the block's first line, and the place below that line is the
+        # one it kept for undo, before the place the lines go to.)
+        register.linewise and where == :after and min(end_line, Text.last_line(buf.text)) != l ->
+          at = {min(end_line, Text.last_line(buf.text)), 0}
+
+          group =
+            buf.group
+            |> Map.delete(:gap_after)
+            |> Map.update(:kept, [{l + 1, 0}], &[{l + 1, 0} | &1])
+
+          paste(
+            %{buf | group: group},
+            id,
+            %{now | cursor: at},
+            :after,
+            Map.put(register, :begun, true),
+            count
+          )
+
         register.linewise and where == :after ->
           at = {min(end_line, Text.last_line(buf.text)), 0}
           paste(buf, id, %{now | cursor: at}, :after, register, count)
@@ -3821,7 +3868,7 @@ defmodule VimScenic.Core.Buffer do
     {buf, receipt(register: if(where == :after, do: replaced))}
   end
 
-  defp paste(buf, id, v, where, %{text: text, linewise: true}, count) do
+  defp paste(buf, id, v, where, %{text: text, linewise: true} = register, count) do
     body = text |> List.duplicate(count || 1) |> Enum.join("\n")
     {l, _} = v.cursor
 
@@ -3836,9 +3883,12 @@ defmodule VimScenic.Core.Buffer do
 
     # (`gap`: before it puts anything, Vim keeps for undo the place below
     # the cursor's line; see `undo_edit/4`. In a buffer that is one empty
-    # line it keeps that line too, as if the lines were to take its place.)
+    # line it keeps that line too, as if the lines were to take its place.
+    # `begun`: the put began on another line, and the place below that
+    # one is kept already.)
     e = if one_empty_line?(buf), do: Map.put(e, :with_empty, true), else: e
-    buf = edit(buf, id, Map.put(e, :gap, l))
+    e = if Map.get(register, :begun, false), do: e, else: Map.put(e, :gap, l)
+    buf = edit(buf, id, e)
     stop = line + length(String.split(body, "\n")) - 1
     buf = op_marks(buf, {line, 0}, {stop, last_col(buf.text, stop)})
     {set_cursor(buf, id, {line, Motion.first_nonblank(buf.text, line)}), receipt()}
@@ -3853,7 +3903,9 @@ defmodule VimScenic.Core.Buffer do
     # (Vim kept the place below the cursor's line for undo, as every put
     # does, and then the cursor's line, into which nothing went)
     buf = %{buf | group: Map.put_new(buf.group, :span, [{l, l}, {:gap, l + 1}])}
-    {op_marks(buf, cursor, cursor), receipt()}
+    # (and from then on it aims for the column it is in, as after any put:
+    # `$` and then `"_p`)
+    {buf |> op_marks(cursor, cursor) |> set_cursor(id, cursor), receipt()}
   end
 
   # A block is put as a block (Vim's do_put): each of its lines goes into
@@ -4210,6 +4262,18 @@ defmodule VimScenic.Core.Buffer do
     # one edit made again, and where the cursor goes for it; `raw?` when
     # the marks are moved for a whole piece (`stay_pieces/2`)
     step = fn {e, i}, {b, pos, topmost}, raw? ->
+      # (lines the step kept before this edit and did not change are
+      # blocks of Vim's too, the oldest first: the cursor goes back to
+      # where it was when that is in one of them)
+      {pos, topmost} =
+        e
+        |> Map.get(:kept_before, [])
+        |> Enum.reverse()
+        |> Enum.reduce({pos, topmost}, fn {at, n}, {pos, topmost} ->
+          lines = Text.slice(b.text, at, n)
+          place(pos, topmost, %{first: at, old: lines, new: lines}, saved, false)
+        end)
+
       block = block(b.text, e)
       b = if raw?, do: raw_edit(b, e), else: undo_edit(b, id, e, :redo)
       now = Text.slice(b.text, block.first, block.new)

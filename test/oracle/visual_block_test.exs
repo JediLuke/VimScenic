@@ -119,6 +119,14 @@ defmodule VimScenic.Oracle.VisualBlockTest do
       keys = ["x<C-v>wJ1v", "x<C-v>wJ1vJ", "x<C-v>wJ.", "x<C-v><S-Right>J.", "xvwJ1vJ"]
       same(keys ++ ["x<C-v><C-g><S-Right><C-o>J.", "x<C-v>wJ<C-v>wJ"], "  |\"one\"\n")
     end
+
+    test "but not when lines below the joined ones are left: the cell is worked out again" do
+      same(["<C-v>jbJjP", "<C-v>jbJj", "<C-v>jbJ1v"], "\n|a (\n\none")
+      same(["<C-v>$Jj.", "<C-v>$Jj"], "\n\n\n|  \none\none")
+      same(["<C-v>kjbJjP", "<C-v>jbJj"], "|one.\n\none one")
+      same(["<C-v>eoOJj.", "<C-v>eoOJj"], "|  \none\n  \n")
+      same(["<C-v>$ooJj.", "<C-v>$ooJj"], "|one\none\n  \n")
+    end
   end
 
   describe ". after an operation on a selection" do
@@ -459,6 +467,39 @@ defmodule VimScenic.Oracle.VisualBlockTest do
         ["<C-v>kyj", "<C-v>jkkyj", "<C-v>jokkyj", "<C-v>klyj", "<C-v>kOyj", "<C-v>jokkOyj"],
         String.replace(text, "\na", "\na|", global: false)
       )
+    end
+  end
+
+  describe "a put of no text" do
+    test "from the black hole register: the cursor then aims for the column it is in" do
+      same(["2$\"_pvD", "2$vD", "2$\"_p", "$\"_pj", "$\"_pk", "$\"_Pk", "2$\"_pk"], "|  \n")
+      same(["$\"_p<C-v>Gd", "$\"_p<C-v>G", "$\"_pG"], "|  ")
+      same(["$\"_pj", "$\"_pjk", "$j\"_pk", "$v\"_pj", "$vh\"_pj"], "|abcdef\nab")
+    end
+  end
+
+  describe "a redo after an operation on a block" do
+    test "puts the cursor by the lines the block kept, changed or not" do
+      keys = ["yy<C-v>jpu<C-r>", "yy<C-v>jjpu<C-r>", "yy<C-v>pu<C-r>", "yy<C-v>jPu<C-r>"]
+      more = ["yyj<C-v>jpu<C-r>", "yyjj<C-v>kpu<C-r>", "yyG<C-v>kpu<C-r>", "yy<C-v>jpu<C-r>u<C-r>"]
+
+      ops = [
+        "<C-v>jdu<C-r>",
+        "j<C-v>jdu<C-r>",
+        "<C-v>j~u<C-r>",
+        "j<C-v>jrxu<C-r>",
+        "jl<C-v>jl>u<C-r>"
+      ]
+
+      same(keys ++ more ++ ops ++ ["S<Esc><C-v>jpu<C-r>"], "|\n\n\n\n")
+      same(keys ++ more ++ ops, "|one two\nthree four\n\nfive six\nseven")
+    end
+  end
+
+  describe "> and < over a line that ends before the block" do
+    test "leave the cursor in the first cell of a tab it is on" do
+      text = "\t|one\none\nfoo_bar\n\n\n"
+      same(["<C-v>2j>j", "<C-v>2j>", "<C-v>2j<lt>j", "<C-v>j>j", "<C-v>jj$>j", "l<C-v>2j>j"], text)
     end
   end
 
